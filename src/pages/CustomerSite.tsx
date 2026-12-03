@@ -7325,6 +7325,17 @@ const getWhisperText = (product: any) => {
   return "ترا احنا نجهزه بكل حب حتى يوصلك طازج وبأحلى طعم وفريش!";
 };
 
+// Visual refresh 2026 (display only): Kufi word + calm tone for dishes without a photo.
+const DISH_PATTERN_TONES = ["#9c4f1a", "#c98a2e", "#8f2f45", "#b89668", "#2f6f7a", "#a8641e", "#1f4d2e"];
+const getDishKufiWord = (name?: string) =>
+  String(name || "").replace(/[()（）]/g, " ").trim().split(/\s+/)[0] || "التراث";
+const dishPatternStyle = (seed?: string): React.CSSProperties => {
+  const c = String(seed || "");
+  let h = 0;
+  for (let i = 0; i < c.length; i++) h = (h * 31 + c.charCodeAt(i)) >>> 0;
+  return { ["--c" as string]: DISH_PATTERN_TONES[h % DISH_PATTERN_TONES.length] } as React.CSSProperties;
+};
+
 const ChefWhisperCard = ({
   product,
   settings,
@@ -7375,7 +7386,7 @@ const ChefWhisperCard = ({
       >
         {/* Front Side */}
         <div
-          className={`menu-product-card relative w-full bg-white/80 backdrop-blur-md rounded-[24px] shadow-[0_8px_30px_rgb(0,0,0,0.02)] flex ${isHorizontal ? "menu-product-card-horizontal flex-col justify-start p-4 pb-3 h-full" : "flex-row items-center p-4 gap-4 min-h-[120px]"} border ${product.isOutOfStock ? "border-stone-100 grayscale-[0.5] opacity-75" : "border-white hover:border-accent/20 hover:shadow-[0_20px_50px_rgba(26,46,34,0.06)]"} transition-all duration-500 cursor-pointer`}
+          className={`menu-product-card relative w-full bg-white/80 backdrop-blur-md rounded-[24px] shadow-[0_8px_30px_rgb(0,0,0,0.02)] flex ${isHorizontal ? "menu-product-card-horizontal flex-col justify-start p-4 pb-3 h-full" : "rf-card flex-col h-full"} border ${product.isOutOfStock ? "border-stone-100 grayscale-[0.5] opacity-75" : "border-white hover:border-accent/20 hover:shadow-[0_20px_50px_rgba(26,46,34,0.06)]"} transition-all duration-500 cursor-pointer`}
           style={{
             backfaceVisibility: "hidden",
             WebkitBackfaceVisibility: "hidden",
@@ -7443,62 +7454,52 @@ const ChefWhisperCard = ({
               </div>
             </>
           ) : (
-            /* NEW VERTICAL LAYOUT FOR LIST ITEMS EXACTLY AS REQUESTED */
-            <>
-              {/* Right Side: Add Button (first child in RTL renders on the right) */}
-              <div className="flex-shrink-0 flex items-center justify-center relative z-10 w-12 h-full">
-                <div
-                  className={`w-12 h-12 flex items-center justify-center text-white rounded-2xl shadow-lg transition-all hover:scale-110 ${product.isOutOfStock ? "bg-stone-300" : "bg-brand shadow-brand/25"}`}
-                >
-                  <Plus className="w-5 h-5" strokeWidth={2.2} />
-                </div>
-              </div>
-
-              {/* Center Content: Title over Image over Price over Notes */}
-              <div className="orser-product-content flex-1 flex flex-col items-center justify-center text-center relative z-10 py-1 pl-4">
-                {/* 1. Title */}
-                <h3 title={product.name} className="product-title font-black text-[17px] sm:text-lg text-brand leading-snug tracking-tight mb-3" style={{ wordBreak: "break-word" }}>
-                  {product.name}
-                </h3>
-                
-                {/* Image-first display: no white frame, just the food as the visual anchor */}
-                <div className="product-media-frame relative w-full max-w-[214px] flex flex-col items-center pt-1 pb-4">
-                  {/* 2. Image */}
-                  <div className="menu-product-image food-photo relative w-[150px] h-[86px] sm:w-[168px] sm:h-[94px] flex-shrink-0 overflow-hidden flex items-center justify-center z-10 mb-2 rounded-[22px] shadow-[0_16px_38px_rgba(26,46,34,0.16)] ring-1 ring-white/80">
-                        <ProductVisual
-                      product={product}
-                      imgClassName="menu-product-img orser-product-img w-full h-full object-cover bg-transparent relative z-0"
-                    />
-                  </div>
-
-                  {/* 3. Price (floating under the image, not attached to a frame) */}
-                  <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 bg-white/95 backdrop-blur-md border border-white/80 shadow-[0_8px_22px_rgba(26,46,34,0.08)] px-4 py-1 rounded-full flex items-center justify-center z-20 whitespace-nowrap">
-                    {product.price > 0 ? (
-                      <>
-                        <span className="text-brand font-black text-sm">
-                          {Number(calculateItemBasePriceWithHiddenAddons({
-                            id: "", productId: product.id, name: product.name, quantity: 1, price: product.price, selectedExtras: [], product: normalizeProductForAddons(product)
-                          }) || 0).toFixed(3)}
-                        </span>
-                        <span className="text-xs text-accent font-bold mx-1">د.ك</span>
-                      </>
-                    ) : (
-                      <span className="text-xs text-brand font-extrabold mx-2">حسب سعر السوق</span>
-                    )}
-                  </div>
-                </div>
-
-                {/* 4. Notes */}
-                {product.preparationInstructions && (
-                  <div className="product-notes-soft mt-2.5 flex items-center justify-center gap-1 px-2.5 py-1 bg-accent/[0.07] border border-accent/20 rounded-2xl mx-auto w-max max-w-[95%] z-10 text-center event-none select-none">
-                    <Clock className="w-3 h-3 text-[#8a6a2f] shrink-0" strokeWidth={1.8} aria-hidden="true" />
-                    <span className="text-xs text-[#7a5d28] font-bold leading-tight text-center" title={product.preparationInstructions}>
-                      {product.preparationInstructions}
-                    </span>
-                  </div>
+            /* Visual refresh 2026: media band, title, note, price row + add mark (presentation only) */
+            <div className="rf-card-body relative z-10 flex w-full flex-col">
+              <div className="rf-media">
+                {product.imageUrl || product.image ? (
+                  <ProductVisual
+                    product={product}
+                    imgClassName="menu-product-img orser-product-img rf-media-img"
+                  />
+                ) : (
+                  <div
+                    className="rf-pattern"
+                    data-k={getDishKufiWord(product.name)}
+                    style={dishPatternStyle(product.name)}
+                    aria-hidden="true"
+                  />
                 )}
               </div>
-            </>
+              <h3 title={product.name} className="product-title rf-title" style={{ wordBreak: "break-word" }}>
+                {product.name}
+              </h3>
+              <p className="rf-sub" title={product.preparationInstructions || product.category || ""}>
+                {product.preparationInstructions ? (
+                  <>
+                    <Clock className="w-3 h-3 shrink-0 inline-block align-[-2px] ml-1" strokeWidth={1.8} aria-hidden="true" />
+                    {product.preparationInstructions}
+                  </>
+                ) : (
+                  product.category || "\u00a0"
+                )}
+              </p>
+              <div className="rf-price-row">
+                {product.price > 0 ? (
+                  <b className="rf-price">
+                    {Number(calculateItemBasePriceWithHiddenAddons({
+                      id: "", productId: product.id, name: product.name, quantity: 1, price: product.price, selectedExtras: [], product: normalizeProductForAddons(product)
+                    }) || 0).toFixed(3)}{" "}
+                    <small>د.ك</small>
+                  </b>
+                ) : (
+                  <b className="rf-price rf-price-market">حسب سعر السوق</b>
+                )}
+                <span className={`rf-add ${product.isOutOfStock ? "rf-add-off" : ""}`} aria-hidden="true">
+                  <Plus className="w-5 h-5" strokeWidth={2.4} />
+                </span>
+              </div>
+            </div>
           )}
         </div>
 
