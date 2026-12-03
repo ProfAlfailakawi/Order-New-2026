@@ -1,0 +1,260 @@
+/* ==========================================================================
+   Visual refresh 2026 — customer ordering screen (presentation only).
+   Matches the approved mockup: Sadu stripe band, category pills, dish cards
+   with a photo or a diagonal-pattern Kufi placeholder, glass cart bar.
+   Loaded last. No handler, price, cart or checkout logic lives here.
+   ========================================================================== */
+
+:root {
+  --rf-green: #1f4d2e;
+  --rf-red: #c8402f;
+  --rf-saffron: #e9b949;
+  --rf-ink: #1f2a20;
+  --rf-muted: #8b7a55;
+  --rf-card: #fffdf8;
+  --rf-seam: #e4d7bb;
+  --rf-kufi: 'Reem Kufi Loom', 'Tajawal', ui-sans-serif, system-ui, sans-serif;
+}
+
+/* ---------- Sadu stripe band (top edge of the viewport) ---------- */
+html body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 6px;
+  z-index: 60;
+  pointer-events: none;
+  background: repeating-linear-gradient(90deg, var(--rf-green) 0 14px, var(--rf-red) 14px 28px, var(--rf-saffron) 28px 42px);
+}
+
+/* ---------- Category pills ---------- */
+html body .dna-cat-grid {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 10px !important;
+  grid-template-columns: none !important;
+  padding: 2px 0 !important;
+  margin: 0 !important;
+  list-style: none;
+}
+html body .dna-cat-grid .dna-cat-cell { flex: 0 0 auto; min-width: 0; }
+html body .dna-cat-grid .dna-cat-tile {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-height: 44px !important;
+  height: auto !important;
+  width: auto !important;
+  padding: 8px 18px 8px 14px !important;
+  border-radius: 999px !important;
+  background: #fff !important;
+  border: 1px solid rgba(31, 77, 46, .08) !important;
+  box-shadow: 0 4px 14px -8px rgba(60, 40, 10, .3) !important;
+  color: var(--rf-ink) !important;
+  text-align: right !important;
+  transform: none !important;
+  transition: background-color .2s ease, color .2s ease, box-shadow .2s ease;
+}
+html body .dna-cat-grid .dna-cat-tile::before,
+html body .dna-cat-grid .dna-cat-tile::after { display: none !important; }
+html body .dna-cat-grid .dna-cat-tile .dna-icon-tile,
+html body .dna-cat-grid .dna-cat-tile > :first-child:not(.dna-cat-name) {
+  width: 26px !important;
+  height: 26px !important;
+  min-width: 26px !important;
+  border-radius: 9px !important;
+  margin: 0 !important;
+}
+html body .dna-cat-grid .dna-cat-tile svg { width: 15px !important; height: 15px !important; }
+html body .dna-cat-grid .dna-cat-name {
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  margin: 0 !important;
+  color: inherit !important;
+  white-space: nowrap;
+}
+html body .dna-cat-grid .dna-cat-meta {
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  opacity: .55;
+  margin: 0 !important;
+  color: inherit !important;
+  white-space: nowrap;
+}
+html body .dna-cat-grid .dna-cat-tile[data-open="true"] {
+  background: var(--rf-green) !important;
+  color: #fff !important;
+  border-color: var(--rf-green) !important;
+}
+html body .dna-cat-grid .dna-cat-tile:focus-visible {
+  outline: 3px solid var(--rf-saffron) !important;
+  outline-offset: 2px;
+}
+
+/* ---------- Dish cards ---------- */
+html body .menu-product-card.rf-card {
+  background: var(--rf-card) !important;
+  border: 1px solid rgba(228, 215, 187, .55) !important;
+  border-radius: 26px !important;
+  padding: 16px !important;
+  min-height: 0 !important;
+  box-shadow: 0 18px 40px -26px rgba(60, 40, 10, .45) !important;
+  backdrop-filter: none !important;
+  overflow: hidden;
+}
+html body .menu-product-card.rf-card::before,
+html body .menu-product-card.rf-card::after { display: none !important; }
+html body .menu-product-card.rf-card:hover {
+  box-shadow: 0 24px 46px -24px rgba(60, 40, 10, .5) !important;
+}
+
+html body .rf-card .rf-media {
+  position: relative;
+  width: 100% !important;
+  height: 112px !important;
+  border-radius: 20px !important;
+  overflow: hidden;
+  box-shadow: none !important;
+  margin: 0 !important;
+  background: #efe3c9;
+}
+html body .rf-card .rf-media img,
+html body .rf-card .rf-media .rf-media-img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block;
+  border-radius: 0 !important;
+}
+/* Product with an image URL that fails falls back to the category tile — fill the band */
+html body .rf-card .rf-media .dna-pv-fill {
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 0 !important;
+}
+
+html body .rf-card .rf-pattern {
+  position: absolute;
+  inset: 0;
+  background: var(--c, #9c4f1a);
+}
+html body .rf-card .rf-pattern::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(140px 90px at 85% 20%, rgba(255, 255, 255, .28), transparent),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, .13) 0 1.5px, transparent 1.5px 18px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, .13) 0 1.5px, transparent 1.5px 18px);
+}
+html body .rf-card .rf-pattern::after {
+  content: attr(data-k);
+  position: absolute;
+  inset-inline-end: 18px; /* left in RTL, inside the band */
+  bottom: 10px;
+  max-width: calc(100% - 36px);
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: var(--rf-kufi);
+  font-weight: 600;
+  font-size: 40px;
+  line-height: 1.1;
+  color: rgba(255, 255, 255, .95);
+}
+
+html body .menu-product-card.rf-card h3.rf-title {
+  margin: 12px 0 0 !important;
+  font-size: 18px !important;
+  font-weight: 700 !important;
+  line-height: 1.35 !important;
+  color: var(--rf-ink) !important;
+  text-align: right !important;
+  font-family: inherit !important;
+}
+html body .menu-product-card.rf-card p.rf-sub {
+  margin: 2px 0 0 !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: var(--rf-muted) !important;
+  text-align: right !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html body .rf-card .rf-price-row {
+  display: flex;
+  align-items: flex-end;
+  margin-top: auto;
+  padding-top: 12px;
+  gap: 10px;
+}
+html body .rf-card .rf-price {
+  font-size: 28px !important;
+  font-weight: 300 !important;
+  line-height: 1 !important;
+  color: var(--rf-green) !important;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-family: inherit !important;
+}
+html body .rf-card .rf-price small {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--rf-muted);
+}
+html body .rf-card .rf-price-market { font-size: 15px !important; font-weight: 700 !important; }
+html body .rf-card .rf-add {
+  margin-inline-start: auto;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: var(--rf-red);
+  box-shadow: 0 10px 20px -10px rgba(200, 64, 47, .7);
+  transition: transform .2s ease;
+}
+html body .rf-card:hover .rf-add { transform: scale(1.06); }
+html body .rf-card .rf-add.rf-add-off { background: #d6cfc2; box-shadow: none; }
+
+/* ---------- Glass cart bar ---------- */
+html body .al-cart-bar {
+  background: rgba(255, 253, 248, .72) !important;
+  backdrop-filter: blur(22px) saturate(1.4) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.4) !important;
+  border: 1px solid rgba(255, 255, 255, .8) !important;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .9) inset, 0 24px 60px -24px rgba(60, 40, 10, .45) !important;
+  border-radius: 28px !important;
+  color: var(--rf-ink) !important;
+}
+html body .al-cart-bar .al-cart-summary,
+html body .al-cart-bar .al-cart-summary strong { color: var(--rf-ink) !important; }
+html body .al-cart-bar .al-cart-summary span { color: var(--rf-muted) !important; }
+html body .al-cart-bar .al-cart-summary > div:first-child {
+  background: var(--rf-green) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+}
+html body .al-cart-bar .al-cart-actions button:not(.al-cart-checkout) {
+  color: var(--rf-green) !important;
+  background: #f1e8d6 !important;
+  border-color: transparent !important;
+}
+html body .al-cart-bar .al-cart-checkout {
+  background: var(--rf-red) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+  box-shadow: 0 14px 30px -12px rgba(200, 64, 47, .6) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body .rf-card .rf-add,
+  html body .dna-cat-grid .dna-cat-tile { transition: none; }
+}
+
+/* pill icon: keep it a small calm chip */
+html body .dna-cat-grid .dna-cat-tile[data-open="true"] .dna-icon-tile { background: rgba(255,255,255,.16) !important; color: #fff !important; }
+html body .dna-cat-grid .dna-cat-tile .dna-icon-tile { box-shadow: none !important; border: 0 !important; }
+html body .rf-card .rf-media::before, html body .rf-card .rf-media::after { display: none !important; }
