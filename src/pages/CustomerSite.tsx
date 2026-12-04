@@ -5531,9 +5531,9 @@ export default function CustomerSite() {
             <div className="bg-white rounded-3xl shadow-sm border border-stone-100 p-2 flex flex-col gap-2 relative z-20">
               <div className="flex items-center bg-stone-50/80 backdrop-blur-sm rounded-2xl px-4 py-3">
                 {aiSearchLoading ? (
-                  <Sparkles className="w-5 h-5 text-amber-500" />
+                  <Sparkles className="w-5 h-5 text-amber-500 me-2 shrink-0" />
                 ) : (
-                  <Search className="w-5 h-5 text-accent mr-2" />
+                  <Search className="w-5 h-5 text-accent me-2 shrink-0" />
                 )}
                 <motion.input
                   initial={{ opacity: 0, y: 5 }}
