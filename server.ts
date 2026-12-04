@@ -6341,7 +6341,11 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
         }
       },
     }));
+    // الواجهة تُخدم من Firebase Hosting، وصورة Cloud Run لا تحوي dist (انظر .dockerignore).
+    // من يفتح رابط run.app مباشرة (زواحف غالباً) يأخذ 404 بدل 500 «ENOENT index.html».
+    const hasFrontend = fs.existsSync(path.join(distPath, "index.html"));
     app.get("*", (req, res) => {
+      if (!hasFrontend) return res.status(404).type("text/plain").send("Not found");
       res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
       res.setHeader("Pragma", "no-cache");
       res.setHeader("Expires", "0");
