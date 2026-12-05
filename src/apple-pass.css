@@ -1,0 +1,200 @@
+/* ==========================================================================
+   Apple pass (2026-12-05). Presentation only, loaded last.
+   Goals: the menu starts with food, one surface per block (no card-in-card),
+   categories in a single strip on phones, a real wide layout on desktop,
+   and a dark appearance that follows the device.
+   No handler, price, cart, order or payment logic lives here.
+   ========================================================================== */
+
+/* ---------- Phones: menu reaches the food faster ---------- */
+@media (max-width: 767px) {
+  /* Mood banner: shorter, two-line story, still the live Kuwait sky. */
+  html body .orser-context-hero { min-height: 128px !important; }
+  html body .orser-context-hero h2 { font-size: 20px !important; margin-bottom: 2px !important; }
+  html body .orser-context-hero p {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 13px !important;
+    line-height: 1.7 !important;
+  }
+  html body .orser-context-hero > div:last-child { padding: 16px 18px !important; }
+
+  /* Categories: one horizontal strip that scrolls, edge to edge. */
+  html body .dna-cat-grid {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    margin-inline: -16px !important;
+    padding: 4px 16px 8px !important;
+  }
+  html body .dna-cat-grid::-webkit-scrollbar { display: none; }
+  html body .dna-cat-grid .dna-cat-cell { scroll-snap-align: start; }
+  html body .dna-cat-grid .dna-cat-tile { white-space: nowrap; }
+}
+
+/* ---------- One layer: search field is the surface, not a card holding a card ---------- */
+html body [role="search"] > div {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+html body [role="search"] > div > div:first-child {
+  background: var(--sd-ivory, #fffaf0) !important;
+  border: 1px solid rgba(18, 48, 31, .12);
+  border-radius: 18px !important;
+  min-height: 52px;
+  box-shadow: 0 6px 18px -14px rgba(60, 40, 10, .45);
+}
+
+/* ---------- One layer: «من اختياراتنا لكم» picks read as rows inside one panel ---------- */
+html body .duo-pick-grid .duo-pick-card {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+html body .duo-pick-grid .duo-pick-card:hover { background: rgba(200, 148, 47, .07) !important; }
+@media (max-width: 639px) {
+  html body .duo-pick-grid { gap: 0 !important; }
+  html body .duo-pick-grid .duo-pick-card + .duo-pick-card {
+    border-radius: 0 !important;
+    border-top: 1px solid rgba(18, 48, 31, .08) !important;
+  }
+}
+
+/* Checkout hints: stay put instead of bobbing. */
+html body .payment-wow-step::after { animation: none !important; }
+
+/* ---------- Desktop: a real wide layout, centred, with four dishes per row ---------- */
+@media (min-width: 1024px) {
+  html body main.customer-wow-menu { max-width: 1180px; margin-inline: auto; }
+  html body .dna-cat-grid { justify-content: flex-start; }
+}
+@media (min-width: 1280px) {
+  html body main.customer-wow-menu .grid.lg\:grid-cols-3 {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+  html body .duo-pick-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+}
+
+/* ==========================================================================
+   Dark appearance: follows the device. Night-dyed Sadu: deep palm-green wool,
+   ivory text, saffron marks. Only surfaces and text colours change.
+   ========================================================================== */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --sd-ivory: #18241c;
+    --sd-wool: #1d2b22;
+    --sd-seam: rgba(231, 191, 94, .16);
+    --sd-seam-strong: rgba(231, 191, 94, .32);
+    --rf-card: #18241c;
+    --rf-ink: #f3ead6;
+    --rf-seam: rgba(231, 191, 94, .18);
+  }
+  html, body, #root { background: #0f1813 !important; color: #efe6d2; }
+
+  /* Page grounds */
+  html body .bg-cream,
+  html body .bg-background,
+  html body .bg-stone-50,
+  html body .bg-\[\#faf8f4\]\/95,
+  html body .bg-\[\#faf8f4\]\/90,
+  html body .bg-\[\#fafaf9\],
+  html body .checkout-wow-body,
+  html body .checkout-wow-panel { background: #0f1813 !important; }
+
+  /* Raised surfaces */
+  html body .bg-white,
+  html body .bg-white\/80,
+  html body .bg-white\/90,
+  html body .bg-stone-50\/80,
+  html body .bg-\[\#fffaf0\]\/95,
+  html body .bg-\[\#faf8f5\],
+  html body .r3-menu-header,
+  html body .menu-product-card,
+  html body .menu-product-card.rf-card,
+  html body .best-seller-wow-card .menu-product-card,
+  html body .dna-cat-grid .dna-cat-tile,
+  html body .best-seller-wow-head,
+  html body .best-seller-wow-carousel,
+  html body .order-detail-card,
+  html body .order-pulse-card,
+  html body .order-status-card,
+  html body .tracking-card,
+  html body .track-card,
+  html body .payment-method-card,
+  html body .product-sheet-footer {
+    background: #18241c !important;
+    border-color: rgba(231, 191, 94, .16) !important;
+    box-shadow: 0 1px 0 rgba(231, 191, 94, .06), 0 18px 40px -28px rgba(0, 0, 0, .8) !important;
+  }
+  html body .best-seller-wow-carousel::before { opacity: .35; }
+  html body .bg-stone-100,
+  html body .bg-stone-200,
+  html body .bg-amber-50,
+  html body .bg-amber-50\/40,
+  html body .bg-amber-100\/50,
+  html body .bg-orange-50,
+  html body .bg-\[\#fff7e8\] { background-color: #223328 !important; }
+
+  /* Text */
+  html body .text-brand,
+  html body .text-ink,
+  html body .text-\[\#183326\],
+  html body .text-stone-900,
+  html body .text-stone-800,
+  html body .dna-cat-name,
+  html body .menu-product-card h3,
+  html body .menu-product-card.rf-card h3.rf-title { color: #f3ead6 !important; }
+  html body .text-stone-700,
+  html body .text-stone-600,
+  html body .text-stone-500,
+  html body .dna-cat-meta,
+  html body .menu-product-card.rf-card p.rf-sub { color: #bfb39a !important; }
+  html body .text-amber-900,
+  html body .text-amber-800,
+  html body .text-brass-ink,
+  html body .text-\[\#7a684d\],
+  html body .text-\[\#a9822f\] { color: #e7bf5e !important; }
+  html body .placeholder\:text-stone-500::placeholder { color: #8f846f !important; }
+
+  /* Keep filled primary buttons as they are (green with light text). */
+  html body .bg-brand .text-brand,
+  html body button.bg-brand { color: #fff !important; }
+
+  /* Borders */
+  html body .border-stone-100,
+  html body .border-stone-200,
+  html body .border-stone-200\/40,
+  html body .border-cream-edge,
+  html body .border-amber-100,
+  html body .border-amber-100\/70,
+  html body .border-amber-200,
+  html body .border-amber-200\/50 { border-color: rgba(231, 191, 94, .16) !important; }
+
+  /* Selected category: saffron on night wool */
+  html body .dna-cat-grid .dna-cat-tile[data-open="true"] {
+    background: #e7bf5e !important;
+    border-color: #e7bf5e !important;
+  }
+  html body .dna-cat-grid .dna-cat-tile[data-open="true"] .dna-cat-name,
+  html body .dna-cat-grid .dna-cat-tile[data-open="true"] .dna-cat-meta { color: #12301f !important; }
+
+  /* Inputs */
+  html body input,
+  html body textarea,
+  html body select { color: #f3ead6; }
+  html body [role="search"] > div > div:first-child { background: #18241c !important; }
+}
+
+@media (prefers-color-scheme: dark) {
+  html body .rf-card .rf-price,
+  html body .rf-card .rf-price small,
+  html body .food-price-chip { color: #e7bf5e !important; }
+  html body .text-stone-400 { color: #a99d86 !important; }
+}

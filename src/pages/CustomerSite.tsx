@@ -5088,12 +5088,25 @@ export default function CustomerSite() {
                 transition={{ duration: 0.8, cubicBezier: [0.16, 1, 0.3, 1] }}
                 className="mb-8 relative"
               >
-                <div className="ord-bp-logo w-24 h-24 rounded-full bg-white shadow-xl flex items-center justify-center border-2 border-accent p-2 mx-auto">
+                {/* The bundled logo is painted underneath at once, so the gate never shows an
+                    empty ring while the company logo is still downloading. */}
+                <div
+                  className="ord-bp-logo w-24 h-24 rounded-full bg-white shadow-xl flex items-center justify-center border-2 border-accent p-2 mx-auto"
+                  style={{ backgroundImage: `url(${DEFAULT_GLOBAL_LOGO})`, backgroundSize: "72%", backgroundPosition: "center", backgroundRepeat: "no-repeat" }}
+                >
                   <img
                     src={settings?.companyLogo || settings?.logo || DEFAULT_GLOBAL_LOGO}
                     alt="شعار المتجر"
                     className="w-full h-full object-contain rounded-full"
                     referrerPolicy="no-referrer"
+                    fetchPriority="high"
+                    onLoad={(e) => {
+                      const ring = e.currentTarget.parentElement;
+                      if (ring) ring.style.backgroundImage = "none";
+                    }}
+                    onError={(e) => {
+                      if (!e.currentTarget.src.endsWith(DEFAULT_GLOBAL_LOGO)) e.currentTarget.src = DEFAULT_GLOBAL_LOGO;
+                    }}
                   />
                 </div>
                 {/* Visual sparkles */}
@@ -6132,11 +6145,12 @@ export default function CustomerSite() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 20, scale: 0.9 }}
               className={cn(
-                "fixed border-2 border-accent/10 focus:border-accent/40 bg-stone-50/50 hover:bg-stone-50 transition-colors rounded-3xl shadow-xl p-5 z-[70]",
+                "fixed border border-accent/20 focus:border-accent/40 bg-[#fffaf0]/95 backdrop-blur-xl transition-colors rounded-3xl shadow-xl p-5 z-[70] ord-psych-card",
                 psychMessage && psychMessage.title.includes("جمعة")
                   ? "bottom-[40%] left-6 right-6 sm:left-1/2 sm:-translate-x-1/2 sm:w-96 ring-4 ring-accent/10 scale-110"
                   : isCheckout
-                    ? "bottom-24 left-4 right-4 sm:left-auto sm:right-6 sm:w-80"
+                    ? /* Checkout: sit under the step header, never on top of the total or the pay button. */
+                      "top-[calc(env(safe-area-inset-top)+150px)] left-4 right-4 sm:left-auto sm:right-6 sm:w-80"
                     : "bottom-24 sm:bottom-28 left-4 right-4 sm:left-auto sm:right-6 sm:w-80",
               )}
             >
