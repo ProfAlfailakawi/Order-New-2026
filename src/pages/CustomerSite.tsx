@@ -2,7 +2,8 @@ import { DEFAULT_GLOBAL_LOGO } from "../constants";
 import { COMMERCIAL_REGISTRATION_NUMBER, LEGAL_TRADE_NAME_AR } from "../lib/legalIdentity";
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { publishOrderNav } from "../native/orderNav";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import {
   ShoppingCart,
@@ -56,6 +57,7 @@ import {
   SlidersHorizontal,
   ChevronDown,
   Tag,
+  PackageSearch,
 } from "lucide-react";
 // Display-only: the second (refinement) search card. It sits behind a
 // compact «تصفية» disclosure (collapsed by default); same input, same handler.
@@ -1755,6 +1757,28 @@ export default function CustomerSite() {
   const [cart, setCart] = useState<OrderItem[]>([]);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [isCheckout, setIsCheckout] = useState(false);
+  const routeLocation = useLocation();
+  // Native Apple shell: «المنيو / السلة / طلباتي» call the same actions as the header buttons.
+  useEffect(() => {
+    publishOrderNav(
+      isCheckout ? "cart" : "menu",
+      cart.length,
+      (id) => {
+        if (id === "cart") setIsCheckout(true);
+        else if (id === "menu") setIsCheckout(false);
+        else if (id === "track") navigate("/track");
+      },
+      () => {
+        setIsCheckout(false);
+        const input = document.querySelector<HTMLInputElement>('input[aria-label="ابحث عن طبق أو مناسبة"]');
+        input?.scrollIntoView({ block: "center", behavior: "smooth" });
+        input?.focus({ preventScroll: true });
+      },
+    );
+  }, [isCheckout, cart.length, navigate]);
+  useEffect(() => {
+    if ((routeLocation.state as { openCart?: boolean } | null)?.openCart) setIsCheckout(true);
+  }, [routeLocation.state]);
   const [checkoutInitialStep, setCheckoutInitialStep] = useState<"cart" | "delivery" | "payment">("cart");
   const closeCheckoutToMenu = () => {
     setIsCheckout(false);
@@ -1968,8 +1992,31 @@ export default function CustomerSite() {
   const [isQatyaAlertCollapsed, setIsQatyaAlertCollapsed] = useState(true);
   const [ownerJoinDecisionLoading, setOwnerJoinDecisionLoading] = useState<Record<string, boolean>>({});
   const [radarStatus, setRadarStatus] = useState<"idle" | "checking" | "ready" | "denied" | "weak" | "unsupported" | "empty">("idle");
+  // Location is only watched after the customer turns the radar on (or already granted it before):
+  // opening the menu must never trigger the system location prompt (App Store 5.1.1).
+  const [radarOptIn, setRadarOptInState] = useState(() => {
+    try { return localStorage.getItem("order.radarOptIn") === "1"; } catch { return false; }
+  });
+  const enableRadarOptIn = useCallback(() => {
+    setRadarOptInState(true);
+    try { localStorage.setItem("order.radarOptIn", "1"); } catch { /* private mode */ }
+  }, []);
+  useEffect(() => {
+    if (radarOptIn) return;
+    const perms = (navigator as any).permissions;
+    perms?.query?.({ name: "geolocation" }).then((p: PermissionStatus) => {
+      if (p.state === "granted") setRadarOptInState(true);
+    }).catch(() => {});
+  }, [radarOptIn]);
   const [showRadarInstructionModal, setShowRadarInstructionModal] = useState(false);
-  const [radarLocationNoticeDismissed, setRadarLocationNoticeDismissed] = useState(false);
+  // Once the customer closes the location notice it stays closed on this device (it used to return on every visit).
+  const [radarLocationNoticeDismissed, setRadarNoticeDismissedState] = useState(() => {
+    try { return localStorage.getItem("order.radarNoticeDismissed") === "1"; } catch { return false; }
+  });
+  const setRadarLocationNoticeDismissed = (v: boolean) => {
+    setRadarNoticeDismissedState(v);
+    try { v ? localStorage.setItem("order.radarNoticeDismissed", "1") : localStorage.removeItem("order.radarNoticeDismissed"); } catch { /* private mode */ }
+  };
   const [radarStatusMsg, setRadarStatusMsg] = useState("خدمة الموقع اختيارية للرادار فقط. تقدر تستخدم الموقع طبيعي بدونها.");
   const [radarAccuracy, setRadarAccuracy] = useState<number | null>(null);
   const radarStatusRef = useRef<typeof radarStatus>("idle");
@@ -2065,6 +2112,7 @@ export default function CustomerSite() {
        return;
      }
 
+     enableRadarOptIn();
      setRadarLocationNoticeDismissed(false);
      setRadarStatus("checking");
      setRadarStatusMsg("جاري تشغيل رادار الديوانية وتحديد القرب... 📡");
@@ -2377,6 +2425,11 @@ export default function CustomerSite() {
        return;
      }
 
+     if (!radarOptIn) {
+       setRadarStatus("idle");
+       return;
+     }
+
      let watchId: number | null = null;
 
      const checkPosition = (position: GeolocationPosition) => {
@@ -2482,7 +2535,7 @@ export default function CustomerSite() {
      return () => {
        if (watchId !== null) navigator.geolocation.clearWatch(watchId);
      };
-  }, [activeSquads, activeSquadId, radarDismissedList, myGeofenceRequests, settings, userSquads, mockLocation]);
+  }, [activeSquads, activeSquadId, radarDismissedList, myGeofenceRequests, settings, userSquads, mockLocation, radarOptIn]);
 
   // 🧬 gyroscopic tilt & desktop mouse reflection to update CSS styles for Frosty Amber-Glass
   useEffect(() => {
@@ -2945,7 +2998,8 @@ export default function CustomerSite() {
   }, [moodPlaceholders]);
   const [isValidatingPromo, setIsValidatingPromo] = useState(false);
   const [activeStory, setActiveStory] = useState<string>("الكل");
-  const [activeProductCategory, setActiveProductCategory] = useState<string | null>(null);
+  // undefined = nothing chosen yet (the first category opens so the menu is never an empty page); null = the customer closed it.
+  const [chosenProductCategory, setActiveProductCategory] = useState<string | null | undefined>(undefined);
   const [quickProductSearch, setQuickProductSearch] = useState("");
   const [smartSearchLearningTick, setSmartSearchLearningTick] = useState(0);
   const [showFlashSale, setShowFlashSale] = useState(false);
@@ -5446,7 +5500,7 @@ export default function CustomerSite() {
                 aria-label="تتبع الطلبات"
                 className="p-2.5 max-lg:w-11 max-lg:h-11 bg-brand text-white rounded-full hover:bg-brand/90 transition-all flex items-center justify-center shadow-md active:scale-95"
               >
-                <Search className="w-4 h-4" />
+                <PackageSearch className="w-4 h-4" aria-hidden="true" />
               </Link>
               <div className="relative">
                 <button
@@ -5734,6 +5788,8 @@ export default function CustomerSite() {
                   items: searchedProducts.filter((product: any) => normalizeCategoryName(product?.category) === category),
                 }))
                 .filter((group) => group.items.length > 0);
+              const activeProductCategory =
+                chosenProductCategory === undefined ? groupedProducts[0]?.category ?? null : chosenProductCategory;
 
               if (isLoadingProducts) {
                 return (

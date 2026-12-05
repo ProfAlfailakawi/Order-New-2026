@@ -28,6 +28,7 @@ import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { cn, normalizePhone, normalizeDigits, formatKuwaitiDate } from "../utils";
 import { redirectToPayment } from "../utils/redirect";
 import { isNativeApp } from "../lib/nativeShell";
+import { publishOrderNav } from "../native/orderNav";
 import OrderFormation from "../components/OrderFormation";
 import { trackPaymentDone } from "../utils/trackStepState";
 import { DnaCountUp, DnaStatusHeader, DnaStepper, dnaSingleCurrent, useDnaPlay, type DnaStep } from "../components/dna";
@@ -148,6 +149,12 @@ const isDiwaniyaQatyaOrder = (order: any): boolean => {
 
 export default function OrderPage() {
   const navigate = useNavigate();
+  useEffect(() => {
+    publishOrderNav("track", 0, (id) => {
+      if (id === "menu") navigate("/");
+      else if (id === "cart") navigate("/", { state: { openCart: true } });
+    });
+  }, [navigate]);
   const [searchParams, setSearchParams] = useSearchParams();
   const initialPhone = searchParams.get("phone") || "";
   const [urlPayment, setUrlPayment] = useState(searchParams.get("payment"));

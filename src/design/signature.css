@@ -1,0 +1,30 @@
+/* ───────────── طبقة التوقيع البصري — مطبخ التراث ─────────────
+   تُستورد آخرًا في main.tsx. هدفها: هدوء وقراءة وتركيز على الطبق،
+   بلا زخارف خطية متكرّرة ولا عناصر عائمة فوق المحتوى. */
+
+/* لا خطوط قُطرية فوق البطاقات: الضوء الناعم يكفي. */
+html body .rf-card .rf-pattern::before {
+  background: radial-gradient(140px 90px at 85% 20%, rgba(255, 255, 255, .28), transparent) !important;
+}
+.diwaniya-checkout-strip {
+  background: linear-gradient(135deg, rgba(15, 81, 48, .08), rgba(255, 255, 255, .94)) !important;
+}
+
+/* داخل تطبيق Apple: التنقّل في شريط التبويب الأصلي (المنيو / السلة / طلباتي). */
+html[data-native-shell] .ord-head-actions,
+html[data-native-shell] .order-welcome-replay {
+  display: none !important;
+}
+html[data-native-shell] .customer-mobile-stable-alert {
+  bottom: calc(12px + env(safe-area-inset-bottom)) !important;
+}
+
+/* الوضع الداكن: نصوص كانت تحتفظ بلون النهار فتختفي على الخلفية الخضراء الداكنة. */
+@media (prefers-color-scheme: dark) {
+  html body .al-empty-state strong { color: #f3ead6 !important; }
+  html body .al-empty-state span { color: #c9bda4 !important; }
+  html body header .text-accent,
+  html body .r3-menu-header h1 .text-accent { color: #e7bf5e !important; }
+  html body header .text-emerald-700,
+  html body header .text-emerald-600 { color: #7fd3a8 !important; }
+}
