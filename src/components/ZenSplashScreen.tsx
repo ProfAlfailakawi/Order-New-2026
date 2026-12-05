@@ -35,7 +35,6 @@ export const ZenSplashScreen: React.FC<ZenSplashScreenProps> = ({ logo }) => {
       dir="rtl"
     >
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_8%,rgba(255,219,150,0.72),transparent_31%),radial-gradient(circle_at_10%_86%,rgba(19,92,58,0.18),transparent_34%),radial-gradient(circle_at_90%_78%,rgba(190,66,43,0.14),transparent_31%)]" />
-      <div className="absolute inset-0 opacity-[0.08]" style={{ backgroundImage: "linear-gradient(135deg, #153b2a 10%, transparent 10%, transparent 50%, #153b2a 50%, #153b2a 60%, transparent 60%, transparent)", backgroundSize: "72px 72px" }} />
       <motion.div
         className="absolute -top-20 h-64 w-64 rounded-full bg-[#ffd36d]/35 blur-3xl"
         animate={reduce ? { opacity: 0.7 } : { x: [0, 18, 0], y: [0, 12, 0], opacity: [0.55, 0.85, 0.55] }}
