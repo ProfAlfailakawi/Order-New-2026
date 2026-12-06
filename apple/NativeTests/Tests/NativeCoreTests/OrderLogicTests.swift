@@ -1,0 +1,228 @@
+import XCTest
+@testable import OrderLogic
+
+private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
+    try JSONDecoder().decode(type, from: Data(json.utf8))
+}
+
+final class OrderLogicTests: XCTestCase {
+    // MARK: Money, digits, text
+
+    func testMoneyIsThreeDecimalsWesternDigits() {
+        XCTAssertEqual(OMoney.amount(1.5), "1.500")
+        XCTAssertEqual(OMoney.amount(0), "0.000")
+        XCTAssertEqual(OMoney.amount(1234.5678), "1234.568")
+        XCTAssertEqual(OMoney.format(2.25), "2.250 د.ك")
+        XCTAssertEqual(OMoney.format(2.25, english: true), "2.250 KWD")
+        XCTAssertEqual(OMoney.amount(.nan), "0.000")
+    }
+
+    func testDigitsAreWestern() {
+        XCTAssertEqual(OText.latinDigits("٥٥٥١٢٣٤٥"), "55512345")
+        XCTAssertEqual(OText.latinDigits("۵۵۵"), "555")
+        XCTAssertEqual(OText.onlyDigits("+965 ٥٥٥-١٢٣٤٥"), "96555512345")
+    }
+
+    func testBidiIsolation() {
+        XCTAssertEqual(OText.isolate(""), "")
+        XCTAssertTrue(OText.isolate("Ahmed أحمد").hasPrefix("\u{2068}"))
+        XCTAssertTrue(OText.isolate("x").hasSuffix("\u{2069}"))
+    }
+
+    func testSearchMatchesArabicVariants() {
+        let p = OProduct(id: "1", name: "مجبوس دجاج", nameEn: "Chicken Machboos", price: 2, category: "الولائم")
+        XCTAssertTrue(OText.matches(p, query: "مجبوس"))
+        XCTAssertTrue(OText.matches(p, query: "دجاج مجبوس"))
+        XCTAssertTrue(OText.matches(p, query: "machboos"))
+        XCTAssertFalse(OText.matches(p, query: "سمك"))
+        // a query like the web accepts: consecutive dots and slashes are only text
+        XCTAssertFalse(OText.matches(p, query: "مجبوس..سمك"))
+        XCTAssertTrue(OText.matches(p, query: "  "))
+        XCTAssertTrue(OText.matches(OProduct(id: "2", name: "أرز", price: 1), query: "ارز"))
+        XCTAssertTrue(OText.matches(OProduct(id: "3", name: "مقبلات ساخنة", price: 1, category: "المقبلات"), query: "ساخنه"))
+    }
+
+    // MARK: Phone
+
+    func testKuwaitPhone() {
+        XCTAssertTrue(OPhone.isValid("55512345"))
+        XCTAssertTrue(OPhone.isValid("96555512345"))
+        XCTAssertTrue(OPhone.isValid("0096555512345"))
+        XCTAssertTrue(OPhone.isValid("٢٢٢٢٢٢٢٢"))
+        XCTAssertFalse(OPhone.isValid("11111111"))
+        XCTAssertFalse(OPhone.isValid("5551234"))
+        XCTAssertFalse(OPhone.isValid(""))
+        XCTAssertEqual(OPhone.clean("+965 5551 2345 99"), "96555512")
+        XCTAssertEqual(OPhone.clean("٥٥٥١٢٣٤٥٦٧"), "55512345")
+    }
+
+    // MARK: Delivery form (same order of checks as the page)
+
+    func testDeliveryChecksOrder() {
+        var a = OAddress()
+        let open = OStore()
+        XCTAssertEqual(ODelivery.problem(phone: "5551", name: "", address: a, deliveryFee: 0, store: open), .phoneShort)
+        XCTAssertEqual(ODelivery.problem(phone: "11111111", name: "", address: a, deliveryFee: 0, store: open), .phoneInvalid)
+        XCTAssertEqual(ODelivery.problem(phone: "55512345", name: "", address: a, deliveryFee: -1, store: open), .region)
+        XCTAssertEqual(ODelivery.problem(phone: "55512345", name: "", address: a, deliveryFee: 1, store: open), .address(["region", "block", "street", "building"]))
+        a.region = "حولي"; a.block = "3"; a.street = "5"; a.building = "9"
+        XCTAssertEqual(ODelivery.problem(phone: "55512345", name: " ", address: a, deliveryFee: 1, store: open), .name)
+        XCTAssertEqual(ODelivery.problem(phone: "55512345", name: "سارة", address: a, deliveryFee: 1, store: OStore(isOpen: false, message: "مغلق")), .closed("مغلق"))
+        XCTAssertNil(ODelivery.problem(phone: "55512345", name: "سارة", address: a, deliveryFee: 1, store: open))
+    }
+
+    func testAddressLine() {
+        var a = OAddress(); a.region = "السالمية"; a.block = "5"; a.street = "12"; a.building = "20"; a.floor = "2"
+        XCTAssertEqual(a.line(), "السالمية، قطعة 5، شارع 12، منزل 20، الدور 2")
+        XCTAssertEqual(a.line(english: true), "السالمية, Block 5, St 12, House 20, Floor 2")
+        XCTAssertEqual(OAddress().line(), "")
+    }
+
+    func testFreeDeliveryHint() {
+        XCTAssertNil(OCheckout.freeDeliveryHint(itemsTotal: 1, threshold: 20))     // more than 5 away: silent
+        XCTAssertNil(OCheckout.freeDeliveryHint(itemsTotal: 25, threshold: 20))
+        XCTAssertNil(OCheckout.freeDeliveryHint(itemsTotal: 5, threshold: 0))
+        let h = OCheckout.freeDeliveryHint(itemsTotal: 16, threshold: 20)
+        XCTAssertEqual(h?.remaining ?? 0, 4, accuracy: 0.0001)
+        XCTAssertEqual(h?.progress ?? 0, 0.8, accuracy: 0.0001)
+    }
+
+    // MARK: Decoding what the page sends
+
+    func testMenuDecodesLeniently() throws {
+        let json = """
+        {"store":{"isOpen":false,"message":"مغلق"},"company":"التراث","categories":[{"name":"الولائم","count":2},{"count":1}],
+         "products":[{"id":"a","name":"مجبوس","price":"2.5","options":["عادي"],"extras":[{"name":"لبن","price":0.25}],"hasAddons":true,"minOrderQty":0},
+                     {"id":"b","name":"دقوس","price":1,"surprise":"x"}],"top":["a","zzz"]}
+        """
+        let m = try decode(OMenuPayload.self, json)
+        XCTAssertFalse(m.store.isOpen)
+        XCTAssertEqual(m.products.count, 2)
+        XCTAssertEqual(m.products[0].price, 2.5)
+        XCTAssertEqual(m.products[0].minOrderQty, 1)   // never below one
+        XCTAssertFalse(m.products[0].isQuickAdd)
+        XCTAssertTrue(m.products[1].isQuickAdd)
+        XCTAssertEqual(OMenu.topProducts(m).map(\.id), ["a"])   // an id the menu does not hold is dropped
+        // the encoded copy (the offline cache) reads back the same
+        let again = try JSONDecoder().decode(OMenuPayload.self, from: JSONEncoder().encode(m))
+        XCTAssertEqual(again, m)
+    }
+
+    func testSelectionViewDecodesAndRoundTrips() throws {
+        let json = """
+        {"state":{"quantity":3,"option":"حار","extras":["لبن"],"addonIds":["a1"],"addonQty":{"a1":2},"note":"بدون بصل"},"total":9.5,"unit":3.1667,"canAdd":false,
+         "addons":[{"key":"a1","name":"رز","price":0.5,"required":true,"selected":true,"qty":2,"min":1,"max":9,"available":true},
+                   {"key":"a2","name":"صوص","price":0.2,"available":false,"message":"متاحة عند طلب 3 أو أكثر","minProductQty":3}]}
+        """
+        let v = try decode(OSelectionView.self, json)
+        XCTAssertEqual(v.state.quantity, 3)
+        XCTAssertEqual(v.state.addonQty["a1"], 2)
+        XCTAssertFalse(v.canAdd)
+        XCTAssertEqual(v.addons[1].minProductQty, 3)
+        XCTAssertFalse(v.addons[1].available)
+        XCTAssertEqual(v.state.json["quantity"] as? Int, 3)
+        XCTAssertEqual(try JSONDecoder().decode(OSelectionView.self, from: JSONEncoder().encode(v)), v)
+    }
+
+    func testCheckoutStateAndRegions() throws {
+        let s = try decode(OCheckoutState.self, """
+        {"phone":"55512345","name":"سارة","address":{"region":"حولي","block":"3"},"deliveryFee":-1,"itemsTotal":"6","total":6,"points":"120",
+         "store":{"isOpen":true},"lastOrder":{"count":2,"total":7.5}}
+        """)
+        XCTAssertEqual(s.deliveryFee, -1)
+        XCTAssertEqual(s.points, 120)
+        XCTAssertEqual(s.address.region, "حولي")
+        XCTAssertEqual(s.lastOrder?.count, 2)
+        XCTAssertNil(s.promo)
+        let r = try decode(ORegionsPayload.self, #"{"regions":[{"id":"1","name":"حولي","fee":1.5},{"id":2,"name":"السالمية","fee":"1"}],"freeDelivery":false}"#)
+        XCTAssertEqual(r.regions.map(\.fee), [1.5, 1.0])
+    }
+
+    func testOrderDecodingAndSummary() throws {
+        let t = try decode(OTrackPayload.self, """
+        {"orders":[{"id":"ORD-1","ref":"ORD-0001","createdAt":"2026-12-01T10:00:00.000Z","status":{"text":"بانتظار الدفع","kind":"waiting","needsPayment":true,
+          "steps":[{"key":"created","label":"تم إنشاء الطلب","state":"done"},{"key":"payment","label":"الدفع","state":"current","badge":"1/2"}]},
+          "total":7.5,"items":[{"name":"مجبوس","qty":2,"total":5},{"name":"دقوس","qty":1,"total":1},{"name":"سلطة","qty":1,"total":1},{"name":"لبن","qty":1,"total":1}]},
+          {"id":"ORD-2","createdAt":"2026-12-02T08:00:00Z","status":{"kind":"delivered"}},{"id":"ORD-3","createdAt":"bad"}]}
+        """)
+        XCTAssertEqual(t.orders.count, 3)
+        XCTAssertTrue(t.orders[0].status.needsPayment)
+        XCTAssertEqual(t.orders[0].status.steps[1].badge, "1/2")
+        XCTAssertEqual(OOrders.summary(t.orders[0]), "مجبوس ×2، دقوس، سلطة +1")
+        // newest first, undated last
+        XCTAssertEqual(OOrders.sorted(t.orders).map(\.id), ["ORD-2", "ORD-1", "ORD-3"])
+        XCTAssertTrue(OOrders.isActive(t.orders[0]))
+        XCTAssertFalse(OOrders.isActive(t.orders[1]))
+        XCTAssertFalse(OOrders.isActive(try decode(OOrder.self, #"{"id":"x","status":{"kind":"failed"}}"#)))
+    }
+
+    func testSavedAddressesAreDistinctNewestFirst() throws {
+        let t = try decode(OTrackPayload.self, """
+        {"orders":[{"id":"1","createdAt":"2026-12-01T10:00:00Z","address":{"region":"حولي","block":"3"}},
+                   {"id":"2","createdAt":"2026-12-03T10:00:00Z","address":{"region":"السالمية","block":"5"}},
+                   {"id":"3","createdAt":"2026-12-02T10:00:00Z","address":{"region":"حولي","block":"3"}},{"id":"4","address":{}}]}
+        """)
+        XCTAssertEqual(OOrders.addresses(t.orders), ["السالمية، قطعة 5", "حولي، قطعة 3"])
+    }
+
+    // MARK: Menu grouping
+
+    func testMenuGroups() {
+        let a = OProduct(id: "a", name: "أ", price: 1, category: "الولائم"), b = OProduct(id: "b", name: "ب", price: 1, category: "اللحوم")
+        let c = OProduct(id: "c", name: "ج", price: 1, category: " "), d = OProduct(id: "d", name: "د", price: 1, category: "الولائم")
+        let menu = OMenuPayload(categories: [OCategory(name: "الولائم", count: 2), OCategory(name: "اللحوم", count: 1)], products: [a, b, c, d])
+        XCTAssertEqual(OMenu.groups(menu, category: nil, onlyIDs: nil).map(\.category), ["الولائم", "اللحوم", "عام"])
+        XCTAssertEqual(OMenu.groups(menu, category: "اللحوم", onlyIDs: nil).flatMap(\.items).map(\.id), ["b"])
+        // a search result keeps the page's ranking inside its group
+        XCTAssertEqual(OMenu.groups(menu, category: nil, onlyIDs: ["d", "a"]).first?.items.map(\.id), ["d", "a"])
+        XCTAssertTrue(OMenu.groups(menu, category: nil, onlyIDs: []).isEmpty)
+    }
+
+    // MARK: Loyalty
+
+    func testLoyaltyFallbackTiers() {
+        let low = OLoyalty.compute(points: 40, tiers: [])
+        XCTAssertEqual(low.current.name, "البرونزية")
+        XCTAssertEqual(low.next?.name, "الفضية")
+        XCTAssertEqual(low.pointsToNext, 60)
+        XCTAssertEqual(low.progress, 0.4, accuracy: 0.0001)
+        let top = OLoyalty.compute(points: 5000, tiers: [])
+        XCTAssertEqual(top.current.name, "الماسية")
+        XCTAssertNil(top.next)
+        XCTAssertEqual(top.progress, 1)
+        XCTAssertEqual(OLoyalty.compute(points: -9, tiers: []).points, 0)
+    }
+
+    func testLoyaltyReadsTheSettingsOwnNames() throws {
+        let tiers = try decode([OTier].self, #"[{"title":"ب","points":0},{"name":"ج","minPoints":"300","description":"خصم"},{"name":"أ","from":100}]"#)
+        let l = OLoyalty.compute(points: 150, tiers: tiers)
+        XCTAssertEqual(l.current.name, "أ")
+        XCTAssertEqual(l.next?.name, "ج")
+        XCTAssertEqual(l.next?.benefit, "خصم")
+        XCTAssertEqual(OLoyalty.tone("الذهبية"), 2)
+        XCTAssertEqual(OLoyalty.tone("Silver"), 1)
+        XCTAssertEqual(OLoyalty.tone("شيء"), 4)
+    }
+
+    // MARK: Dates, page data
+
+    func testDatesUseKuwaitTimeAndWesternDigits() {
+        XCTAssertEqual(ODate.format("2026-12-01T10:00:00.000Z"), "01/12/2026 · 1:00 م")
+        XCTAssertEqual(ODate.format("2026-12-01T10:00:00Z", english: true), "1 Dec 2026 · 1:00 PM")
+        XCTAssertEqual(ODate.format("nonsense"), "")
+    }
+
+    func testPageDataAndScreens() {
+        let d = OPageData(["v": 1, "account": "55512345", "locale": "en", "path": "/menu/?x=1", "cartCount": 3, "cartRev": 9, "storeOpen": false])
+        XCTAssertEqual(d?.path, "menu")
+        XCTAssertEqual(d?.cartCount, 3)
+        XCTAssertEqual(d?.storeOpen, false)
+        XCTAssertNil(OPageData(["v": 2]))
+        XCTAssertNil(OPageData(nil))
+        XCTAssertEqual(OScreen.screen(for: "/track"), .track)
+        XCTAssertNil(OScreen.screen(for: "discover"))
+        XCTAssertTrue(OScreen.isAtRoot(pagePath: "cart", destination: "/cart/"))
+        XCTAssertFalse(OScreen.isAtRoot(pagePath: "", destination: "menu"))
+        XCTAssertTrue(OLang.supports("ar")); XCTAssertTrue(OLang.supports("en-US")); XCTAssertFalse(OLang.supports("fr"))
+    }
+}
