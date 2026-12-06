@@ -253,16 +253,16 @@ struct CartScreen: View {
                 .buttonStyle(.plain)
             }
             HStack(alignment: .top, spacing: KitTheme.Space.m) {
-                field(en ? "Block" : "القطعة", text: $form.address.block, required: true)
-                field(en ? "Street" : "الشارع", text: $form.address.street, required: true)
+                field(en ? "Block" : "القطعة", text: Binding(get: { form.address.block }, set: { form.address.block = OText.latinDigits($0) }), required: true)
+                field(en ? "Street" : "الشارع", text: Binding(get: { form.address.street }, set: { form.address.street = OText.latinDigits($0) }), required: true)
             }
             HStack(alignment: .top, spacing: KitTheme.Space.m) {
-                field(en ? "Avenue" : "الجادة", text: $form.address.avenue)
-                field(en ? "House / building" : "المنزل / المبنى", text: $form.address.building, required: true)
+                field(en ? "Avenue" : "الجادة", text: Binding(get: { form.address.avenue }, set: { form.address.avenue = OText.latinDigits($0) }))
+                field(en ? "House / building" : "المنزل / المبنى", text: Binding(get: { form.address.building }, set: { form.address.building = OText.latinDigits($0) }), required: true)
             }
             HStack(alignment: .top, spacing: KitTheme.Space.m) {
-                field(en ? "Floor" : "الدور", text: $form.address.floor)
-                field(en ? "Apartment" : "الشقة", text: $form.address.apartment)
+                field(en ? "Floor" : "الدور", text: Binding(get: { form.address.floor }, set: { form.address.floor = OText.latinDigits($0) }))
+                field(en ? "Apartment" : "الشقة", text: Binding(get: { form.address.apartment }, set: { form.address.apartment = OText.latinDigits($0) }))
             }
             field(en ? "Notes for delivery" : "ملاحظات التوصيل", text: $form.notes)
             if checkout?.hasPin == true {

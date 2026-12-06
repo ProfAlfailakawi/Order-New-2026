@@ -150,7 +150,7 @@ struct MenuScreen: View {
                     ForEach(top) { p in
                         card(p, open: data.menu.value?.store.isOpen ?? true).frame(width: typeSize.isAccessibilitySize ? 260 : 170)
                     }
-                }.padding(.vertical, 4).padding(.horizontal, 2)
+                }.padding(.vertical, 12).padding(.horizontal, 2)
             }
         }
         .kitReveal(delay: 0.05)

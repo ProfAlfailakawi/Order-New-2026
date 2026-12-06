@@ -191,7 +191,7 @@ struct OHero<Content: View>: View {
             .background(
                 ZStack {
                     LinearGradient(colors: [top, bottom], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    RadialGradient(colors: [Color(kitHex: "#E7BF5E").opacity(0.30), .clear],
+                    RadialGradient(colors: [Color(kitHex: "#E7BF5E").opacity(0.18), .clear],
                                    center: drift ? .topTrailing : .top, startRadius: 0, endRadius: 280)
                 }
                 .overlay(alignment: .bottom) {
@@ -485,16 +485,17 @@ struct OProductImage: View {
     @State private var settled = false
 
     var body: some View {
-        ZStack {
-            LinearGradient(colors: [OTheme.parchment, KitTheme.surfaceRaised], startPoint: .topLeading, endPoint: .bottomTrailing)
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
-            } else {
-                Text(verbatim: String(product.name.first ?? "·"))
-                    .font(.system(size: 34, weight: .bold, design: .serif)).foregroundStyle(OTheme.gold.opacity(0.55))
-                    .opacity(settled || !product.hasImage ? 1 : 0.4)
+        // The tile takes exactly the size it is given; the picture fills it from an overlay and is clipped to it.
+        LinearGradient(colors: [OTheme.parchment, KitTheme.surfaceRaised], startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
+                } else {
+                    Text(verbatim: String(product.name.first ?? "·"))
+                        .font(.system(size: 34, weight: .bold, design: .serif)).foregroundStyle(OTheme.gold.opacity(0.55))
+                        .opacity(settled || !product.hasImage ? 1 : 0.4)
+                }
             }
-        }
         .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous).strokeBorder(OTheme.goldFill.opacity(0.35), lineWidth: 0.8))
         .accessibilityHidden(true)
