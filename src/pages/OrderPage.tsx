@@ -29,6 +29,8 @@ import { cn, normalizePhone, normalizeDigits, formatKuwaitiDate } from "../utils
 import { redirectToPayment } from "../utils/redirect";
 import { isNativeApp } from "../lib/nativeShell";
 import { openOrderTab, publishOrderNav } from "../native/orderNav";
+import { useTrackNativeBridge } from "../native/OrderNativeBridge";
+import { persistedCartCount } from "../native/cartPersist";
 import OrderFormation from "../components/OrderFormation";
 import { trackPaymentDone } from "../utils/trackStepState";
 import { DnaCountUp, DnaStatusHeader, DnaStepper, dnaSingleCurrent, useDnaPlay, type DnaStep } from "../components/dna";
@@ -150,7 +152,7 @@ const isDiwaniyaQatyaOrder = (order: any): boolean => {
 export default function OrderPage() {
   const navigate = useNavigate();
   useEffect(() => {
-    publishOrderNav("track", 0, (id) => openOrderTab(navigate, id));
+    publishOrderNav("track", persistedCartCount(), (id) => openOrderTab(navigate, id));
   }, [navigate]);
   const [searchParams, setSearchParams] = useSearchParams();
   const initialPhone = searchParams.get("phone") || "";
@@ -743,7 +745,7 @@ export default function OrderPage() {
       (order.status || "").startsWith("تم الدفع")
     ) {
       alert("هذا الطلب مدفوع بالفعل.");
-      return;
+      return false;
     }
 
     try {
@@ -765,7 +767,7 @@ export default function OrderPage() {
       if (orderTotal < 0.001) {
         alert("الدفع مكتمل من قبل!");
         setProcessingPayment(false);
-        return;
+        return false;
       }
 
       const isSplitRepayment = totalPaid > 0 || ((order as any).splitType && (order as any).splitType !== "none");
@@ -837,10 +839,12 @@ export default function OrderPage() {
           // The browser will transition.
           // We don't need to do anything.
         }
+        return true;
       } else {
         console.error("Failed to generate payment link:", payData);
         alert("ما قدرنا ننشئ رابط دفع جديد.");
         setProcessingPayment(false);
+        return false;
       }
     } catch (e: any) {
       if (
@@ -858,8 +862,21 @@ export default function OrderPage() {
         alert("الاتصال تعطل. جرّب مرة ثانية.");
       }
       setProcessingPayment(false);
+      return false;
     }
   };
+
+  // الشاشات الأصلية في تطبيق Apple (apple/ios/App/App/Screens): لقطة قراءة + منفّذ طلبات داخل الصفحة. لا أثر خارج الغلاف.
+  useTrackNativeBridge({
+    phone: phone || (() => { try { return localStorage.getItem("customer_phone_track") || ""; } catch (e) { return ""; } })(),
+    // الدفع الراجع والنوافذ التي تفتحها الصفحة نفسها (تفاصيل الطلب بالويب، شاشة تأكيد الدفع) تعلو الشاشة الأصلية.
+    blocked: Boolean(urlPayment) || Boolean(selectedOrder),
+    statusText: (order) => getStatusDisplay(order).text,
+    loyaltyTiers,
+    repay: async (order) => ({ ok: (await handleRepay(order)) === true }),
+    reorder: (id) => navigate(`/?reorder=${encodeURIComponent(id)}`),
+    openOnWeb: (order) => { setSelectedOrder(order); return true; },
+  });
 
   // --- Order Formation cinematic (purely visual, once per order) ---
   // 'pending': waiting briefly for the paid order's real data to arrive.
