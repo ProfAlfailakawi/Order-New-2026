@@ -29,6 +29,7 @@ import {
 import { checkStoreStatus, getConfiguredStoreStatus } from "./src/lib/storeAvailability";
 import { verifyUPaymentsPayment, cleanGatewayId, type PaymentVerdict } from "./src/lib/upaymentsVerify";
 import { isUPaymentsRateLimited, UPAYMENTS_BUSY_MESSAGE } from "./src/lib/upaymentsRateLimit";
+import { shouldRejectPaymentAmount, PAYMENT_AMOUNT_MISMATCH_MESSAGE } from "./src/lib/paymentAmountCheck";
 import { packCustomerMenuProducts } from "./src/lib/customerMenuTransport.ts";
 import { calculateItemTotalWithAddons, normalizeAddons } from "./src/utils/priceCalculation";
 import {
@@ -4987,6 +4988,11 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
             (existingOrder.status || "").startsWith("تم الدفع"))
         ) {
           return res.status(400).json({ error: "هذا الطلب/الفاتورة مدفوع بالفعل" });
+        }
+        // Refuse an amount lower than the stored total; any other case passes unchanged.
+        if (shouldRejectPaymentAmount(existingOrder, amount)) {
+          console.warn(`[PAYMENT] Amount ${amount} is below stored total for ${orderId}; refused.`);
+          return res.status(400).json({ error: PAYMENT_AMOUNT_MISMATCH_MESSAGE });
         }
       }
 
