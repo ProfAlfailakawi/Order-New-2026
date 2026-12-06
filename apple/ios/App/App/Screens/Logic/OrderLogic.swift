@@ -239,6 +239,13 @@ enum OOrders {
 // MARK: - Checkout progress
 
 enum OCheckout {
+    /// What the total line shows. The page's `total` is items + delivery - discount, and before an area is chosen its delivery is the
+    /// «unknown» marker (-1), which would take a dinar off: with no area the line shows items - discount, labelled as before delivery.
+    static func shownTotal(items: Double, discount: Double, deliveryFee: Double, pageTotal: Double?) -> Double {
+        if deliveryFee < 0 { return max(0, items - discount) }
+        return pageTotal ?? max(0, items - discount + deliveryFee)
+    }
+
     /// «باقي لك X وتصير توصيلتك علينا»: only inside five dinars of the threshold, as the page.
     static func freeDeliveryHint(itemsTotal: Double, threshold: Double) -> (remaining: Double, progress: Double)? {
         guard threshold > 0, itemsTotal < threshold else { return nil }

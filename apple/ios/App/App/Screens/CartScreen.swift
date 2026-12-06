@@ -22,6 +22,7 @@ struct CartScreen: View {
     @State private var pickingRegion = false
     @State private var confirmSame = false
     @State private var showProblems = false
+    @State private var paying = false
 
     var body: some View {
         OStack {
@@ -286,9 +287,9 @@ struct CartScreen: View {
                 tint: fee == 0 ? KitTheme.success : KitTheme.textPrimary)
             Divider()
             HStack {
-                Text(en ? "Total" : "المجموع").font(.headline)
+                Text(fee < 0 ? (en ? "Before delivery" : "قبل التوصيل") : (en ? "Total" : "المجموع")).font(.headline)
                 Spacer()
-                Text(verbatim: OMoney.format(checkout?.total ?? items, english: en)).font(KitTheme.number(.title3)).foregroundStyle(OTheme.gold)
+                Text(verbatim: OMoney.format(OCheckout.shownTotal(items: items, discount: discount, deliveryFee: fee, pageTotal: checkout?.total), english: en)).font(KitTheme.number(.title3)).foregroundStyle(OTheme.gold)
             }
             .accessibilityElement(children: .combine)
         }
@@ -327,7 +328,7 @@ struct CartScreen: View {
             } else if let issue, showProblems {
                 OProblemBanner(message: problemText(issue))
             }
-            OPrimaryButton(title: en ? "Continue to payment" : "ادفع الآن", symbol: "creditcard", busy: data.busy.contains("pay"), enabled: issue == nil) { pay() }
+            OPrimaryButton(title: en ? "Continue to payment" : "ادفع الآن", symbol: "creditcard", busy: paying || data.busy.contains("pay"), enabled: issue == nil && !paying) { pay() }
             if issue != nil, store.isOpen {
                 Text(en ? "Fill in the starred fields to continue." : "عبّ الحقول اللي عليها نجمة عشان تكمل.").font(.footnote).foregroundStyle(KitTheme.textSecondary)
             }
@@ -338,10 +339,13 @@ struct CartScreen: View {
     }
 
     private func pay() {
+        guard !paying else { return }
+        paying = true
         problem = nil
         saveTask?.cancel()
         let snapshot = form
         Task {
+            defer { paying = false }
             // The page must hold exactly what is on screen before it checks the form and moves to payment.
             await data.saveFields(phone: snapshot.phone, name: snapshot.name, notes: snapshot.notes, address: snapshot.address)
             if let e = await data.goToPayment() { KitHaptics.error(); problem = e; showProblems = true }

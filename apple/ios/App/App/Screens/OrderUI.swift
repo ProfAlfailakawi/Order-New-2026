@@ -122,7 +122,9 @@ struct OStack<Content: View>: View {
     @Environment(\.oEmbedded) private var embedded
     @ViewBuilder var content: () -> Content
     var body: some View {
-        if embedded { content() } else { NavigationStack { content() } }
+        // The brand backdrop sits inside the stack: the stack's own system background would otherwise cover the one behind it.
+        let body = content().background(KitBackdrop().ignoresSafeArea())
+        if embedded { body } else { NavigationStack { body } }
     }
 }
 

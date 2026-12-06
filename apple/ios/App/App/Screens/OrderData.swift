@@ -121,6 +121,8 @@ final class OrderData: ObservableObject {
     }
 
     func add(productId: String, state: OSelection) async -> String? {
+        // A second tap while the first is on its way is the same tap: one line in the cart, not two.
+        guard !busy.contains("add-" + productId) else { return nil }
         busy.insert("add-" + productId); defer { busy.remove("add-" + productId) }
         do {
             try await native.api.sendIgnoringBody("POST", "/native/cart/add", json: ["productId": productId, "state": state.json])
@@ -129,6 +131,7 @@ final class OrderData: ObservableObject {
     }
 
     func remove(lineID: String) async -> String? {
+        guard !busy.contains(lineID) else { return nil }
         busy.insert(lineID); defer { busy.remove(lineID) }
         do {
             try await native.api.sendIgnoringBody("POST", "/native/cart/remove", json: ["id": lineID])
@@ -167,6 +170,7 @@ final class OrderData: ObservableObject {
     }
 
     func sameOrder() async -> String? {
+        guard !busy.contains("same") else { return nil }
         busy.insert("same"); defer { busy.remove("same") }
         do {
             try await native.api.sendIgnoringBody("POST", "/native/checkout/same-order", json: [:])
@@ -177,6 +181,7 @@ final class OrderData: ObservableObject {
 
     /// Payment is the web's. The page checks the form once more before it moves to that step.
     func goToPayment() async -> String? {
+        guard !busy.contains("pay") else { return nil }
         busy.insert("pay"); defer { busy.remove("pay") }
         do {
             try await native.api.sendIgnoringBody("POST", "/native/checkout/step", json: ["step": "payment"])
@@ -185,6 +190,8 @@ final class OrderData: ObservableObject {
     }
 
     func repay(orderID: String) async -> String? {
+        // One payment link per tap: a second tap never asks the page for another.
+        guard !busy.contains("repay-" + orderID) else { return nil }
         busy.insert("repay-" + orderID); defer { busy.remove("repay-" + orderID) }
         do { try await native.api.sendIgnoringBody("POST", "/native/track/repay", json: ["id": orderID]); return nil }
         catch {

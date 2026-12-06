@@ -82,6 +82,10 @@ final class OrderLogicTests: XCTestCase {
         XCTAssertNil(OCheckout.freeDeliveryHint(itemsTotal: 1, threshold: 20))     // more than 5 away: silent
         XCTAssertNil(OCheckout.freeDeliveryHint(itemsTotal: 25, threshold: 20))
         XCTAssertNil(OCheckout.freeDeliveryHint(itemsTotal: 5, threshold: 0))
+        // No area yet (delivery -1): the page's total is a dinar short; the line shows items - discount instead.
+        XCTAssertEqual(OCheckout.shownTotal(items: 10, discount: 1, deliveryFee: -1, pageTotal: 8), 9, accuracy: 0.0001)
+        XCTAssertEqual(OCheckout.shownTotal(items: 10, discount: 1, deliveryFee: 1.5, pageTotal: 10.5), 10.5, accuracy: 0.0001)
+        XCTAssertEqual(OCheckout.shownTotal(items: 10, discount: 0, deliveryFee: 0, pageTotal: nil), 10, accuracy: 0.0001)
         let h = OCheckout.freeDeliveryHint(itemsTotal: 16, threshold: 20)
         XCTAssertEqual(h?.remaining ?? 0, 4, accuracy: 0.0001)
         XCTAssertEqual(h?.progress ?? 0, 0.8, accuracy: 0.0001)

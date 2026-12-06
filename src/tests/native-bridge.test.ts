@@ -216,6 +216,24 @@ describe('تتبع الطلبات', () => {
     expect((await routeTrackRequest({ method: 'POST', path: '/native/track/repay', body: JSON.stringify({ id: 'ORD-7K2A9' }) }, ctx)).status).toBe(200);
     expect((await routeTrackRequest({ method: 'POST', path: '/native/track/repay', body: JSON.stringify({ id: 'غريب' }) }, ctx)).status).toBe(404);
   });
+
+  it('ضغطتان على «ادفع الآن» لا تنشئان إلا رابط دفع واحداً', async () => {
+    let repays = 0;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    const ctx: any = { statusText: text, fetchJson: async () => [raw], loyaltyTiers: [], repay: async () => { repays += 1; await gate; return { ok: true }; }, reorder: () => {}, openOnWeb: () => true };
+    await routeTrackRequest({ method: 'GET', path: '/native/track?phone=55512345' }, ctx);
+    const body = JSON.stringify({ id: 'ORD-7K2A9' });
+    const first = routeTrackRequest({ method: 'POST', path: '/native/track/repay', body }, ctx);
+    const second = await routeTrackRequest({ method: 'POST', path: '/native/track/repay', body }, ctx);
+    expect(second.status).toBe(200);
+    expect(repays).toBe(1);
+    release();
+    expect((await first).status).toBe(200);
+    // بعد انتهاء الأولى يعود الزر للعمل (فشل الدفع مثلاً)
+    await routeTrackRequest({ method: 'POST', path: '/native/track/repay', body }, ctx);
+    expect(repays).toBe(2);
+  });
 });
 
 describe('سلة غلاف Apple', () => {

@@ -211,6 +211,10 @@ final class KitAPITests: XCTestCase {
         XCTAssertEqual(c(404), .notFound)
         XCTAssertEqual(c(409, #"{"error":"تغيّر","code":"stale-view"}"#), .conflict("تغيّر", code: "stale-view"))
         XCTAssertEqual(c(500, "not json"), .server(500, nil))
+        // A machine code is not a message for a person.
+        XCTAssertEqual(c(500, #"{"error":"NOT_JSON_500","code":"NATIVE_REQUEST_FAILED"}"#), .server(500, nil))
+        XCTAssertEqual(c(403, #"{"error":"NATIVE_REQUEST_NOT_ALLOWED"}"#), .forbidden(nil))
+        XCTAssertEqual(c(422, #"{"error":"سلتك فاضية","code":"EMPTY_CART"}"#), .server(422, "سلتك فاضية"))
         XCTAssertEqual(KitAPI.classify(URLError(.notConnectedToInternet)), .offline)
         XCTAssertEqual(KitAPI.classify(URLError(.timedOut)), .timeout)
         XCTAssertEqual(KitAPI.classify(URLError(.cancelled)), .cancelled)

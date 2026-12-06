@@ -167,10 +167,18 @@ final class KitAPI {
         }
     }
 
+    /// Not a bare identifier such as `NOT_FOUND` or `NOT_JSON_500`.
+    static func isSentence(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !t.isEmpty && !t.allSatisfy { $0.isASCII && ($0.isUppercase || $0.isNumber || $0 == "_") }
+    }
+
     /// The server answers errors as `{"error": "نص", "code": "..."}`.
     static func classify(status: Int, body: Data, session: KitSession?) -> KitError {
         let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
-        let message = (object?["error"] as? String) ?? (object?["message"] as? String)
+        // A machine code («NOT_JSON_500») is for logs, never for a person: only a sentence is kept as the message.
+        let raw = (object?["error"] as? String) ?? (object?["message"] as? String)
+        let message = raw.flatMap { isSentence($0) ? $0 : nil }
         let code = object?["code"] as? String
         switch status {
         case 401:

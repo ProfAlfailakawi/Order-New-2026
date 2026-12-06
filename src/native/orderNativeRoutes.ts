@@ -283,6 +283,8 @@ export type TrackCtx = {
 
 /** آخر جواب تتبع (الخام): أزرار الدفع وإعادة الطلب تعمل على سجلاته لا على ما يرسله الأصلي. */
 let lastRaw: any[] = [];
+/** طلبات «ادفع الآن» الجارية: ضغطة ثانية على الطلب نفسه لا تنشئ رابط دفع ثانياً. */
+const repaying = new Set<string>();
 
 /** الطلب كما يحتاجه الأصلي: بلا صور ولا حقول ثقيلة. المجاميع من دوال الصفحة. */
 export function slimOrder(order: any, statusText: (o: any) => string) {
@@ -368,8 +370,15 @@ export async function routeTrackRequest(input: NativeRequestInput, ctx: TrackCtx
     const order = lastRaw.find((o: any) => String(o?.id) === id || String(o?.invoiceId) === id);
     if (path === '/native/track/repay') {
       if (!order) return bad('NOT_FOUND', 404);
-      const r = await ctx.repay(order);
-      return r.ok ? json(200, { ok: true }) : json(422, { error: r.error || 'ما قدرنا ننشئ رابط دفع جديد.', code: 'REPAY_FAILED' });
+      const key = String(order.id || order.invoiceId || id);
+      if (repaying.has(key)) return json(200, { ok: true });
+      repaying.add(key);
+      try {
+        const r = await ctx.repay(order);
+        return r.ok ? json(200, { ok: true }) : json(422, { error: r.error || 'ما قدرنا ننشئ رابط دفع جديد.', code: 'REPAY_FAILED' });
+      } finally {
+        repaying.delete(key);
+      }
     }
     if (path === '/native/track/reorder') {
       if (!order) return bad('NOT_FOUND', 404);
