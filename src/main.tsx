@@ -14,6 +14,7 @@ import './refresh-2026.css';
 import './apple-pass.css';
 import './design/signature.css';
 import {installAppUpdate} from './lib/app-update';
+import {installThemePref} from './lib/themePref';
 import {installReveal} from './lib/reveal';
 import {watchForPlatformUpdating} from './lib/updatingNotice';
 
@@ -69,6 +70,7 @@ window.addEventListener('orientationchange', () => window.setTimeout(markWidgetS
 watchForPlatformUpdating();
 // التحديث الذاتي الصامت: بصمة الإصدار، منارتها، ثم التحديث والتصعيد عند اللزوم.
 installAppUpdate();
+installThemePref();
 installReveal();
 
 createRoot(document.getElementById('root')!).render(

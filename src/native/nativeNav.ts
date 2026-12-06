@@ -24,10 +24,24 @@ export type NativeNavState = {
 };
 export type NativeNavActions = { open: (id: string) => void; account?: () => void; search?: () => void };
 
+export type ThemePref = "light" | "dark" | "auto";
+
+/** «المظهر» الذي اختاره المستخدم يبقى معلَنا للغلاف أيا كانت الصفحة التي تنشر وجهاتها. */
+export function publishThemePref(pref: ThemePref) {
+  if (typeof window === "undefined") return;
+  const w = window as any;
+  w.__themePref = pref;
+  w.__nativeNav = { ...(w.__nativeNav ?? { items: [] }), themePref: pref };
+  try {
+    window.dispatchEvent(new Event("native-nav"));
+  } catch {}
+}
+
 export function publishNativeNav(state: NativeNavState | null, actions?: NativeNavActions) {
   if (typeof window === "undefined") return;
   const w = window as any;
-  w.__nativeNav = state ?? { items: [] };
+  const next = state ?? { items: [] };
+  w.__nativeNav = { ...next, themePref: next.themePref ?? w.__themePref ?? null };
   if (actions) w.__nativeNavActions = actions;
   try {
     window.dispatchEvent(new Event("native-nav"));

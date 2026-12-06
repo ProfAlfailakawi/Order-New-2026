@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from "react"
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { publishOrderNav } from "../native/orderNav";
+import { ThemePrefControl } from "../components/ThemePrefControl";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import {
   ShoppingCart,
@@ -5474,6 +5475,7 @@ export default function CustomerSite() {
                 >
                   <Info className="w-4 h-4" strokeWidth={1.6} aria-hidden="true" />
                 </button>
+                <ThemePrefControl />
               </div>
               <div id="legal-meta" className={cn("mt-0.5 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs sm:text-xs font-normal text-stone-500 leading-[1.55]", showLegalMeta ? "flex" : "hidden")}>
                 <span>الاسم التجاري: {LEGAL_TRADE_NAME_AR}</span>

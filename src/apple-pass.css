@@ -85,8 +85,8 @@ html body .payment-wow-step::after { animation: none !important; }
    Dark appearance: follows the device. Night-dyed Sadu: deep palm-green wool,
    ivory text, saffron marks. Only surfaces and text colours change.
    ========================================================================== */
-@media (prefers-color-scheme: dark) {
-  :root {
+/* داكن: html[data-theme="dark"] يضعه public/theme-boot.js حسب «المظهر» (تلقائي يتبع الجهاز). */
+:root[data-theme="dark"] {
     color-scheme: dark;
     --sd-ivory: #18241c;
     --sd-wool: #1d2b22;
@@ -96,105 +96,127 @@ html body .payment-wow-step::after { animation: none !important; }
     --rf-ink: #f3ead6;
     --rf-seam: rgba(231, 191, 94, .18);
   }
-  html, body, #root { background: #0f1813 !important; color: #efe6d2; }
+  html[data-theme="dark"],
+  html[data-theme="dark"] body,
+  html[data-theme="dark"] #root { background: #0f1813 !important; color: #efe6d2; }
 
   /* Page grounds */
-  html body .bg-cream,
-  html body .bg-background,
-  html body .bg-stone-50,
-  html body .bg-\[\#faf8f4\]\/95,
-  html body .bg-\[\#faf8f4\]\/90,
-  html body .bg-\[\#fafaf9\],
-  html body .checkout-wow-body,
-  html body .checkout-wow-panel { background: #0f1813 !important; }
+  html[data-theme="dark"] body .bg-cream,
+  html[data-theme="dark"] body .bg-background,
+  html[data-theme="dark"] body .bg-stone-50,
+  html[data-theme="dark"] body .bg-\[\#faf8f4\]\/95,
+  html[data-theme="dark"] body .bg-\[\#faf8f4\]\/90,
+  html[data-theme="dark"] body .bg-\[\#fafaf9\],
+  html[data-theme="dark"] body .checkout-wow-body,
+  html[data-theme="dark"] body .checkout-wow-panel { background: #0f1813 !important; }
 
   /* Raised surfaces */
-  html body .bg-white,
-  html body .bg-white\/80,
-  html body .bg-white\/90,
-  html body .bg-stone-50\/80,
-  html body .bg-\[\#fffaf0\]\/95,
-  html body .bg-\[\#faf8f5\],
-  html body .r3-menu-header,
-  html body .menu-product-card,
-  html body .menu-product-card.rf-card,
-  html body .best-seller-wow-card .menu-product-card,
-  html body .dna-cat-grid .dna-cat-tile,
-  html body .best-seller-wow-head,
-  html body .best-seller-wow-carousel,
-  html body .order-detail-card,
-  html body .order-pulse-card,
-  html body .order-status-card,
-  html body .tracking-card,
-  html body .track-card,
-  html body .payment-method-card,
-  html body .product-sheet-footer {
+  html[data-theme="dark"] body .bg-white,
+  html[data-theme="dark"] body .bg-white\/80,
+  html[data-theme="dark"] body .bg-white\/90,
+  html[data-theme="dark"] body .bg-stone-50\/80,
+  html[data-theme="dark"] body .bg-\[\#fffaf0\]\/95,
+  html[data-theme="dark"] body .bg-\[\#faf8f5\],
+  html[data-theme="dark"] body .r3-menu-header,
+  html[data-theme="dark"] body .menu-product-card,
+  html[data-theme="dark"] body .menu-product-card.rf-card,
+  html[data-theme="dark"] body .best-seller-wow-card .menu-product-card,
+  html[data-theme="dark"] body .dna-cat-grid .dna-cat-tile,
+  html[data-theme="dark"] body .best-seller-wow-head,
+  html[data-theme="dark"] body .best-seller-wow-carousel,
+  html[data-theme="dark"] body .order-detail-card,
+  html[data-theme="dark"] body .order-pulse-card,
+  html[data-theme="dark"] body .order-status-card,
+  html[data-theme="dark"] body .tracking-card,
+  html[data-theme="dark"] body .track-card,
+  html[data-theme="dark"] body .payment-method-card,
+  html[data-theme="dark"] body .product-sheet-footer {
     background: #18241c !important;
     border-color: rgba(231, 191, 94, .16) !important;
     box-shadow: 0 1px 0 rgba(231, 191, 94, .06), 0 18px 40px -28px rgba(0, 0, 0, .8) !important;
   }
-  html body .best-seller-wow-carousel::before { opacity: .35; }
-  html body .bg-stone-100,
-  html body .bg-stone-200,
-  html body .bg-amber-50,
-  html body .bg-amber-50\/40,
-  html body .bg-amber-100\/50,
-  html body .bg-orange-50,
-  html body .bg-\[\#fff7e8\] { background-color: #223328 !important; }
+  html[data-theme="dark"] body .best-seller-wow-carousel::before { opacity: .35; }
+  html[data-theme="dark"] body .bg-stone-100,
+  html[data-theme="dark"] body .bg-stone-200,
+  html[data-theme="dark"] body .bg-amber-50,
+  html[data-theme="dark"] body .bg-amber-50\/40,
+  html[data-theme="dark"] body .bg-amber-100\/50,
+  html[data-theme="dark"] body .bg-orange-50,
+  html[data-theme="dark"] body .bg-\[\#fff7e8\] { background-color: #223328 !important; }
 
   /* Text */
-  html body .text-brand,
-  html body .text-ink,
-  html body .text-\[\#183326\],
-  html body .text-stone-900,
-  html body .text-stone-800,
-  html body .dna-cat-name,
-  html body .menu-product-card h3,
-  html body .menu-product-card.rf-card h3.rf-title { color: #f3ead6 !important; }
-  html body .text-stone-700,
-  html body .text-stone-600,
-  html body .text-stone-500,
-  html body .dna-cat-meta,
-  html body .menu-product-card.rf-card p.rf-sub { color: #bfb39a !important; }
-  html body .text-amber-900,
-  html body .text-amber-800,
-  html body .text-brass-ink,
-  html body .text-\[\#7a684d\],
-  html body .text-\[\#a9822f\] { color: #e7bf5e !important; }
-  html body .placeholder\:text-stone-500::placeholder { color: #8f846f !important; }
+  html[data-theme="dark"] body .text-brand,
+  html[data-theme="dark"] body .text-ink,
+  html[data-theme="dark"] body .text-\[\#183326\],
+  html[data-theme="dark"] body .text-stone-900,
+  html[data-theme="dark"] body .text-stone-800,
+  html[data-theme="dark"] body .dna-cat-name,
+  html[data-theme="dark"] body .menu-product-card h3,
+  html[data-theme="dark"] body .menu-product-card.rf-card h3.rf-title { color: #f3ead6 !important; }
+  html[data-theme="dark"] body .text-stone-700,
+  html[data-theme="dark"] body .text-stone-600,
+  html[data-theme="dark"] body .text-stone-500,
+  html[data-theme="dark"] body .dna-cat-meta,
+  html[data-theme="dark"] body .menu-product-card.rf-card p.rf-sub { color: #bfb39a !important; }
+  html[data-theme="dark"] body .text-amber-900,
+  html[data-theme="dark"] body .text-amber-800,
+  html[data-theme="dark"] body .text-brass-ink,
+  html[data-theme="dark"] body .text-\[\#7a684d\],
+  html[data-theme="dark"] body .text-\[\#a9822f\] { color: #e7bf5e !important; }
+  html[data-theme="dark"] body .placeholder\:text-stone-500::placeholder { color: #8f846f !important; }
 
   /* Keep filled primary buttons as they are (green with light text). */
-  html body .bg-brand .text-brand,
-  html body button.bg-brand { color: #fff !important; }
+  html[data-theme="dark"] body .bg-brand .text-brand,
+  html[data-theme="dark"] body button.bg-brand { color: #fff !important; }
 
   /* Borders */
-  html body .border-stone-100,
-  html body .border-stone-200,
-  html body .border-stone-200\/40,
-  html body .border-cream-edge,
-  html body .border-amber-100,
-  html body .border-amber-100\/70,
-  html body .border-amber-200,
-  html body .border-amber-200\/50 { border-color: rgba(231, 191, 94, .16) !important; }
+  html[data-theme="dark"] body .border-stone-100,
+  html[data-theme="dark"] body .border-stone-200,
+  html[data-theme="dark"] body .border-stone-200\/40,
+  html[data-theme="dark"] body .border-cream-edge,
+  html[data-theme="dark"] body .border-amber-100,
+  html[data-theme="dark"] body .border-amber-100\/70,
+  html[data-theme="dark"] body .border-amber-200,
+  html[data-theme="dark"] body .border-amber-200\/50 { border-color: rgba(231, 191, 94, .16) !important; }
 
   /* Selected category: saffron on night wool */
-  html body .dna-cat-grid .dna-cat-tile[data-open="true"] {
+  html[data-theme="dark"] body .dna-cat-grid .dna-cat-tile[data-open="true"] {
     background: #e7bf5e !important;
     border-color: #e7bf5e !important;
   }
-  html body .dna-cat-grid .dna-cat-tile[data-open="true"] .dna-cat-name,
-  html body .dna-cat-grid .dna-cat-tile[data-open="true"] .dna-cat-meta { color: #12301f !important; }
+  html[data-theme="dark"] body .dna-cat-grid .dna-cat-tile[data-open="true"] .dna-cat-name,
+  html[data-theme="dark"] body .dna-cat-grid .dna-cat-tile[data-open="true"] .dna-cat-meta { color: #12301f !important; }
 
   /* Inputs */
-  html body input,
-  html body textarea,
-  html body select { color: #f3ead6; }
-  html body [role="search"] > div > div:first-child { background: #18241c !important; }
-}
+  html[data-theme="dark"] body input,
+  html[data-theme="dark"] body textarea,
+  html[data-theme="dark"] body select { color: #f3ead6; }
+  html[data-theme="dark"] body [role="search"] > div > div:first-child { background: #18241c !important; }
 
-@media (prefers-color-scheme: dark) {
-  html body .rf-card .rf-price,
-  html body .rf-card .rf-price small,
-  html body .food-price-chip { color: #e7bf5e !important; }
-  html body .text-stone-400 { color: #a99d86 !important; }
-}
+
+/* داكن: html[data-theme="dark"] يضعه public/theme-boot.js حسب «المظهر» (تلقائي يتبع الجهاز). */
+html[data-theme="dark"] body .rf-card .rf-price,
+  html[data-theme="dark"] body .rf-card .rf-price small,
+  html[data-theme="dark"] body .food-price-chip { color: #e7bf5e !important; }
+  html[data-theme="dark"] body .text-stone-400 { color: #a99d86 !important; }
+
+
+/* ---------- Order tracking page in dark appearance ----------
+   The page root kept its ivory wash (bg-[#FDFCFB]) under the dark cards: a white island
+   below the form. Same night palette as the menu. */
+html[data-theme="dark"] body .track-signature,
+html[data-theme="dark"] body .bg-\[\#FDFCFB\],
+html[data-theme="dark"] body .bg-\[\#FBFAF7\] { background-color: #0f1813 !important; }
+html[data-theme="dark"] body .track-signature { color: #efe6d2 !important; }
+html[data-theme="dark"] body .text-\[\#2D2926\] { color: #efe6d2 !important; }
+html[data-theme="dark"] body .bg-\[\#FFFBEB\],
+html[data-theme="dark"] body .bg-amber-100 { background-color: #223328 !important; }
+html[data-theme="dark"] body .border-\[\#FDE68A\],
+html[data-theme="dark"] body .border-emerald-100 { border-color: rgba(231, 191, 94, .16) !important; }
+html[data-theme="dark"] body .text-amber-700,
+html[data-theme="dark"] body .text-\[\#92400E\],
+html[data-theme="dark"] body .text-\[\#D97706\] { color: #e7c77f !important; }
+html[data-theme="dark"] body .track-signature .order-id-track-input::placeholder { color: #a99d86; }
+/* Diwaniya leaderboard strip: its cream wash stayed light under the night palette. */
+html[data-theme="dark"] body .from-cream { --tw-gradient-from: #223328 !important; }
+html[data-theme="dark"] body .hover\:bg-cream:hover { background-color: #223328 !important; }

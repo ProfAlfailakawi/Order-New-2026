@@ -20,24 +20,24 @@ html[data-native-shell] .customer-mobile-stable-alert {
 }
 
 /* الوضع الداكن: نصوص كانت تحتفظ بلون النهار فتختفي على الخلفية الخضراء الداكنة. */
-@media (prefers-color-scheme: dark) {
-  html body .al-empty-state strong { color: #f3ead6 !important; }
+/* داكن: html[data-theme="dark"] يضعه public/theme-boot.js حسب «المظهر» (تلقائي يتبع الجهاز). */
+html[data-theme="dark"] body .al-empty-state strong { color: #f3ead6 !important; }
   /* الذهبي والبرتقالي الداكنان مصمَّمان للخلفية الفاتحة؛ على الأخضر الليلي يصيران بنيًّا لا يُقرأ. */
-  html body .text-accent { color: #e7bf5e !important; }
-  html body .text-brand .text-accent,
-  html body .menu-product-shell .text-brand .text-accent,
-  html body .menu-product-card .text-accent,
-  html body .food-price-chip .text-accent { color: #e7bf5e !important; }
-  html body .text-\[\#7a5d28\] { color: #e7c77f !important; }
-  html body .text-orange-600,
-  html body .text-orange-700 { color: #fdba74 !important; }
-  html body .text-amber-700,
-  html body .text-amber-800,
-  html body .text-\[\#9a783d\],
-  html body .text-\[\#8a6420\] { color: #e7c77f !important; }
-  html body .al-empty-state span { color: #c9bda4 !important; }
-  html body header .text-accent,
-  html body .r3-menu-header h1 .text-accent { color: #e7bf5e !important; }
-  html body header .text-emerald-700,
-  html body header .text-emerald-600 { color: #7fd3a8 !important; }
-}
+  html[data-theme="dark"] body .text-accent { color: #e7bf5e !important; }
+  html[data-theme="dark"] body .text-brand .text-accent,
+  html[data-theme="dark"] body .menu-product-shell .text-brand .text-accent,
+  html[data-theme="dark"] body .menu-product-card .text-accent,
+  html[data-theme="dark"] body .food-price-chip .text-accent { color: #e7bf5e !important; }
+  html[data-theme="dark"] body .text-\[\#7a5d28\] { color: #e7c77f !important; }
+  html[data-theme="dark"] body .text-orange-600,
+  html[data-theme="dark"] body .text-orange-700 { color: #fdba74 !important; }
+  html[data-theme="dark"] body .text-amber-700,
+  html[data-theme="dark"] body .text-amber-800,
+  html[data-theme="dark"] body .text-\[\#9a783d\],
+  html[data-theme="dark"] body .text-\[\#8a6420\] { color: #e7c77f !important; }
+  html[data-theme="dark"] body .al-empty-state span { color: #c9bda4 !important; }
+  html[data-theme="dark"] body header .text-accent,
+  html[data-theme="dark"] body .r3-menu-header h1 .text-accent { color: #e7bf5e !important; }
+  html[data-theme="dark"] body header .text-emerald-700,
+  html[data-theme="dark"] body header .text-emerald-600 { color: #7fd3a8 !important; }
+
