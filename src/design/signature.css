@@ -41,3 +41,81 @@ html[data-theme="dark"] body .al-empty-state strong { color: #f3ead6 !important;
   html[data-theme="dark"] body header .text-emerald-700,
   html[data-theme="dark"] body header .text-emerald-600 { color: #7fd3a8 !important; }
 
+
+/* ── الداكن: صفحات التتبع والقطيّة كانت تُظلِم الأسطح وتترك النصوص بألوان النهار (تباين ≈1:1). ── */
+html[data-theme="dark"]:root:root {
+  --dna-canvas: #0f1813;
+  --dna-surface: #18241c;
+  --dna-surface-2: #223328;
+  --dna-ink: #f3ead6;
+  --dna-muted: #bfb39a;
+  --dna-line: rgba(231, 191, 94, .16);
+  --dna-line-2: rgba(231, 191, 94, .28);
+  --dna-accent: #7fd3a8;
+  --dna-accent-soft: rgba(127, 211, 168, .14);
+  --dna-on-accent: #0f1813;
+  --dna-warn: #e7bf5e;
+  --dna-warn-soft: rgba(231, 191, 94, .14);
+  --dna-danger: #f0958f;
+  --dna-danger-soft: rgba(240, 149, 143, .14);
+  --dna-info: #8fc0e0;
+  --dna-info-soft: rgba(143, 192, 224, .14);
+}
+html[data-theme="dark"] body .track-member-glow {
+  background: radial-gradient(circle at top left, rgba(231, 191, 94, .14), transparent 40%), #18241c !important;
+}
+html[data-theme="dark"] body .track-squad-cta {
+  background: linear-gradient(270deg, rgba(231, 191, 94, .12), #18241c 60%) !important;
+  border-color: rgba(231, 191, 94, .22) !important;
+}
+html[data-theme="dark"] body .track-address-pill {
+  background: #223328 !important;
+  border-color: rgba(231, 191, 94, .16) !important;
+  color: #d8ccb2 !important;
+}
+html[data-theme="dark"] body .qatya-ultra-shell {
+  background: #0f1813 !important;
+  color: #efe6d2;
+}
+html[data-theme="dark"] body .qatya-ultra-header,
+html[data-theme="dark"] body .qatya-wow-header {
+  background: rgba(24, 36, 28, .94) !important;
+  border-color: rgba(231, 191, 94, .16) !important;
+}
+html[data-theme="dark"] body .qatya-v14-hero,
+html[data-theme="dark"] body .qatya-v14-pay-card,
+html[data-theme="dark"] body .qatya-v14-honor,
+html[data-theme="dark"] body .qatya-v14-share-button,
+html[data-theme="dark"] body .qatya-hero-card,
+html[data-theme="dark"] body .qatya-pay-card,
+html[data-theme="dark"] body .qatya-honor-card {
+  background: #18241c !important;
+  border-color: rgba(231, 191, 94, .16) !important;
+  color: #efe6d2;
+}
+html[data-theme="dark"] body .qatya-v14-hero::after { border-color: rgba(231, 191, 94, .1); }
+html[data-theme="dark"] body .qatya-v14-honor .space-y-3 > div { background: #223328 !important; }
+html[data-theme="dark"] body .qatya-v14-pay-card input { background: #0f1813 !important; color: #f3ead6; }
+html[data-theme="dark"] body .qatya-v14-topline,
+html[data-theme="dark"] body .qatya-v14-orb-inner span,
+html[data-theme="dark"] body .qatya-v14-orb-inner small { color: #bfb39a !important; }
+html[data-theme="dark"] body .qatya-v14-orb-inner { background: #223328; border-color: rgba(231, 191, 94, .16); }
+html[data-theme="dark"] body .qatya-v14-orb-inner strong,
+html[data-theme="dark"] body .qatya-v14-quick span { color: #f3ead6 !important; }
+html[data-theme="dark"] body .qatya-v14-quick span { background: rgba(231, 191, 94, .1); border-color: rgba(231, 191, 94, .18); }
+html[data-theme="dark"] body .qatya-v14-live-dot { color: #7fd3a8; }
+html[data-theme="dark"] body .qatya-v14-progress { background: rgba(231, 191, 94, .12) !important; border-color: rgba(231, 191, 94, .16); }
+html[data-theme="dark"] body .text-stone-950 { color: #f3ead6 !important; }
+html[data-theme="dark"] body .qatya-tabs {
+  background: rgba(24, 36, 28, .9);
+  border-color: rgba(231, 191, 94, .18);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, .35);
+}
+html[data-theme="dark"] body .qatya-tabs button:not(.active) { color: #cdbfa3; }
+/* مرحلة لاحقة في المسار: كانت بتعتيم 60–65% فتنزل عن 4.5:1 (في تتبع الطلب خصوصاً). */
+html body .dna-steps.dna-trk[data-journey] .dna-stepi[data-state='pending'] .dna-lbl { opacity: 1; }
+html[data-theme="dark"] body .dna-steps[data-journey] .dna-stepi[data-state='pending'] .dna-lbl { color: #bfb39a; }
+/* بطاقة الإطلاق بخلفية كريمية ثابتة: الألوان الليلية العامة تجعل نصّها الذهبي والداكن غير مقروء عليها. */
+html[data-theme="dark"] body .zen-splash-card .text-ink { color: #183326 !important; }
+html[data-theme="dark"] body .zen-splash-card .text-brass-ink { color: #7a5d28 !important; }
+html[data-theme="dark"] body .zen-splash-card .text-\[\#7a684d\] { color: #6b5a40 !important; }

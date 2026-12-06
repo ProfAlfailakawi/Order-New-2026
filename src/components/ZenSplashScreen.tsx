@@ -48,7 +48,7 @@ export const ZenSplashScreen: React.FC<ZenSplashScreenProps> = ({ logo }) => {
         transition={{ duration: 0.5, ease: "easeOut" }}
       >
         <div className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#d7a642]/70 to-transparent" />
-        <div className="rounded-[2rem] bg-gradient-to-b from-[#fffaf1] to-[#fff2dc] px-6 py-8 text-center ring-1 ring-[#153b2a]/8">
+        <div className="zen-splash-card rounded-[2rem] bg-gradient-to-b from-[#fffaf1] to-[#fff2dc] px-6 py-8 text-center ring-1 ring-[#153b2a]/8">
           <div className="relative mx-auto mb-5 h-36 w-36 sm:h-40 sm:w-40">
             {steam.map((item) => (
               <motion.span
