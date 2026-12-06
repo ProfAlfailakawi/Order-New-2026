@@ -4,6 +4,9 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from "react"
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { publishOrderNav } from "../native/orderNav";
+import { useMenuNativeBridge } from "../native/OrderNativeBridge";
+import { hydrateCartImages, persistCart, readPersistedCart } from "../native/cartPersist";
+import { isAppleNativeShell } from "../lib/appleNativeShell";
 import { ThemePrefControl } from "../components/ThemePrefControl";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import {
@@ -1755,7 +1758,9 @@ export default function CustomerSite() {
     const cached = readCustomerCache("cached_regions");
     return getActiveRegions(Array.isArray(cached) ? cached : []);
   });
-  const [cart, setCart] = useState<OrderItem[]>([]);
+  // غلاف Apple: السلة تبقى عند التنقل بين المنيو وطلباتي (تُحفظ في sessionStorage بلا صور). في المتصفح وأندرويد: كما كانت.
+  const [cart, setCart] = useState<OrderItem[]>(() => readPersistedCart());
+  useEffect(() => { persistCart(cart); }, [cart]);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [isCheckout, setIsCheckout] = useState(false);
   const routeLocation = useLocation();
@@ -4458,6 +4463,63 @@ export default function CustomerSite() {
   const handleRegionChange = (regionName: string) => {
     setAddress({ ...address, region: regionName });
   };
+
+  // غلاف Apple: صور السلة المسترجعة تعود من قائمة المنتجات (لا أثر خارج الغلاف).
+  useEffect(() => {
+    if (!isAppleNativeShell() || products.length === 0) return;
+    setCart((current) => hydrateCartImages(current, products));
+  }, [products]);
+
+  // الشاشات الأصلية في تطبيق Apple (apple/ios/App/App/Screens): لقطة قراءة + منفّذ طلبات داخل الصفحة. لا أثر خارج الغلاف.
+  const nativeStore = checkStoreStatus(settings?.storeStatus);
+  useMenuNativeBridge({
+    products,
+    topProducts,
+    settings,
+    regions,
+    cart,
+    customerPhone,
+    customerName,
+    generalNotes,
+    address,
+    deliveryFee,
+    itemsTotal,
+    discountAmount,
+    total,
+    customerPoints,
+    isLocked,
+    appliedPromo,
+    lastOrderInfo,
+    historicalOrdersCount: customerHistoricalOrdersCount,
+    store: { isOpen: nativeStore.isOpen, message: nativeStore.message || "" },
+    categoriesOf: (list) => getSharedProductCategories(settings, list),
+    normalizeCategory: normalizeCategoryName,
+    smartMatches: (list, query) => getSmartProductMatches(list, query, 60),
+    cleanAddonLabel: cleanCustomerAddonLabel,
+    normalizeProduct: normalizeProductForAddons,
+    addToCart: (item) => addToCart(item),
+    removeFromCart,
+    setPhone: setCustomerPhone,
+    setName: setCustomerName,
+    setNotes: setGeneralNotes,
+    setAddressParts: (parts) =>
+      setAddress((prev: any) => {
+        const next: any = { ...(prev || {}) };
+        Object.entries(parts).forEach(([k, v]) => {
+          next[k] = k === "region" ? v : normalizeDigits(v);
+        });
+        return next;
+      }),
+    setPromo: setAppliedPromo,
+    setCheckoutStep: (step) => {
+      setCheckoutInitialStep(step);
+      setIsCheckout(true);
+    },
+    sameOrder: handleZeroClickOrder,
+    blocked:
+      showSplash || showAppetiteTheatre || orderSuccess || !!selectedProduct || showSquadModal || showFomo || showFlashSale || !!psychMessage || showRadarInstructionModal,
+    isCheckout,
+  });
 
   const handleSubmitOrder = async (
     splitMode: false | "traditional" | "roulette" = false,
