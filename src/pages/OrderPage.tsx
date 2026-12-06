@@ -28,7 +28,7 @@ import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { cn, normalizePhone, normalizeDigits, formatKuwaitiDate } from "../utils";
 import { redirectToPayment } from "../utils/redirect";
 import { isNativeApp } from "../lib/nativeShell";
-import { publishOrderNav } from "../native/orderNav";
+import { openOrderTab, publishOrderNav } from "../native/orderNav";
 import OrderFormation from "../components/OrderFormation";
 import { trackPaymentDone } from "../utils/trackStepState";
 import { DnaCountUp, DnaStatusHeader, DnaStepper, dnaSingleCurrent, useDnaPlay, type DnaStep } from "../components/dna";
@@ -150,10 +150,7 @@ const isDiwaniyaQatyaOrder = (order: any): boolean => {
 export default function OrderPage() {
   const navigate = useNavigate();
   useEffect(() => {
-    publishOrderNav("track", 0, (id) => {
-      if (id === "menu") navigate("/");
-      else if (id === "cart") navigate("/", { state: { openCart: true } });
-    });
+    publishOrderNav("track", 0, (id) => openOrderTab(navigate, id));
   }, [navigate]);
   const [searchParams, setSearchParams] = useSearchParams();
   const initialPhone = searchParams.get("phone") || "";
@@ -1306,7 +1303,7 @@ export default function OrderPage() {
                       className="relative w-full p-5 sm:p-6 text-right overflow-hidden"
                       aria-expanded={isProfileOpen}
                     >
-                      <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(212,175,55,0.16),transparent_34%),linear-gradient(135deg,rgba(255,255,255,0.98),rgba(249,248,245,0.95))]" />
+                      <div className="track-member-glow absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(212,175,55,0.16),transparent_34%),linear-gradient(135deg,rgba(255,255,255,0.98),rgba(249,248,245,0.95))]" />
                       <div className="relative flex items-center justify-between gap-4">
                         <div className="flex items-center gap-4 min-w-0">
                           <div className="w-14 h-14 rounded-[24px] bg-brand text-white flex items-center justify-center shadow-lg shadow-brand/15 shrink-0">
@@ -1349,7 +1346,7 @@ export default function OrderPage() {
                       <div className="px-5 sm:px-6 pb-5 pt-4 border-t border-accent/25 bg-white">
                         <Link
                           to="/?showSquads=true"
-                          className="group flex items-center justify-between gap-3 rounded-[24px] border border-amber-200/70 bg-gradient-to-l from-amber-50/90 via-white to-white px-4 py-3 shadow-[0_12px_32px_rgba(120,53,15,0.07)] transition-all hover:-translate-y-0.5 hover:shadow-[0_16px_38px_rgba(120,53,15,0.11)]"
+                          className="track-squad-cta group flex items-center justify-between gap-3 rounded-[24px] border border-amber-200/70 bg-gradient-to-l from-amber-50/90 via-white to-white px-4 py-3 shadow-[0_12px_32px_rgba(120,53,15,0.07)] transition-all hover:-translate-y-0.5 hover:shadow-[0_16px_38px_rgba(120,53,15,0.11)]"
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <span className="w-10 h-10 rounded-[18px] bg-amber-100 text-amber-700 flex items-center justify-center shrink-0 shadow-inner">
@@ -1686,13 +1683,13 @@ export default function OrderPage() {
                             </p>
                           </div>
                         </div>
-                        <button className="min-w-[44px] min-h-[44px] flex items-center justify-center bg-stone-50 text-stone-400 rounded-xl hover:bg-brand hover:text-white transition-all group-hover:scale-110" aria-label="تفاصيل الطلب">
+                        <button className="min-w-[44px] min-h-[44px] shrink-0 flex items-center justify-center bg-stone-50 text-stone-400 rounded-xl hover:bg-brand hover:text-white transition-all group-hover:scale-110" aria-label="تفاصيل الطلب">
                           <ChevronLeft className="w-4 h-4" />
                         </button>
                       </div>
 
                       {order.address && (
-                        <div className="flex items-center gap-2 text-xs text-stone-500 bg-stone-50/50 p-3 rounded-xl border border-stone-50 overflow-hidden">
+                        <div className="track-address-pill flex items-center gap-2 text-xs text-stone-500 bg-stone-50/50 p-3 rounded-xl border border-stone-50 overflow-hidden">
                           <MapPin className="w-3 h-3 text-accent shrink-0" />
                           <span className="truncate min-w-0 max-sm:whitespace-normal max-sm:leading-relaxed">
                             {typeof order.address === "object"

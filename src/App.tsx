@@ -4,6 +4,8 @@ import { Utensils } from "lucide-react";
 import CustomerSite from "./pages/CustomerSite";
 import { useOnlineStatus } from "./hooks/useOnlineStatus";
 import { OfflineModal } from "./components/OfflineModal";
+import { NativeAccountSheet } from "./components/NativeAccountSheet";
+import { useOrderNavNoActive } from "./native/useOrderNav";
 
 const OrderPage = lazy(() => import("./pages/OrderPage"));
 // The storefront's old in-app /admin page had no sign-in and wrote company
@@ -18,6 +20,8 @@ function AdminRedirect() {
 const SplitPayment = lazy(() => import("./pages/SplitPayment"));
 
 function BrandedFallback() {
+  // أثناء تحميل الصفحة الكسولة يبقى الغلاف الأصلي كاملاً بدل أن يرى الزبون الصفحة عارية.
+  useOrderNavNoActive();
   return (
     <div
       dir="rtl"
@@ -46,6 +50,7 @@ function BrandedFallback() {
 }
 
 function NotFoundFoodPage() {
+  useOrderNavNoActive();
   return (
     <main dir="rtl" className="min-h-dvh flex items-center justify-center bg-cream p-6">
       <div className="max-w-md w-full bg-white border border-cream-edge rounded-[32px] p-8 text-center shadow-[0_24px_80px_rgba(120,53,15,0.10)]">
@@ -80,6 +85,7 @@ export default function App() {
     <Router>
       <div className="min-h-dvh font-sans w-full max-w-full overflow-x-clip">
         <OfflineModal isOpen={!isOnline} />
+        <NativeAccountSheet />
         <Suspense fallback={<BrandedFallback />}>
           <Routes>
             <Route path="/" element={<CustomerSite />} />

@@ -28,6 +28,7 @@ import { RouletteSplit } from "../components/RouletteSplit";
 import { DnaCountUp, DnaRing, DnaStepper, DnaTimeline, dnaSingleCurrent } from "../components/dna";
 import { MessageWithIcons } from "../components/MessageWithIcons";
 import { isDevToolsEnabled } from "../lib/devTools";
+import { useOrderNavNoActive } from "../native/useOrderNav";
 
 // Brand confetti: one burst in green + brass (set the flag to false to restore the two side bursts).
 const QATYA_CONFETTI_COLORS = ["#0d3a22", "#b28a41"];
@@ -66,6 +67,7 @@ const formatToDisplayOrderId = (orderId: string | undefined | null) => {
 export default function SplitPayment() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  useOrderNavNoActive();
   const [searchParams, setSearchParams] = useSearchParams();
   const rawUrlName = searchParams.get("name");
   const urlName = rawUrlName ? rawUrlName.split('?')[0].split('&')[0] : "";
