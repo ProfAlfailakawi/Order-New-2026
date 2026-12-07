@@ -4552,7 +4552,7 @@ export default function CustomerSite() {
 
     if (deliveryFee === -1) {
       setFormError(
-        "المنطقة مو مضبوطة. اختار منطقة من القائمة.",
+        "المنطقة غير مدرجة في مناطق التوصيل. اختر منطقة من القائمة.",
       );
       return;
     }
@@ -4571,7 +4571,7 @@ export default function CustomerSite() {
     );
     if (!matchedRegion) {
       setFormError(
-        "اختار منطقة صحيحة من القائمة حتى نحسب التوصيل صح.",
+        "المنطقة غير مدرجة في مناطق التوصيل. اختر منطقة من القائمة.",
       );
       return;
     }
@@ -9123,7 +9123,7 @@ function CheckoutOverlay({
                         >
                           {filteredRegions.length === 0 ? (
                             <div className="p-4 text-xs text-red-500 text-center font-extrabold bg-red-50/70 border-b border-red-100">
-                              اختار منطقة صحيحة من القائمة
+                              المنطقة غير مدرجة في مناطق التوصيل
                             </div>
                           ) : (
                             filteredRegions.map((r: any, idx: number) => (
@@ -9149,7 +9149,7 @@ function CheckoutOverlay({
                       {address.region && deliveryFee === -1 && !showRegions && (
                         <div className="mt-2 rounded-xl border border-red-100 bg-red-50/80 px-3 py-2 text-xs font-extrabold text-red-600 flex items-center gap-2">
                           <AlertCircle className="w-4 h-4 shrink-0" />
-                          <span>اختار منطقة صحيحة من القائمة حتى رسوم التوصيل تطلع صح.</span>
+                          <span>المنطقة غير مدرجة في مناطق التوصيل. اختر منطقة من القائمة.</span>
                         </div>
                       )}
                       {!showRegions && <div className="mt-1.5">{renderAddressError("region")}</div>}
@@ -9691,7 +9691,7 @@ function CheckoutOverlay({
                         setFormError(KUWAIT_PHONE_ERROR);
                       } else if (deliveryFee === -1) {
                         setShowAddressErrors(true);
-                        setFormError("اختار منطقة صحيحة من القائمة");
+                        setFormError("المنطقة غير مدرجة في مناطق التوصيل. اختر منطقة من القائمة.");
                       } else if (missingAddress.length > 0) {
                         setShowAddressErrors(true);
                         setFormError(`كمل العنوان: ${missingAddress.map((f) => f.label).join("، ")}`);
@@ -9716,7 +9716,7 @@ function CheckoutOverlay({
                     ) : customerPhone.length < 8 ? (
                       <span>اكتب رقم تلفون صحيح من 8 أرقام</span>
                     ) : deliveryFee === -1 ? (
-                      <span>اختار منطقة التوصيل يالغالي</span>
+                      <span>المنطقة غير مدرجة، اختر منطقة من القائمة</span>
                     ) : !customerName ? (
                       <span>اكتب بياناتك</span>
                     ) : (
