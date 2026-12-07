@@ -141,6 +141,8 @@ final class OrderNative: ObservableObject {
     @Published private(set) var requested: String?
     /// The shell's search button: the menu screen focuses its own search field.
     @Published var searchTick = 0
+    /// A dish chosen in Spotlight: the menu screen puts it in its search field once.
+    @Published var searchSeed: String?
     /// A phone the tracking screen should look up as soon as it opens (set after an order, or by a link).
     @Published var trackSeed: String?
     private var requestTask: Task<Void, Never>?
@@ -174,7 +176,11 @@ final class OrderNative: ObservableObject {
         }
         if pagePath != data.path { pagePath = data.path }
         if let r = requested, r == data.path { requested = nil }
-        if phone != data.account { phone = data.account }
+        if phone != data.account {
+            phone = data.account
+            if let p = data.account, p.count == 8 { Task { await OrderData.shared.loadTrack(phone: p) } }
+            else { OrderCompanion.shared.forgetOrders() }
+        }
         if cartCount != data.cartCount { cartCount = data.cartCount }
         if cartRev != data.cartRev { cartRev = data.cartRev }
         if !settled { settled = true }

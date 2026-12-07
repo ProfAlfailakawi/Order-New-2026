@@ -51,6 +51,10 @@ struct MenuScreen: View {
         .task { await data.loadMenu() }
         .task(id: native.cartRev) { await data.loadCart() }
         .onChange(of: query) { data.search($0) }
+        .onChange(of: native.searchSeed) { seed in
+            if let seed { query = seed; native.searchSeed = nil }
+        }
+        .onAppear { if let seed = native.searchSeed { query = seed; native.searchSeed = nil } }
     }
 
     // MARK: Hero

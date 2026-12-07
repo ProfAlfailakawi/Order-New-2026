@@ -1,0 +1,93 @@
+import UIKit
+import WidgetKit
+
+/// Everything that lives outside the app's own screens: the widget's reading, Spotlight entries for what the person has
+/// (their orders and the menu's dishes), and `alturath://open/<screen>` links. Home Screen quick actions and the destinations'
+/// Spotlight entries stay with the shell (ShellModel). No audio, no speech, no payment: only what the screens already show.
+@MainActor
+final class OrderCompanion {
+    static let shared = OrderCompanion()
+    private var lastBriefing: OrderBriefing?
+    private var indexedOrders: [KitSpotlight.Entry] = []
+    private var indexedMenu: [String] = []
+    private static let ordersDomain = "order.orders"
+    private static let menuDomain = "order.menu"
+    /// A Spotlight id is «<destination>#<what>»; only these destinations can be named.
+    private static let destinations = ["menu", "cart", "track"]
+
+    // MARK: A new reading of the person's own orders
+
+    func update(orders: [OOrder], english: Bool) {
+        guard let b = OrderBriefing.make(from: orders, english: english) else { forgetOrders(); return }
+        // The reading is replaced whole, never merged with another person's.
+        var previous = lastBriefing
+        previous?.updatedAt = b.updatedAt
+        if previous != b {
+            lastBriefing = b
+            OrderShared.writeBriefing(b)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        indexOrders(orders, english: english)
+    }
+
+    /// No phone number known (or a different one): nothing of the last person remains outside the app.
+    func forgetOrders() {
+        guard lastBriefing != nil || !indexedOrders.isEmpty else { return }
+        lastBriefing = nil
+        OrderShared.clear()
+        WidgetCenter.shared.reloadAllTimelines()
+        KitSpotlight.clear(domain: Self.ordersDomain)
+        indexedOrders = []
+    }
+
+    // MARK: Spotlight
+
+    private func indexOrders(_ orders: [OOrder], english: Bool) {
+        // Privacy: Spotlight is searchable from the lock screen, so an entry carries the order's number, its status words and its dishes,
+        // never a name, a phone number, an address or an amount.
+        let recent = OOrders.sorted(orders).prefix(8)
+        let entries = recent.map { o -> KitSpotlight.Entry in
+            let ref = o.ref.isEmpty ? o.invoiceId : o.ref
+            let status = o.status.text.isEmpty ? OrderBriefing.fallback(kind: o.status.kind, english: english) : o.status.text
+            return .init(id: "track#" + o.id, title: (english ? "Order #" : "طلب #") + ref, detail: [status, OOrders.summary(o, limit: 3)].filter { !$0.isEmpty }.joined(separator: " · "),
+                         keywords: [ref, "طلباتي", "orders"])
+        }
+        guard entries != indexedOrders else { return }
+        indexedOrders = entries
+        KitSpotlight.replace(domain: Self.ordersDomain, appName: english ? "Alturath" : "التراث", entries: entries)
+    }
+
+    /// The menu's own dishes (names only, no prices), so «مجبوس» finds the app.
+    func indexMenu(_ menu: OMenuPayload, english: Bool) {
+        let pool = menu.products.filter { menu.top.contains($0.id) || $0.featured }
+        let chosen = (pool.isEmpty ? Array(menu.products.prefix(30)) : Array(pool.prefix(40)))
+        let entries = chosen.map { p in
+            KitSpotlight.Entry(id: "menu#" + p.id, title: english && !p.nameEn.isEmpty ? p.nameEn : p.name,
+                               detail: english ? "Alturath menu" : "منيو التراث", keywords: [p.name, p.nameEn].filter { !$0.isEmpty })
+        }
+        let ids = entries.map(\.id)
+        guard ids != indexedMenu else { return }
+        indexedMenu = ids
+        KitSpotlight.replace(domain: Self.menuDomain, appName: english ? "Alturath" : "التراث", entries: entries)
+    }
+
+    /// `track#<order>` opens «طلباتي»; `menu#<dish>` opens the menu with that dish searched; a bare destination opens it.
+    func route(spotlightID id: String) -> Bool {
+        let parts = id.split(separator: "#", maxSplits: 1).map(String.init)
+        guard let dest = parts.first, Self.destinations.contains(dest) else { return false }
+        if dest == "menu", parts.count == 2, let name = OrderData.shared.menu.value?.products.first(where: { $0.id == parts[1] })?.name {
+            OrderNative.shared.searchSeed = name
+        }
+        ShellModel.shared.open(dest)
+        return true
+    }
+
+    // MARK: Links
+
+    /// `alturath://open/<id>` (widgets): opens a destination. Unknown ids are ignored.
+    func handle(url: URL) -> Bool {
+        guard url.scheme == OrderLink.scheme else { return false }
+        if let id = OrderLink.destination(from: url), let ok = OrderLink.allowed(id, among: Self.destinations) { ShellModel.shared.open(ok) }
+        return true
+    }
+}

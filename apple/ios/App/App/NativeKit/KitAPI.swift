@@ -60,6 +60,15 @@ final class KitAPI {
 
     // MARK: URL building
 
+    /// Unreserved characters only (RFC 3986): «+», «&», «=», «#», «?» and spaces are all escaped inside a value.
+    static func encode(_ text: String) -> String {
+        text.addingPercentEncoding(withAllowedCharacters: unreserved) ?? ""
+    }
+    private static let unreserved: CharacterSet = {
+        var c = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+        c.insert(charactersIn: "-._~"); return c
+    }()
+
     func url(_ path: String, query: [String: String] = [:]) throws -> URL {
         var comps = URLComponents(url: session.config.baseURL, resolvingAgainstBaseURL: false)
         let p = path.hasPrefix("/") ? path : "/" + path
@@ -71,9 +80,10 @@ final class KitAPI {
             comps?.path = p
         }
         if !query.isEmpty {
-            var items = comps?.queryItems ?? []
-            for (k, v) in query.sorted(by: { $0.key < $1.key }) { items.append(URLQueryItem(name: k, value: v)) }
-            comps?.queryItems = items
+            // Encoded by hand: `URLQueryItem` leaves «+» as it is, and a server reads a bare «+» as a space («a+b» became «a b»).
+            let extra = query.sorted(by: { $0.key < $1.key }).map { Self.encode($0.key) + "=" + Self.encode($0.value) }.joined(separator: "&")
+            let kept = comps?.percentEncodedQuery.flatMap { $0.isEmpty ? nil : $0 }
+            comps?.percentEncodedQuery = [kept, extra].compactMap { $0 }.joined(separator: "&")
         }
         guard let url = comps?.url else { throw KitError.invalidURL }
         return url

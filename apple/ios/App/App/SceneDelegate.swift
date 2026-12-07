@@ -22,10 +22,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         // Launched from a Home Screen quick action or a Spotlight result (see ShellModel).
         if let item = connectionOptions.shortcutItem { _ = ShellModel.handle(shortcut: item) }
         for activity in connectionOptions.userActivities { _ = ShellModel.handle(activity: activity) }
+        for context in connectionOptions.urlContexts { _ = OrderCompanion.shared.handle(url: context.url) }
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
-        SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
+        // alturath://open/<screen> (widgets) is the shell's own; every other URL (payment return, links) goes on as before.
+        let others = URLContexts.filter { !OrderCompanion.shared.handle(url: $0.url) }
+        if !others.isEmpty { SceneDelegateProxy.shared.scene(scene, openURLContexts: others) }
     }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {

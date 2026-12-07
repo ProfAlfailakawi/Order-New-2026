@@ -36,6 +36,7 @@ final class OrderData: ObservableObject {
         await menu.load(key: "menu", store: native.store, force: force) { [native] in
             try await native.api.get("/native/menu", as: OMenuPayload.self)
         }
+        if let m = menu.value { OrderCompanion.shared.indexMenu(m, english: native.english) }
     }
 
     /// The cart and the checkout belong to this moment, not to the disk: never cached.
@@ -62,6 +63,8 @@ final class OrderData: ObservableObject {
         await track.load(key: "track-" + phone, store: native.store, force: force) { [native] in
             try await native.api.get("/native/track", query: ["phone": phone], as: OTrackPayload.self)
         }
+        // The widget and Spotlight show the person's OWN orders only: a lookup of another number never reaches them.
+        if phone == native.phone, let orders = track.value?.orders { OrderCompanion.shared.update(orders: orders, english: native.english) }
     }
 
     func loadProfile(phone: String, force: Bool = false) async {
