@@ -24,7 +24,9 @@ export function publishOrderNav(
     {
       open,
       search,
-      theme: (pref) => setThemePref(pref),
+      theme: (pref) => {
+        if (pref === "auto" || pref === "light" || pref === "dark") setThemePref(pref);
+      },
       // صفّ «الحساب والإعدادات» في «المزيد» والشريط الجانبي: كان بلا فعل في الصفحات كلها.
       account: () => {
         try {
