@@ -309,7 +309,7 @@ struct CartScreen: View {
         switch p {
         case .phoneShort: return en ? "Enter a phone number of 8 digits." : "اكتب رقم تلفون صحيح من 8 أرقام"
         case .phoneInvalid: return en ? "Use a Kuwaiti number: 8 digits starting with 2, 4, 5, 6 or 9." : "رقم التلفون لازم يكون كويتي: 8 أرقام يبدأ بـ 2 أو 4 أو 5 أو 6 أو 9"
-        case .region: return en ? "Choose an area from the list." : "اختار منطقة صحيحة من القائمة"
+        case .region: return en ? "This area is not on our delivery list. Choose an area from the list." : "المنطقة غير مدرجة في مناطق التوصيل. اختر منطقة من القائمة."
         case .address(let missing):
             let names: [String: (String, String)] = ["region": ("المنطقة", "Area"), "block": ("القطعة", "Block"), "street": ("الشارع", "Street"), "building": ("المنزل / المبنى", "House / building")]
             let list = missing.compactMap { names[$0] }.map { en ? $0.1 : $0.0 }.joined(separator: en ? ", " : "، ")

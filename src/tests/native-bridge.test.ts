@@ -140,7 +140,7 @@ describe('طرق المنيو والسلة في الصفحة', () => {
     const base = { customerPhone: '', deliveryFee: 0, address: {}, customerName: '', store: { isOpen: true, message: '' } };
     expect(deliveryProblem(base)).toBe('اكتب رقم تلفون صحيح من 8 أرقام');
     expect(deliveryProblem({ ...base, customerPhone: '11111111' })).toContain('كويتي');
-    expect(deliveryProblem({ ...base, customerPhone: '55512345', deliveryFee: -1 })).toBe('اختار منطقة صحيحة من القائمة');
+    expect(deliveryProblem({ ...base, customerPhone: '55512345', deliveryFee: -1 })).toBe('المنطقة غير مدرجة في مناطق التوصيل. اختر منطقة من القائمة.');
     expect(deliveryProblem({ ...base, customerPhone: '55512345', address: { region: 'س' } })).toContain('القطعة');
     expect(deliveryProblem({ ...base, customerPhone: '55512345', address: { region: 'س', block: '1', street: '2', building: '3' } })).toBe('اكتب اسمك');
     expect(deliveryProblem({ customerPhone: '55512345', deliveryFee: 1, address: { region: 'س', block: '1', street: '2', building: '3' }, customerName: 'أحمد', store: { isOpen: false, message: 'مغلق الآن' } })).toBe('مغلق الآن');

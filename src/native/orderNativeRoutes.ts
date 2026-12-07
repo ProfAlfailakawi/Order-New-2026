@@ -120,7 +120,7 @@ export function deliveryProblem(ctx: Pick<MenuCtx, 'customerPhone' | 'deliveryFe
   const missing = getMissingAddressFields(ctx.address);
   if (phone.length < 8) return 'اكتب رقم تلفون صحيح من 8 أرقام';
   if (!isValidKuwaitPhone(phone)) return KUWAIT_PHONE_ERROR;
-  if (ctx.deliveryFee === -1) return 'اختار منطقة صحيحة من القائمة';
+  if (ctx.deliveryFee === -1) return 'المنطقة غير مدرجة في مناطق التوصيل. اختر منطقة من القائمة.';
   if (missing.length > 0) return `كمل العنوان: ${missing.map((f) => f.label).join('، ')}`;
   if (!String(ctx.customerName || '').trim()) return 'اكتب اسمك';
   if (!ctx.store.isOpen) return ctx.store.message || 'المطعم مغلق حالياً';
