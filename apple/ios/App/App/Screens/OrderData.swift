@@ -144,6 +144,8 @@ final class OrderData: ObservableObject {
     }
 
     func applyPromo(_ code: String) async -> String? {
+        // One code at a time: a second tap while the first is on its way is the same tap (cart only; nothing here pays).
+        guard !busy.contains("promo") else { return nil }
         busy.insert("promo"); defer { busy.remove("promo") }
         do {
             try await native.api.sendIgnoringBody("POST", "/native/cart/promo", json: ["code": code])
@@ -204,6 +206,9 @@ final class OrderData: ObservableObject {
     }
 
     func reorder(orderID: String) async -> String? {
+        // One «order again» per tap: a second tap never adds the same order to the cart twice.
+        guard !busy.contains("reorder-" + orderID) else { return nil }
+        busy.insert("reorder-" + orderID); defer { busy.remove("reorder-" + orderID) }
         do { try await native.api.sendIgnoringBody("POST", "/native/track/reorder", json: ["id": orderID]); return nil }
         catch { return friendly(error) }
     }

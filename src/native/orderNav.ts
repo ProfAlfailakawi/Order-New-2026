@@ -1,3 +1,4 @@
+import { setThemePref } from "../lib/themePref";
 import { publishNativeNav } from "./nativeNav";
 
 /** حدث يفتح ورقة «الحساب والإعدادات» (المظهر) من الغلاف الأصلي في أي صفحة. */
@@ -23,6 +24,7 @@ export function publishOrderNav(
     {
       open,
       search,
+      theme: (pref) => setThemePref(pref),
       // صفّ «الحساب والإعدادات» في «المزيد» والشريط الجانبي: كان بلا فعل في الصفحات كلها.
       account: () => {
         try {

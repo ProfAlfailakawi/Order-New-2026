@@ -429,6 +429,7 @@ struct OrderDetailScreen: View {
                 OSecondaryButton(title: en ? "Order again" : "اطلب مرة ثانية", symbol: "arrow.counterclockwise") {
                     Task { if let e = await data.reorder(orderID: o.id) { KitHaptics.error(); problem = e } else { KitHaptics.success() } }
                 }
+                .disabled(data.busy.contains("reorder-" + o.id))
             }
             OSecondaryButton(title: en ? "Open this order on the web" : "افتح الطلب في الموقع", symbol: "safari") {
                 Task { await data.openOnWeb(orderID: o.id) }
