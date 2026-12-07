@@ -3,7 +3,12 @@ import SwiftUI
 
 @main
 struct OrderWidgetsBundle: WidgetBundle {
-    var body: some Widget { OrderStatusWidget() }
+    var body: some Widget {
+        OrderStatusWidget()
+        #if canImport(ActivityKit)
+        if #available(iOS 16.2, *) { OrderLiveActivity() }
+        #endif
+    }
 }
 
 struct OrderEntry: TimelineEntry {
