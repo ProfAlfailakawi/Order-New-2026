@@ -116,6 +116,7 @@ final class ShellModel: ObservableObject {
                                 tab: (d["tab"] as? Bool) ?? false, group: (d["group"] as? String) ?? "")
         }
         applyTheme(dict["themePref"] as? String)
+        ShellContinuity.shared.pageChanged()
         let search = (dict["search"] as? Bool) ?? false
         if search != canSearch { canSearch = search }
         if list.map(\.id) != destinations.map(\.id) || search != canSearch {
@@ -164,12 +165,10 @@ final class ShellModel: ObservableObject {
         return true
     }
 
-    /// A Spotlight result for one of the destinations above.
+    /// A Spotlight result (a destination, a dish, one of the person's orders), or a page continued from another device (Handoff).
     static func handle(activity: NSUserActivity) -> Bool {
-        guard activity.activityType == CSSearchableItemActionType,
-              let uid = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String, uid.hasPrefix("shell:") else { return false }
-        shared.open(String(uid.dropFirst(6)))
-        return true
+        if let id = KitSpotlight.routeID(from: activity) { return OrderCompanion.shared.route(spotlightID: id) }
+        return ShellContinuity.shared.continueActivity(activity)
     }
 
     /// The page's theme choice (account menu): «فاتح» is the default, «تلقائي» follows the
@@ -216,8 +215,9 @@ final class ShellModel: ObservableObject {
     private func run(_ js: String) {
         bridge.webView?.evaluateJavaScript(js, completionHandler: nil)
     }
+    func runPage(_ js: String) { run(js) }
 
-    private static func quote(_ s: String) -> String {
+    static func quote(_ s: String) -> String {
         let data = (try? JSONSerialization.data(withJSONObject: [s])) ?? Data("[\"\"]".utf8)
         let arr = String(decoding: data, as: UTF8.self)
         return String(arr.dropFirst().dropLast())

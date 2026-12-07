@@ -229,4 +229,36 @@ final class OrderLogicTests: XCTestCase {
         XCTAssertFalse(OScreen.isAtRoot(pagePath: "", destination: "menu"))
         XCTAssertTrue(OLang.supports("ar")); XCTAssertTrue(OLang.supports("en-US")); XCTAssertFalse(OLang.supports("fr"))
     }
+
+    // MARK: Widget reading, links
+
+    func testBriefingShowsTheActiveOrderAndNoPrivateField() throws {
+        let t = try decode(OTrackPayload.self, #"""
+        {"orders":[
+          {"id":"A","ref":"1041","createdAt":"2026-12-01T10:00:00Z","name":"سارة","total":12.5,"address":{"area":"السالمية","street":"5"},
+           "status":{"text":"تم التوصيل","kind":"delivered"},"items":[{"name":"مجبوس","qty":1}]},
+          {"id":"B","ref":"1042","createdAt":"2026-12-02T10:00:00Z","name":"سارة","total":9,
+           "status":{"text":"قيد التحضير","kind":"waiting"},"items":[{"name":"دقوس","qty":2},{"name":"سلطة","qty":1}]}]}
+        """#)
+        let b = try XCTUnwrap(OrderBriefing.make(from: t.orders, english: false, now: Date(timeIntervalSince1970: 1)))
+        XCTAssertEqual(b.ref, "1042"); XCTAssertEqual(b.headline, "قيد التحضير"); XCTAssertEqual(b.active, 1)
+        XCTAssertEqual(b.detail, "دقوس ×2، سلطة"); XCTAssertEqual(b.destination, "track")
+        let json = String(decoding: try JSONEncoder().encode(b), as: UTF8.self)
+        for secret in ["سارة", "السالمية", "12.5", "total", "phone", "address"] { XCTAssertFalse(json.contains(secret), secret) }
+    }
+
+    func testBriefingFallsBackToTheLastOrderAndToNothing() throws {
+        let done = try decode(OTrackPayload.self, #"{"orders":[{"id":"A","ref":"7","status":{"kind":"delivered"}}]}"#)
+        let b = try XCTUnwrap(OrderBriefing.make(from: done.orders, english: true))
+        XCTAssertEqual(b.active, 0); XCTAssertEqual(b.headline, "Delivered")
+        XCTAssertNil(OrderBriefing.make(from: [], english: false))
+    }
+
+    func testWidgetLinksNameOnlyKnownDestinations() {
+        XCTAssertEqual(OrderLink.destination(from: URL(string: "alturath://open/track")!), "track")
+        XCTAssertNil(OrderLink.destination(from: URL(string: "https://x.test/open/track")!))
+        XCTAssertNil(OrderLink.destination(from: URL(string: "alturath://open/")!))
+        XCTAssertEqual(OrderLink.allowed("track", among: ["menu", "cart", "track"]), "track")
+        XCTAssertNil(OrderLink.allowed("payment", among: ["menu", "cart", "track"]))
+    }
 }

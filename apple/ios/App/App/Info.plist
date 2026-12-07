@@ -2,6 +2,21 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.dralfailakawi.alturath</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>alturath</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>com.dralfailakawi.alturath.browsing</string>
+	</array>
 	<key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleAllowMixedLocalizations</key>
@@ -93,5 +108,7 @@
 	<array>
 		<string>remote-notification</string>
 	</array>
+	<key>OrderSharedKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)com.dralfailakawi.alturath.shared</string>
 </dict>
 </plist>
