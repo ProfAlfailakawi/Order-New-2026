@@ -110,5 +110,7 @@
 	</array>
 	<key>OrderSharedKeychainGroup</key>
 	<string>$(AppIdentifierPrefix)com.dralfailakawi.alturath.shared</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 </dict>
 </plist>

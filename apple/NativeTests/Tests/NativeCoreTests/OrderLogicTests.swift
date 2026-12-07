@@ -254,6 +254,39 @@ final class OrderLogicTests: XCTestCase {
         XCTAssertNil(OrderBriefing.make(from: [], english: false))
     }
 
+    // MARK: Live Activity
+
+    func testLiveActivityFollowsTheOrderOnItsWayAndCarriesNoPrivateField() throws {
+        let t = try decode(OTrackPayload.self, #"""
+        {"orders":[
+          {"id":"A","ref":"1041","createdAt":"2026-12-01T10:00:00Z","status":{"text":"تم التوصيل","kind":"delivered"}},
+          {"id":"B","ref":"1042","createdAt":"2026-12-02T10:00:00Z","name":"سارة","total":9.75,"address":{"area":"السالمية"},
+           "status":{"text":"قيد التحضير","kind":"waiting","steps":[{"key":"c","label":"تم إنشاء الطلب","state":"done"},{"key":"p","label":"الدفع","state":"done"},{"key":"k","label":"التحضير","state":"current"},{"key":"d","label":"التوصيل","state":"pending"}]},
+           "items":[{"name":"دقوس","qty":2}]},
+          {"id":"C","ref":"1043","createdAt":"2026-12-01T12:00:00Z","status":{"text":"بانتظار الحصص","kind":"qatya"}}]}
+        """#)
+        let live = try XCTUnwrap(OrderLiveBuild.active(t.orders, english: false))
+        XCTAssertEqual(live.ref, "1042")
+        XCTAssertEqual(live.state.headline, "قيد التحضير"); XCTAssertEqual(live.state.stepLabel, "التحضير")
+        XCTAssertEqual(live.state.done, 2); XCTAssertEqual(live.state.total, 4); XCTAssertEqual(live.state.others, 1)
+        XCTAssertEqual(live.state.progress, 0.5, accuracy: 0.001); XCTAssertFalse(live.state.isFinished)
+        let json = String(decoding: try JSONEncoder().encode(live.state), as: UTF8.self)
+        for secret in ["سارة", "السالمية", "9.75", "دقوس", "total\":9", "phone", "address"] { XCTAssertFalse(json.contains(secret), secret) }
+    }
+
+    func testLiveActivityEndsWithTheOrdersLastWordAndNeverStartsForAnOldOne() throws {
+        let t = try decode(OTrackPayload.self, #"""
+        {"orders":[{"id":"A","ref":"7","status":{"text":"","kind":"delivered"}},{"id":"B","ref":"8","status":{"kind":"cancelled"}}]}
+        """#)
+        XCTAssertNil(OrderLiveBuild.active(t.orders, english: false))
+        XCTAssertEqual(try XCTUnwrap(OrderLiveBuild.finished(ref: "7", in: t.orders, english: true)).headline, "Delivered")
+        XCTAssertTrue(try XCTUnwrap(OrderLiveBuild.finished(ref: "8", in: t.orders, english: false)).isFinished)
+        XCTAssertNil(OrderLiveBuild.finished(ref: "999", in: t.orders, english: false))
+        let going = try decode(OTrackPayload.self, #"{"orders":[{"id":"B","ref":"8","status":{"kind":"waiting"}}]}"#)
+        XCTAssertNil(OrderLiveBuild.finished(ref: "8", in: going.orders, english: false))
+        XCTAssertEqual(OrderLiveState(headline: "", kind: "waiting", stepLabel: "", done: 0, total: 0, others: 0, english: false).progress, 0)
+    }
+
     func testWidgetLinksNameOnlyKnownDestinations() {
         XCTAssertEqual(OrderLink.destination(from: URL(string: "alturath://open/track")!), "track")
         XCTAssertNil(OrderLink.destination(from: URL(string: "https://x.test/open/track")!))

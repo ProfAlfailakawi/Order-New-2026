@@ -19,6 +19,7 @@ final class OrderCompanion {
 
     func update(orders: [OOrder], english: Bool) {
         guard let b = OrderBriefing.make(from: orders, english: english) else { forgetOrders(); return }
+        OrderLive.shared.sync(orders: orders, english: english)
         // The reading is replaced whole, never merged with another person's.
         var previous = lastBriefing
         previous?.updatedAt = b.updatedAt
@@ -32,6 +33,7 @@ final class OrderCompanion {
 
     /// No phone number known (or a different one): nothing of the last person remains outside the app.
     func forgetOrders() {
+        OrderLive.shared.forget()
         guard lastBriefing != nil || !indexedOrders.isEmpty else { return }
         lastBriefing = nil
         OrderShared.clear()
