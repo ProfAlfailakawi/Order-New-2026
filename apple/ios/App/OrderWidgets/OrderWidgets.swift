@@ -1,13 +1,29 @@
 import WidgetKit
 import SwiftUI
+import AppIntents
 
 @main
 struct OrderWidgetsBundle: WidgetBundle {
     var body: some Widget {
         OrderStatusWidget()
+        if #available(iOSApplicationExtension 18.0, *) { NewOrderControl() }
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) { OrderLiveActivity() }
         #endif
+    }
+}
+
+/// Opens the menu so the person can start an order. It does not create or submit one.
+@available(iOSApplicationExtension 18.0, *)
+struct NewOrderControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "OrderNewOrder") {
+            ControlWidgetButton(action: OpenURLIntent(OrderLink.url("menu"))) {
+                Label("طلب جديد", systemImage: "takeoutbag.and.cup.and.straw")
+            }
+        }
+        .displayName("طلب جديد")
+        .description("افتح المنيو لبدء طلب جديد.")
     }
 }
 
