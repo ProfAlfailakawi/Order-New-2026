@@ -66,6 +66,8 @@ final class ShellModel: ObservableObject {
     /// The web dock offers quick search (admin teachers).
     @Published private(set) var canSearch = false
     @Published var pageReady = false
+    /// The page's theme choice ("auto" | "light" | "dark"), mirrored so the native picker shows the truth.
+    @Published private(set) var themePref = "auto"
     @Published var request: ShellRequest?
 
     /// Signed in as a teacher = the web app renders its dock. Before that the page is shown bare.
@@ -117,6 +119,7 @@ final class ShellModel: ObservableObject {
         }
         applyTheme(dict["themePref"] as? String)
         ShellContinuity.shared.pageChanged()
+        ShellNotifications.shared.installIfNeeded()
         let search = (dict["search"] as? Bool) ?? false
         if search != canSearch { canSearch = search }
         if list.map(\.id) != destinations.map(\.id) || search != canSearch {
@@ -181,7 +184,16 @@ final class ShellModel: ObservableObject {
         let windows = bridge.viewIfLoaded?.window?.windowScene?.windows ?? []
         guard p != appliedThemePref || windows.contains(where: { $0.overrideUserInterfaceStyle != style }) else { return }
         appliedThemePref = p
+        if themePref != p { themePref = p }
         for w in windows { w.overrideUserInterfaceStyle = style }
+    }
+
+    /// The native picker's choice: the page owns the preference (it is the one stored and shared with the site),
+    /// so the choice goes there and comes back through the next message, which also restyles the native bars.
+    func setTheme(_ pref: String) {
+        guard ["auto", "light", "dark"].contains(pref) else { return }
+        run("window.__nativeShell && window.__nativeShell.theme(\(Self.quote(pref)))")
+        applyTheme(pref)
     }
 
     // MARK: Native → web
@@ -318,6 +330,7 @@ enum ShellScript {
         dock: function (id) { act('open', id); },
         search: function () { act('search'); },
         account: function () { act('account'); },
+        theme: function (p) { act('theme', p); },
         refresh: function () { last = ''; schedule(); }
       };
       function start() {
@@ -494,6 +507,7 @@ enum ShellSymbols {
 struct ShellRoot: View {
     @ObservedObject var model: ShellModel
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var curtain = true
     @ObservedObject private var native = OrderNative.shared
@@ -512,7 +526,7 @@ struct ShellRoot: View {
             if curtain {
                 LaunchCurtain()
                     .transition(.asymmetric(insertion: .identity,
-                                            removal: .opacity.combined(with: .scale(scale: 1.08))))
+                                            removal: reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 1.08))))
                     .zIndex(1)
             }
         }
@@ -526,7 +540,8 @@ struct ShellRoot: View {
     private func lift(after delay: Double) {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             guard curtain else { return }
-            withAnimation(.spring(response: 0.6, dampingFraction: 0.9)) { curtain = false }
+            if reduceMotion { withAnimation(.easeOut(duration: 0.2)) { curtain = false } }   // Reduce Motion: a plain fade, no scale or spring
+            else { withAnimation(.spring(response: 0.6, dampingFraction: 0.9)) { curtain = false } }
         }
     }
 }
@@ -602,6 +617,20 @@ struct TabsShell: View {
     }
 }
 
+/// «المظهر»: تلقائي / نهاري / ليلي. The same three choices as the site's theme control; the page stores the choice.
+struct ShellThemePicker: View {
+    @ObservedObject var model: ShellModel
+    @ObservedObject private var native = OrderNative.shared
+    var body: some View {
+        Picker(native.english ? "Appearance" : "المظهر", selection: Binding(get: { model.themePref }, set: { selectionHaptic(); model.setTheme($0) })) {
+            Text(native.english ? "Auto" : "تلقائي").tag("auto")
+            Text(native.english ? "Light" : "نهاري").tag("light")
+            Text(native.english ? "Dark" : "ليلي").tag("dark")
+        }
+        .pickerStyle(.segmented)
+    }
+}
+
 /// «المزيد»: the rest of the teacher's destinations, search, and the account.
 struct MoreView: View {
     @ObservedObject var model: ShellModel
@@ -624,6 +653,7 @@ struct MoreView: View {
                         }
                     }
                 }
+                Section { ShellThemePicker(model: model) }
                 Section {
                     NavigationLink(value: ShellScript.accountID) {
                         ShellRow(item: ShellNavItem(id: ShellScript.accountID, label: "الحساب والإعدادات", badge: 0), neutral: true)
@@ -719,6 +749,7 @@ struct SplitShell: View {
                         ForEach(g.items) { item in ShellRow(item: item).tag(Optional(item.id)) }
                     }
                 }
+                Section { ShellThemePicker(model: model) }
                 Section {
                     ShellRow(item: ShellNavItem(id: ShellScript.accountID, label: "الحساب والإعدادات", badge: 0), neutral: true)
                         .tag(Optional(ShellScript.accountID))

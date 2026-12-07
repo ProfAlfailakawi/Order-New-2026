@@ -13,6 +13,7 @@ struct CartScreen: View {
     @ObservedObject private var data = OrderData.shared
     @ObservedObject private var native = OrderNative.shared
     @Environment(\.oEnglish) private var en
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var form = DeliveryForm()
     @State private var loadedForm = false
     @State private var saveTask: Task<Void, Never>?
@@ -146,7 +147,8 @@ struct CartScreen: View {
     private func linesCard(_ cart: OCartPayload) -> some View {
         VStack(spacing: 0) {
             ForEach(cart.items) { line in
-                HStack(alignment: .top, spacing: 12) {
+                // Largest accessibility sizes: quantity, name, price and remove stack instead of squeezing one line.
+                (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))) {
                     Text(verbatim: "\(line.qty)×").font(.subheadline.weight(.bold).monospacedDigit()).foregroundStyle(OTheme.gold).frame(minWidth: 34, alignment: .leading)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: OText.isolate(line.name)).font(.subheadline.weight(.semibold)).foregroundStyle(KitTheme.textPrimary)

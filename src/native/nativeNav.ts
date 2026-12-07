@@ -22,7 +22,13 @@ export type NativeNavState = {
   themePref?: "light" | "dark" | "auto" | null;
   search?: boolean;
 };
-export type NativeNavActions = { open: (id: string) => void; account?: () => void; search?: () => void };
+export type NativeNavActions = {
+  open: (id: string) => void;
+  account?: () => void;
+  search?: () => void;
+  /** منتقي المظهر الأصلي (تلقائي/نهاري/ليلي): يضبط تفضيل الصفحة نفسه. */
+  theme?: (pref: "light" | "dark" | "auto") => void;
+};
 
 export type ThemePref = "light" | "dark" | "auto";
 
