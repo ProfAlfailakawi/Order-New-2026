@@ -1522,6 +1522,145 @@ async function sendApnsToToken(
   });
 }
 
+// ActivityKit uses a distinct APNs topic and payload from alert notifications.
+// Only the status fields rendered by OrderLiveState are sent; customer data is never included.
+async function sendActivityKitPush(
+  deviceToken: string,
+  state: Record<string, unknown>,
+  event: "update" | "end" = "update",
+): Promise<{ sent: boolean; dead?: boolean; reason?: string }> {
+  const jwt = getApnsJwt();
+  if (!jwt || !deviceToken) return { sent: false, reason: "APNS_NOT_CONFIGURED" };
+  const topic = `${process.env.APNS_BUNDLE_ID || "com.dralfailakawi.alturath"}.push-type.liveactivity`;
+  const host = process.env.APNS_ENV === "sandbox" ? "https://api.sandbox.push.apple.com" : "https://api.push.apple.com";
+  const timestamp = Math.floor(Date.now() / 1000);
+  const payload = JSON.stringify({ aps: {
+    timestamp,
+    event,
+    ...(event === "update" ? { "content-state": state, "stale-date": timestamp + 45 * 60 } : {
+      "content-state": state,
+      "dismissal-date": timestamp + (state.kind === "delivered" ? 15 * 60 : 0),
+    }),
+  } });
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (result: { sent: boolean; dead?: boolean; reason?: string }) => {
+      if (settled) return;
+      settled = true;
+      try { client.close(); } catch {}
+      resolve(result);
+    };
+    const client = nodeHttp2.connect(host);
+    client.on("error", (error) => finish({ sent: false, reason: `APNS_CONN ${error.message}` }));
+    const timer = setTimeout(() => finish({ sent: false, reason: "APNS_TIMEOUT" }), 15000);
+    const req = client.request({
+      ":method": "POST", ":path": `/3/device/${deviceToken}`,
+      authorization: `bearer ${jwt}`, "apns-topic": topic,
+      "apns-push-type": "liveactivity", "apns-priority": "10",
+      "apns-expiration": "0", "content-type": "application/json",
+    });
+    let status = 0;
+    let text = "";
+    req.on("response", (headers) => { status = Number(headers[":status"] || 0); });
+    req.setEncoding("utf8");
+    req.on("data", (chunk) => { text += chunk; });
+    req.on("end", () => {
+      clearTimeout(timer);
+      if (status === 200) return finish({ sent: true });
+      let reason = "";
+      try { reason = String(JSON.parse(text).reason || ""); } catch { reason = text.slice(0, 120); }
+      finish({ sent: false, dead: status === 410 || /BadDeviceToken|Unregistered|DeviceTokenNotForTopic/i.test(reason), reason: `APNS_${status} ${reason}` });
+    });
+    req.on("error", (error) => { clearTimeout(timer); finish({ sent: false, reason: `APNS_REQ ${error.message}` }); });
+    req.end(payload);
+  });
+}
+
+function safeOrderLiveState(order: any, language: unknown, activeCount = 0) {
+  const raw = String(order?.status || "");
+  const text = /ملغي|cancel/i.test(raw) ? (language === "en" ? "Cancelled" : "ملغي")
+    : /فشل|failed/i.test(raw) ? (language === "en" ? "Payment failed" : "فشل في عملية الدفع")
+    : /توصيل|وصل|delivered/i.test(raw) ? (language === "en" ? "Delivered" : "تم التوصيل")
+    : /تحضير|تجهيز|prepare/i.test(raw) ? (language === "en" ? "Preparing" : "قيد التحضير")
+    : /طريق|خرج|delivery|on the way/i.test(raw) ? (language === "en" ? "On the way" : "في الطريق إليك")
+    : /قطية|split|بانتظار الدفع|pending/i.test(raw) ? (language === "en" ? "Waiting for payment" : "بانتظار الدفع")
+    : (language === "en" ? "Order received" : "تم استلام الطلب");
+  const kind = /ملغي|cancel/i.test(raw) ? "cancelled" : /فشل|failed/i.test(raw) ? "failed"
+    : /توصيل|وصل|delivered/i.test(raw) ? "delivered"
+    : /قطية|split/i.test(raw) ? "qatya" : /بانتظار الدفع|pending/i.test(raw) ? "waiting" : "paid";
+  const labels = language === "en"
+    ? ["Order received", "Preparing", "On the way", "Delivered"]
+    : ["تم استلام الطلب", "قيد التحضير", "في الطريق إليك", "تم التوصيل"];
+  const index = kind === "delivered" ? 3 : /تحضير|تجهيز|prepare/i.test(raw) ? 1 : /طريق|خرج|delivery|on the way/i.test(raw) ? 2 : 0;
+  return { headline: text, kind, stepLabel: labels[index], done: index, total: 3, others: Math.max(0, activeCount - 1), english: language === "en" };
+}
+
+function orderBelongsToPhone(order: any, phone: string) {
+  const owner = cleanPhone(order?.customerPhone || order?.phone || order?.address?.phone || "");
+  if (owner) return owner === phone;
+  const splits = [...(Array.isArray(order?.splitPayments) ? order.splitPayments : []), ...(Array.isArray(order?.splitParticipants) ? order.splitParticipants : [])];
+  return splits.some((participant: any) => cleanPhone(participant?.phone || "") === phone);
+}
+
+async function registerOrderLiveActivity(input: { phone: string; orderId: string; activityId: string; token: string; language?: string }) {
+  if (!adminDb) throw new Error("LIVE_ACTIVITY_STORAGE_UNAVAILABLE");
+  const phone = cleanPhone(input.phone);
+  const orderId = String(input.orderId || "").trim();
+  const activityId = String(input.activityId || "").trim();
+  const token = String(input.token || "").toLowerCase();
+  if (phone.length !== 8 || !orderId || !/^[A-Fa-f0-9]{16,128}$/.test(token) || !activityId || activityId.length > 160) throw new Error("INVALID_REGISTRATION");
+  const data = await getAppDataForKeys(["orders"]);
+  const order = (data.orders || []).find((candidate: any) => String(candidate?.id || "") === orderId);
+  if (!order || !orderBelongsToPhone(order, phone) || order?.isDeleted === true || order?.deleted === true) throw new Error("ORDER_NOT_FOUND");
+  const hash = nodeCrypto.createHash("sha256").update(activityId).digest("hex");
+  await adminDb.collection("orderLiveActivities").doc(hash).set({
+    activityId, orderId, token, phoneHash: nodeCrypto.createHash("sha256").update(phone).digest("hex"),
+    language: input.language === "en" ? "en" : "ar", active: true, updatedAt: new Date().toISOString(),
+  }, { merge: true });
+}
+
+async function unregisterOrderLiveActivity(activityId: unknown, token: unknown) {
+  if (!adminDb) return;
+  const id = String(activityId || "").trim();
+  const suppliedToken = String(token || "").toLowerCase();
+  if (!id || id.length > 160 || !/^[a-f0-9]{16,128}$/.test(suppliedToken)) return;
+  const hash = nodeCrypto.createHash("sha256").update(id).digest("hex");
+  const ref = adminDb.collection("orderLiveActivities").doc(hash);
+  const snap = await ref.get();
+  if (snap.exists && String(snap.data()?.token || "").toLowerCase() === suppliedToken) await ref.delete();
+}
+
+let orderLiveWatchStarted = false;
+function startOrderLiveActivityWatcher() {
+  if (orderLiveWatchStarted || !adminDb) return;
+  orderLiveWatchStarted = true;
+  adminDb.collection("appData").doc("shared_company_data").collection("shards").doc("orders").onSnapshot(async (snapshot) => {
+    if (!snapshot.exists) return;
+    try {
+      const orders = readArrayFromShardData("orders", snapshot.data() || {});
+      const records = await adminDb!.collection("orderLiveActivities").get();
+      const byOrder = new Map(orders.map((order: any) => [String(order?.id || ""), order]));
+      await Promise.all(records.docs.map(async (record) => {
+        const entry = record.data();
+        const registeredAt = Date.parse(String(entry.updatedAt || ""));
+        if (Number.isFinite(registeredAt) && Date.now() - registeredAt > 48 * 60 * 60 * 1000) {
+          await record.ref.delete();
+          return;
+        }
+        const order = byOrder.get(String(entry.orderId || ""));
+        if (!entry.active || !order) return;
+        const state = safeOrderLiveState(order, entry.language);
+        const ended = ["delivered", "cancelled", "failed"].includes(state.kind);
+        const result = await sendActivityKitPush(String(entry.token || ""), state, ended ? "end" : "update");
+        if (ended || result.dead) await record.ref.delete();
+        else if (!result.sent && result.reason !== "APNS_NOT_CONFIGURED") console.warn("[OrderLive] APNs update failed:", result.reason);
+      }));
+    } catch (error) {
+      console.warn("[OrderLive] Firestore order watcher failed:", error);
+    }
+  }, (error) => console.warn("[OrderLive] Firestore watcher error:", error));
+}
+
 async function sendDiwaniyaExternalPush(input: {
   toPhones: any[];
   title: string;
@@ -1759,6 +1898,7 @@ const adminAuthOnly = async (req, res, next) => {
       }
     },
   }));
+  startOrderLiveActivityWatcher();
   app.use("/api", (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
     res.setHeader("Pragma", "no-cache");
@@ -1879,6 +2019,31 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
       res.json(order || { error: "not found" });
     } catch(e) {
       res.status(500).json({ error: String(e) });
+    }
+  });
+
+  app.post("/api/order-live-activity/register", async (req, res) => {
+    try {
+      await registerOrderLiveActivity({
+        phone: String(req.body?.phone || ""), orderId: String(req.body?.orderId || ""),
+        activityId: String(req.body?.activityId || ""), token: String(req.body?.token || ""),
+        language: req.body?.language === "en" ? "en" : "ar",
+      });
+      res.json({ ok: true });
+    } catch (error: any) {
+      const reason = String(error?.message || "");
+      const status = reason === "ORDER_NOT_FOUND" ? 403 : reason === "INVALID_REGISTRATION" ? 400 : 503;
+      res.status(status).json({ ok: false, error: status === 403 ? "Order not available" : status === 400 ? "Invalid registration" : "Live Activity registration unavailable" });
+    }
+  });
+
+  app.post("/api/order-live-activity/unregister", async (req, res) => {
+    try {
+      await unregisterOrderLiveActivity(req.body?.activityId, req.body?.token);
+      res.json({ ok: true });
+    } catch (error) {
+      console.warn("[OrderLive] unregister failed:", error);
+      res.status(503).json({ ok: false, error: "Live Activity unregister unavailable" });
     }
   });
 

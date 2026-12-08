@@ -4,7 +4,7 @@ import Foundation
 //
 // Written by the app and drawn by the widget extension. Foundation only, so the unit tests run it.
 // It holds NO amount, name, phone, address or dish: the order's number, the page's own status words and the step it is on.
-// The activity is started, updated and ended locally by the app (no push token, no server, no App Group).
+// The activity state has no amount, name, phone, address or dish. APNs updates carry only these same fields.
 
 struct OrderLiveState: Codable, Hashable {
     /// The page's own status words for the order («قيد التحضير»).

@@ -4,11 +4,11 @@ import Foundation
 // Pure Foundation: the unit tests in apple/NativeTests run this very file.
 enum OrderLiveBuild {
     /// An order is worth a Live Activity only while it is on its way (not delivered, cancelled or failed).
-    static func active(_ orders: [OOrder], english: Bool) -> (ref: String, state: OrderLiveState)? {
+    static func active(_ orders: [OOrder], english: Bool) -> (id: String, ref: String, state: OrderLiveState)? {
         let sorted = OOrders.sorted(orders)
         let active = sorted.filter(OOrders.isActive)
         guard let focus = active.first else { return nil }
-        return (reference(focus), state(for: focus, others: active.count - 1, english: english))
+        return (focus.id, reference(focus), state(for: focus, others: active.count - 1, english: english))
     }
 
     /// The last word on an order that was being followed (delivered, cancelled or failed); nil while it is still on its way or unknown.
