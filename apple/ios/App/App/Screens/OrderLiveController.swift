@@ -3,7 +3,7 @@ import Foundation
 import ActivityKit
 #endif
 
-/// Starts, updates and ends the order's Live Activity from the app only: no push token, no server, no App Group.
+/// Starts and updates the order's Live Activity locally and registers its ActivityKit token for server status pushes.
 /// It starts only while one of the person's OWN orders is on its way, and ends when that order is delivered, cancelled or gone.
 /// It never carries an amount, a name or an address (see `OrderLiveState`). No audio, no speech.
 @MainActor
@@ -13,6 +13,9 @@ final class OrderLive {
     private static let staleAfter: TimeInterval = 45 * 60
     /// A delivered order's last word stays on the Lock Screen this long.
     private static let lingerAfterDelivery: TimeInterval = 15 * 60
+    private var tokenTasks: [String: Task<Void, Never>] = [:]
+    private var registeredTokens: [String: String] = [:]
+    private var followedPhone: String?
 
     /// `orders` are the person's OWN orders (the caller guarantees it).
     func sync(orders: [OOrder], english: Bool) {
@@ -23,7 +26,8 @@ final class OrderLive {
         for gone in Activity<OrderLiveAttributes>.activities where gone.activityState != .active {
             Task { await gone.end(nil, dismissalPolicy: .immediate) }
         }
-        guard let now = OrderLiveBuild.active(orders, english: english) else {
+        guard let phone = OrderNative.shared.phone, phone.count == 8,
+              let now = OrderLiveBuild.active(orders, english: english) else {
             // Nothing on its way any more: say how the followed order ended, then let it go.
             for a in running {
                 let last = OrderLiveBuild.finished(ref: a.attributes.identity.ref, in: orders, english: english)
@@ -31,15 +35,21 @@ final class OrderLive {
             }
             return
         }
+        if followedPhone != phone {
+            unregisterAll()
+            followedPhone = phone
+        }
         let content = ActivityContent(state: now.state, staleDate: Date().addingTimeInterval(Self.staleAfter))
         // One activity, for the order that is on its way now; another number replaces it.
         for other in running where other.attributes.identity.ref != now.ref { end(other, final: nil) }
         if let current = running.first(where: { $0.attributes.identity.ref == now.ref }) {
             for extra in running.filter({ $0.attributes.identity.ref == now.ref }).dropFirst() { end(extra, final: nil) }
             Task { await current.update(content) }
+            observeToken(for: current, orderID: now.id, phone: phone, english: english)
         } else {
             do {
-                _ = try Activity.request(attributes: OrderLiveAttributes(identity: OrderLiveIdentity(ref: now.ref)), content: content, pushType: nil)
+                let activity = try Activity.request(attributes: OrderLiveAttributes(identity: OrderLiveIdentity(ref: now.ref)), content: content, pushType: .token)
+                observeToken(for: activity, orderID: now.id, phone: phone, english: english)
             } catch {
                 NSLog("[OrderLive] request failed: %@", String(describing: error))
             }
@@ -51,6 +61,8 @@ final class OrderLive {
     func forget() {
         #if canImport(ActivityKit)
         guard #available(iOS 16.2, *) else { return }
+        unregisterAll()
+        followedPhone = nil
         endAll(final: nil)
         #endif
     }
@@ -71,6 +83,46 @@ final class OrderLive {
                 await a.end(nil, dismissalPolicy: .immediate)
             }
         }
+    }
+
+    @available(iOS 16.2, *)
+    private func observeToken(for activity: Activity<OrderLiveAttributes>, orderID: String, phone: String, english: Bool) {
+        let id = activity.id
+        guard tokenTasks[id] == nil else { return }
+        tokenTasks[id] = Task { [weak self] in
+            guard let self else { return }
+            if let token = activity.pushToken { await self.register(token, activityID: id, orderID: orderID, phone: phone, english: english) }
+            for await token in activity.pushTokenUpdates {
+                if Task.isCancelled { break }
+                await self.register(token, activityID: id, orderID: orderID, phone: phone, english: english)
+            }
+            self.tokenTasks[id] = nil
+        }
+    }
+
+    private func register(_ tokenData: Data, activityID: String, orderID: String, phone: String, english: Bool) async {
+        let token = tokenData.map { String(format: "%02x", $0) }.joined()
+        guard !token.isEmpty else { return }
+        do {
+            try await OrderNative.shared.api.sendIgnoringBody("POST", "/api/order-live-activity/register", json: [
+                "phone": phone, "orderId": orderID, "activityId": activityID,
+                "token": token, "language": english ? "en" : "ar",
+            ])
+            registeredTokens[activityID] = token
+        } catch {
+            NSLog("[OrderLive] token registration failed: %@", String(describing: error))
+        }
+    }
+
+    private func unregisterAll() {
+        for (activityID, token) in registeredTokens {
+            Task {
+                try? await OrderNative.shared.api.sendIgnoringBody("POST", "/api/order-live-activity/unregister", json: ["activityId": activityID, "token": token])
+            }
+        }
+        registeredTokens.removeAll()
+        for task in tokenTasks.values { task.cancel() }
+        tokenTasks.removeAll()
     }
     #endif
 }
