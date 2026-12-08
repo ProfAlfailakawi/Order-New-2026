@@ -52,6 +52,8 @@ export type MenuCtx = {
   setCheckoutStep: (s: 'cart' | 'delivery' | 'payment') => void;
   sameOrder: () => Promise<void>;
   fetchJson: (path: string, init?: RequestInit) => Promise<any>;
+  /** Same-origin page fetch for the APNs token lifecycle API. */
+  postJson?: (path: string, body: Record<string, unknown>) => Promise<NativeRequestResult>;
 };
 
 const findProduct = (ctx: MenuCtx, id: string) => ctx.products.find((p: any) => String(p?.id) === id) || ctx.topProducts.find((p: any) => String(p?.id) === id);
@@ -134,6 +136,15 @@ export async function routeMenuRequest(input: NativeRequestInput, ctx: MenuCtx):
   let body: any = {};
   if (input.body) {
     try { body = JSON.parse(input.body); } catch { return bad('BAD_JSON'); }
+  }
+
+  // The storefront and tracking page mount different native bridges; support the token lifecycle on either route.
+  if (method === 'POST' && (path === '/native/track/live-activity/register' || path === '/native/track/live-activity/unregister')) {
+    if (!ctx.postJson) return bad('LIVE_ACTIVITY_BRIDGE_UNAVAILABLE', 503);
+    const endpoint = path.endsWith('/register')
+      ? '/api/order-live-activity/register'
+      : '/api/order-live-activity/unregister';
+    return ctx.postJson(endpoint, body);
   }
 
   if (method === 'GET') {
@@ -279,6 +290,8 @@ export type TrackCtx = {
   repay: (order: any) => Promise<{ ok: boolean; error?: string }>;
   reorder: (id: string) => void;
   openOnWeb: (order: any) => boolean;
+  /** Same-origin page fetch for the small APNs token lifecycle API. */
+  postJson?: (path: string, body: Record<string, unknown>) => Promise<NativeRequestResult>;
 };
 
 /** آخر جواب تتبع (الخام): أزرار الدفع وإعادة الطلب تعمل على سجلاته لا على ما يرسله الأصلي. */
@@ -366,6 +379,13 @@ export async function routeTrackRequest(input: NativeRequestInput, ctx: TrackCtx
   }
 
   if (method === 'POST') {
+    if (path === '/native/track/live-activity/register' || path === '/native/track/live-activity/unregister') {
+      if (!ctx.postJson) return bad('LIVE_ACTIVITY_BRIDGE_UNAVAILABLE', 503);
+      const endpoint = path.endsWith('/register')
+        ? '/api/order-live-activity/register'
+        : '/api/order-live-activity/unregister';
+      return ctx.postJson(endpoint, body);
+    }
     const id = clip(body.id, 80);
     const order = lastRaw.find((o: any) => String(o?.id) === id || String(o?.invoiceId) === id);
     if (path === '/native/track/repay') {

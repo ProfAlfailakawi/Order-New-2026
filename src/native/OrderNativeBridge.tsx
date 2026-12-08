@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { isAppleNativeShell } from '../lib/appleNativeShell';
-import { buildNativeData, clearNativeData, publishNativeData, registerNativeRequest } from './nativeData';
+import { buildNativeData, clearNativeData, publishNativeData, registerNativeRequest, type NativeRequestResult } from './nativeData';
 import { routeMenuRequest, routeTrackRequest, type MenuCtx, type TrackCtx } from './orderNativeRoutes';
 
 /** كل قراءة تذهب من الصفحة نفسها إلى `/api/*` (نفس الأصل)، بلا رموز ولا ترويسات تخرج إلى Swift. */
@@ -8,6 +8,16 @@ export const pageFetchJson = async (path: string, init?: RequestInit) => {
   const res = await fetch(path, { cache: 'no-store', ...init });
   const text = await res.text();
   try { return JSON.parse(text); } catch { throw new Error(`NOT_JSON_${res.status}`); }
+};
+
+/** Same-origin API write executed by the page so cookies and browser security context stay attached. */
+export const pagePostJson = async (path: string, body: Record<string, unknown>): Promise<NativeRequestResult> => {
+  const res = await fetch(path, {
+    method: 'POST', cache: 'no-store', credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return { status: res.status, type: res.headers.get('content-type') || 'application/json', text: await res.text() };
 };
 
 const pageLocale = () => {
@@ -28,7 +38,7 @@ function usePublish(enabled: boolean, p: PublishInput) {
 export function useMenuNativeBridge(input: Omit<MenuCtx, 'fetchJson'> & { blocked: boolean; isCheckout: boolean }) {
   const enabled = isAppleNativeShell();
   const ctx = useRef<MenuCtx>({} as MenuCtx);
-  ctx.current = { ...input, fetchJson: pageFetchJson };
+  ctx.current = { ...input, fetchJson: pageFetchJson, postJson: pagePostJson };
   const [rev, setRev] = useState(0);
   useEffect(() => { setRev((n) => n + 1); }, [input.cart]);
 
@@ -50,7 +60,7 @@ export function useMenuNativeBridge(input: Omit<MenuCtx, 'fetchJson'> & { blocke
 export function useTrackNativeBridge(input: Omit<TrackCtx, 'fetchJson'> & { blocked: boolean; phone: string }) {
   const enabled = isAppleNativeShell();
   const ctx = useRef<TrackCtx>({} as TrackCtx);
-  ctx.current = { ...input, fetchJson: pageFetchJson };
+  ctx.current = { ...input, fetchJson: pageFetchJson, postJson: pagePostJson };
 
   useEffect(() => {
     if (!enabled) return;
