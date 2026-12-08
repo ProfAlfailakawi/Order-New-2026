@@ -92,18 +92,25 @@ final class OrderLive {
         guard tokenTasks[id] == nil else { return }
         tokenTasks[id] = Task { [weak self] in
             guard let self else { return }
-            if let token = activity.pushToken { await self.registerUntilSuccessful(token, activityID: id, orderID: orderID, phone: phone, english: english) }
+            if let token = activity.pushToken,
+               !(await self.registerUntilSuccessful(token, activityID: id, orderID: orderID, phone: phone, english: english)) {
+                self.tokenTasks[id] = nil
+                return
+            }
             for await token in activity.pushTokenUpdates {
                 if Task.isCancelled { break }
-                await self.registerUntilSuccessful(token, activityID: id, orderID: orderID, phone: phone, english: english)
+                guard await self.registerUntilSuccessful(token, activityID: id, orderID: orderID, phone: phone, english: english) else {
+                    self.tokenTasks[id] = nil
+                    return
+                }
             }
             self.tokenTasks[id] = nil
         }
     }
 
-    private func registerUntilSuccessful(_ tokenData: Data, activityID: String, orderID: String, phone: String, english: Bool) async {
+    private func registerUntilSuccessful(_ tokenData: Data, activityID: String, orderID: String, phone: String, english: Bool) async -> Bool {
         let token = tokenData.map { String(format: "%02x", $0) }.joined()
-        guard !token.isEmpty else { return }
+        guard !token.isEmpty else { return false }
         var delay: UInt64 = 1_000_000_000
         while !Task.isCancelled {
             do {
@@ -113,22 +120,23 @@ final class OrderLive {
                 ])
                 guard !Task.isCancelled else {
                     await unregister(activityID: activityID, token: token)
-                    return
+                    return false
                 }
                 registeredTokens[activityID] = token
-                return
+                return true
             } catch {
                 // Ownership and malformed requests will not recover by retrying forever.
                 let message = String(describing: error).lowercased()
                 if message.contains("403") || message.contains("400") || message.contains("404") {
                     NSLog("[OrderLive] token registration rejected: %@", String(describing: error))
-                    return
+                    return false
                 }
                 NSLog("[OrderLive] token registration failed; retrying: %@", String(describing: error))
-                do { try await Task.sleep(nanoseconds: delay) } catch { return }
+                do { try await Task.sleep(nanoseconds: delay) } catch { return false }
                 delay = min(delay * 2, 30_000_000_000)
             }
         }
+        return false
     }
 
     private func unregisterAll() {
