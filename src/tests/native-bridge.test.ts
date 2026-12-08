@@ -10,6 +10,8 @@ describe('قائمة السماح للطلبات الأصلية', () => {
   it('تقبل المسارات المعرّفة فقط', () => {
     expect(isNativeRequest('GET', '/native/menu')).toBe(true);
     expect(isNativeRequest('POST', '/native/cart/add')).toBe(true);
+    expect(isNativeRequest('POST', '/native/track/live-activity/register')).toBe(true);
+    expect(isNativeRequest('POST', '/native/track/live-activity/unregister')).toBe(true);
     expect(isNativeRequest('POST', '/native/menu')).toBe(false);
     expect(isNativeRequest('GET', '/api/orders')).toBe(false);
     expect(isNativeRequest('GET', 'https://evil.example/native/menu')).toBe(false);
@@ -215,6 +217,32 @@ describe('تتبع الطلبات', () => {
     // الأزرار تعمل على سجلات آخر جواب فقط
     expect((await routeTrackRequest({ method: 'POST', path: '/native/track/repay', body: JSON.stringify({ id: 'ORD-7K2A9' }) }, ctx)).status).toBe(200);
     expect((await routeTrackRequest({ method: 'POST', path: '/native/track/repay', body: JSON.stringify({ id: 'غريب' }) }, ctx)).status).toBe(404);
+  });
+
+  it('تسجيل Live Activity يمر عبر POST same-origin المعتمد ويحفظ حالة HTTP', async () => {
+    const calls: Array<{ path: string; body: Record<string, unknown> }> = [];
+    const ctx: any = {
+      statusText: text, fetchJson: async () => [], loyaltyTiers: [], repay: async () => ({ ok: true }), reorder: () => {}, openOnWeb: () => true,
+      postJson: async (path: string, body: Record<string, unknown>) => {
+        calls.push({ path, body });
+        return { status: 201, type: 'application/json', text: '{"ok":true}' };
+      },
+    };
+    const body = { phone: '55512345', orderId: 'ORD-7K2A9', activityId: 'activity-1', token: 'a'.repeat(64), language: 'ar' };
+    const registered = await routeTrackRequest({ method: 'POST', path: '/native/track/live-activity/register', body: JSON.stringify(body) }, ctx);
+    expect(registered.status).toBe(201);
+    expect(calls[0]).toEqual({ path: '/api/order-live-activity/register', body });
+    const removed = await routeTrackRequest({ method: 'POST', path: '/native/track/live-activity/unregister', body: JSON.stringify({ activityId: body.activityId, token: body.token }) }, ctx);
+    expect(removed.status).toBe(201);
+    expect(calls[1].path).toBe('/api/order-live-activity/unregister');
+
+    const storefront = baseCtx({ postJson: async (path: string, input: Record<string, unknown>) => {
+      calls.push({ path, body: input });
+      return { status: 200, type: 'application/json', text: '{"ok":true}' };
+    } } as any);
+    const fromHome = await routeMenuRequest({ method: 'POST', path: '/native/track/live-activity/register', body: JSON.stringify(body) }, storefront);
+    expect(fromHome.status).toBe(200);
+    expect(calls.at(-1)?.path).toBe('/api/order-live-activity/register');
   });
 
   it('ضغطتان على «ادفع الآن» لا تنشئان إلا رابط دفع واحداً', async () => {

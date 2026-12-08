@@ -90,6 +90,8 @@ const ALLOWED: Record<string, RegExp[]> = {
     /^\/native\/track\/repay$/,
     /^\/native\/track\/reorder$/,
     /^\/native\/track\/open-web$/,
+    /^\/native\/track\/live-activity\/register$/,
+    /^\/native\/track\/live-activity\/unregister$/,
   ],
 };
 

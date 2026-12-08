@@ -75,6 +75,7 @@ final class OrderLive {
 
     @available(iOS 16.2, *)
     private func end(_ a: Activity<OrderLiveAttributes>, final: OrderLiveState?) {
+        unregister(activityID: a.id)
         Task {
             if let final {
                 let linger: ActivityUIDismissalPolicy = final.kind == "delivered" ? .after(Date().addingTimeInterval(Self.lingerAfterDelivery)) : .default
@@ -91,38 +92,76 @@ final class OrderLive {
         guard tokenTasks[id] == nil else { return }
         tokenTasks[id] = Task { [weak self] in
             guard let self else { return }
-            if let token = activity.pushToken { await self.register(token, activityID: id, orderID: orderID, phone: phone, english: english) }
+            if let token = activity.pushToken,
+               !(await self.registerUntilSuccessful(token, activityID: id, orderID: orderID, phone: phone, english: english)) {
+                self.tokenTasks[id] = nil
+                return
+            }
             for await token in activity.pushTokenUpdates {
                 if Task.isCancelled { break }
-                await self.register(token, activityID: id, orderID: orderID, phone: phone, english: english)
+                guard await self.registerUntilSuccessful(token, activityID: id, orderID: orderID, phone: phone, english: english) else {
+                    self.tokenTasks[id] = nil
+                    return
+                }
             }
             self.tokenTasks[id] = nil
         }
     }
 
-    private func register(_ tokenData: Data, activityID: String, orderID: String, phone: String, english: Bool) async {
+    private func registerUntilSuccessful(_ tokenData: Data, activityID: String, orderID: String, phone: String, english: Bool) async -> Bool {
         let token = tokenData.map { String(format: "%02x", $0) }.joined()
-        guard !token.isEmpty else { return }
-        do {
-            try await OrderNative.shared.api.sendIgnoringBody("POST", "/api/order-live-activity/register", json: [
-                "phone": phone, "orderId": orderID, "activityId": activityID,
-                "token": token, "language": english ? "en" : "ar",
-            ])
-            registeredTokens[activityID] = token
-        } catch {
-            NSLog("[OrderLive] token registration failed: %@", String(describing: error))
+        guard !token.isEmpty else { return false }
+        var delay: UInt64 = 1_000_000_000
+        while !Task.isCancelled {
+            do {
+                try await OrderNative.shared.api.sendIgnoringBody("POST", "/native/track/live-activity/register", json: [
+                    "phone": phone, "orderId": orderID, "activityId": activityID,
+                    "token": token, "language": english ? "en" : "ar",
+                ])
+                guard !Task.isCancelled else {
+                    await unregister(activityID: activityID, token: token)
+                    return false
+                }
+                registeredTokens[activityID] = token
+                return true
+            } catch {
+                // Ownership and malformed requests will not recover by retrying forever.
+                let message = String(describing: error).lowercased()
+                if message.contains("403") || message.contains("400") || message.contains("404") {
+                    NSLog("[OrderLive] token registration rejected: %@", String(describing: error))
+                    return false
+                }
+                NSLog("[OrderLive] token registration failed; retrying: %@", String(describing: error))
+                do { try await Task.sleep(nanoseconds: delay) } catch { return false }
+                delay = min(delay * 2, 30_000_000_000)
+            }
         }
+        return false
     }
 
     private func unregisterAll() {
-        for (activityID, token) in registeredTokens {
-            Task {
-                try? await OrderNative.shared.api.sendIgnoringBody("POST", "/api/order-live-activity/unregister", json: ["activityId": activityID, "token": token])
+        let ids = Set(registeredTokens.keys).union(tokenTasks.keys)
+        for activityID in ids { unregister(activityID: activityID) }
+    }
+
+    private func unregister(activityID: String) {
+        tokenTasks.removeValue(forKey: activityID)?.cancel()
+        guard let token = registeredTokens.removeValue(forKey: activityID) else { return }
+        Task { await unregister(activityID: activityID, token: token) }
+    }
+
+    private func unregister(activityID: String, token: String) async {
+        var delay: UInt64 = 1_000_000_000
+        for attempt in 0..<5 {
+            do {
+                try await OrderNative.shared.api.sendIgnoringBody("POST", "/native/track/live-activity/unregister", json: ["activityId": activityID, "token": token])
+                return
+            } catch {
+                if attempt == 4 { NSLog("[OrderLive] token unregister failed: %@", String(describing: error)); return }
+                do { try await Task.sleep(nanoseconds: delay) } catch { return }
+                delay = min(delay * 2, 16_000_000_000)
             }
         }
-        registeredTokens.removeAll()
-        for task in tokenTasks.values { task.cancel() }
-        tokenTasks.removeAll()
     }
     #endif
 }

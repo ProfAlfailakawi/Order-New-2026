@@ -1597,7 +1597,7 @@ function safeOrderLiveState(order: any, language: unknown, activeCount = 0) {
 
 function orderBelongsToPhone(order: any, phone: string) {
   const owner = cleanPhone(order?.customerPhone || order?.phone || order?.address?.phone || "");
-  if (owner) return owner === phone;
+  if (owner === phone) return true;
   const splits = [...(Array.isArray(order?.splitPayments) ? order.splitPayments : []), ...(Array.isArray(order?.splitParticipants) ? order.splitParticipants : [])];
   return splits.some((participant: any) => cleanPhone(participant?.phone || "") === phone);
 }
@@ -1616,6 +1616,7 @@ async function registerOrderLiveActivity(input: { phone: string; orderId: string
   await adminDb.collection("orderLiveActivities").doc(hash).set({
     activityId, orderId, token, phoneHash: nodeCrypto.createHash("sha256").update(phone).digest("hex"),
     language: input.language === "en" ? "en" : "ar", active: true, updatedAt: new Date().toISOString(),
+    lastPushAt: null, lastPushHash: null, pendingPushHash: null, pendingPushUntil: 0,
   }, { merge: true });
 }
 
@@ -1631,34 +1632,78 @@ async function unregisterOrderLiveActivity(activityId: unknown, token: unknown) 
 }
 
 let orderLiveWatchStarted = false;
+async function dispatchOrderLiveActivities(orders: any[]) {
+  if (!adminDb) return;
+  try {
+    const records = await adminDb.collection("orderLiveActivities").get();
+    const byOrder = new Map((Array.isArray(orders) ? orders : []).map((order: any) => [String(order?.id || ""), order]));
+    await Promise.all(records.docs.map(async (record) => {
+      const entry = record.data();
+      const lastActivityAt = Date.parse(String(entry.updatedAt || entry.lastPushAt || ""));
+      if (Number.isFinite(lastActivityAt) && Date.now() - lastActivityAt > 48 * 60 * 60 * 1000) {
+        await record.ref.delete();
+        return;
+      }
+      const order = byOrder.get(String(entry.orderId || ""));
+      if (!entry.active) return;
+      const state = order
+        ? safeOrderLiveState(order, entry.language)
+        : { headline: entry.language === "en" ? "Order unavailable" : "الطلب غير متاح", kind: "cancelled", stepLabel: entry.language === "en" ? "Cancelled" : "ملغي", done: 0, total: 3, others: 0, english: entry.language === "en" };
+      const event = !order || ["delivered", "cancelled", "failed"].includes(state.kind) ? "end" : "update";
+      const stateHash = nodeCrypto.createHash("sha256").update(JSON.stringify({ event, state })).digest("hex");
+      const claimed = await adminDb!.runTransaction(async (transaction) => {
+        const current = await transaction.get(record.ref);
+        if (!current.exists) return false;
+        const value = current.data() || {};
+        if (value.lastPushHash === stateHash) return false;
+        // One APNs send at a time per activity, even when concurrent orders snapshots differ.
+        if (value.pendingPushHash && Number(value.pendingPushUntil || 0) > Date.now()) return false;
+        transaction.set(record.ref, { pendingPushHash: stateHash, pendingPushUntil: Date.now() + 60_000 }, { merge: true });
+        return true;
+      });
+      if (!claimed) return;
+
+      const result = await sendActivityKitPush(String(entry.token || ""), state, event);
+      if (result.dead || (result.sent && event === "end")) {
+        await record.ref.delete();
+      } else if (result.sent) {
+        await adminDb!.runTransaction(async (transaction) => {
+          const current = await transaction.get(record.ref);
+          if (!current.exists || current.data()?.pendingPushHash !== stateHash) return;
+          transaction.set(record.ref, { lastPushHash: stateHash, lastPushAt: new Date().toISOString(), pendingPushHash: null, pendingPushUntil: 0 }, { merge: true });
+        });
+      } else {
+        await adminDb!.runTransaction(async (transaction) => {
+          const current = await transaction.get(record.ref);
+          if (!current.exists || current.data()?.pendingPushHash !== stateHash) return;
+          transaction.set(record.ref, { lastPushHash: null, pendingPushHash: null, pendingPushUntil: 0 }, { merge: true });
+        });
+        if (result.reason !== "APNS_NOT_CONFIGURED") console.warn("[OrderLive] APNs update failed:", result.reason);
+      }
+    }));
+  } catch (error) {
+    console.warn("[OrderLive] Firestore dispatch failed:", error);
+  }
+}
+
 function startOrderLiveActivityWatcher() {
   if (orderLiveWatchStarted || !adminDb) return;
   orderLiveWatchStarted = true;
-  adminDb.collection("appData").doc("shared_company_data").collection("shards").doc("orders").onSnapshot(async (snapshot) => {
-    if (!snapshot.exists) return;
-    try {
-      const orders = readArrayFromShardData("orders", snapshot.data() || {});
-      const records = await adminDb!.collection("orderLiveActivities").get();
-      const byOrder = new Map(orders.map((order: any) => [String(order?.id || ""), order]));
-      await Promise.all(records.docs.map(async (record) => {
-        const entry = record.data();
-        const registeredAt = Date.parse(String(entry.updatedAt || ""));
-        if (Number.isFinite(registeredAt) && Date.now() - registeredAt > 48 * 60 * 60 * 1000) {
-          await record.ref.delete();
-          return;
-        }
-        const order = byOrder.get(String(entry.orderId || ""));
-        if (!entry.active || !order) return;
-        const state = safeOrderLiveState(order, entry.language);
-        const ended = ["delivered", "cancelled", "failed"].includes(state.kind);
-        const result = await sendActivityKitPush(String(entry.token || ""), state, ended ? "end" : "update");
-        if (ended || result.dead) await record.ref.delete();
-        else if (!result.sent && result.reason !== "APNS_NOT_CONFIGURED") console.warn("[OrderLive] APNs update failed:", result.reason);
-      }));
-    } catch (error) {
-      console.warn("[OrderLive] Firestore order watcher failed:", error);
-    }
+  const ordersRef = adminDb.collection("appData").doc("shared_company_data").collection("shards").doc("orders");
+  ordersRef.onSnapshot((snapshot) => {
+    if (snapshot.exists) void dispatchOrderLiveActivities(readArrayFromShardData("orders", snapshot.data() || {}));
   }, (error) => console.warn("[OrderLive] Firestore watcher error:", error));
+  // Cloud Run must have at least one CPU-allocated instance for these timers to run.
+  // Polling recovers APNs failures and deliveries if a Firestore event was missed.
+  const poll = setInterval(async () => {
+    try {
+      const snapshot = await ordersRef.get();
+      if (snapshot.exists) await dispatchOrderLiveActivities(readArrayFromShardData("orders", snapshot.data() || {}));
+    } catch (error) {
+      console.warn("[OrderLive] recovery poll failed:", error);
+    }
+  }, 60_000);
+  poll.unref?.();
 }
 
 async function sendDiwaniyaExternalPush(input: {
