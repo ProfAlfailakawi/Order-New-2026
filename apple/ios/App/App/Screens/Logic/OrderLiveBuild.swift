@@ -29,3 +29,29 @@ enum OrderLiveBuild {
                               done: done, total: steps.count, others: max(0, others), english: english)
     }
 }
+
+/// When to try a Live Activity token registration again. Decided on the real HTTP status, never on an error's text.
+enum OrderLiveRetry {
+    enum Verdict: Equatable {
+        /// The server refused this request (unknown or foreign order, malformed body): the same request will be refused again.
+        case rejected
+        /// A passing failure (network, 408, 429, 5xx): try again after this many seconds.
+        case retry(after: TimeInterval)
+        /// Still failing after `maxAttempts`: stop until the next cool-down has passed.
+        case exhausted
+    }
+
+    static let maxAttempts = 6
+    static let maxDelay: TimeInterval = 60
+    /// After giving up, the next sync may try again only this much later.
+    static let rejectedCooldown: TimeInterval = 60
+    static let exhaustedCooldown: TimeInterval = 5 * 60
+
+    /// `status` is the HTTP status of the failed answer, or nil when no answer came (offline, timeout).
+    /// `attempt` counts the failures so far, from 1.
+    static func verdict(status: Int?, attempt: Int) -> Verdict {
+        if let status, (400..<500).contains(status), status != 408, status != 429 { return .rejected }
+        guard attempt < maxAttempts else { return .exhausted }
+        return .retry(after: min(maxDelay, pow(2, Double(max(1, attempt) - 1))))
+    }
+}

@@ -1,6 +1,6 @@
 import "dotenv/config";
 import express from "express";
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import axios from "axios";
 import { createServer as createViteServer } from "vite";
 import path from "path";
@@ -29,6 +29,15 @@ import {
 import { checkStoreStatus, getConfiguredStoreStatus } from "./src/lib/storeAvailability";
 import { verifyUPaymentsPayment, cleanGatewayId, type PaymentVerdict } from "./src/lib/upaymentsVerify";
 import { isUPaymentsRateLimited, UPAYMENTS_BUSY_MESSAGE } from "./src/lib/upaymentsRateLimit";
+import {
+  MAX_LIVE_ACTIVITIES_PER_ORDER,
+  activeOrderIdsByOwner,
+  isUsableOrdersRead,
+  liveActivityRegistrationFailure,
+  otherActiveOrders,
+  planOrderLivePush,
+  readShardArrayStrict,
+} from "./src/lib/orderLivePush";
 import { shouldRejectPaymentAmount, PAYMENT_AMOUNT_MISMATCH_MESSAGE } from "./src/lib/paymentAmountCheck";
 import { packCustomerMenuProducts } from "./src/lib/customerMenuTransport.ts";
 import { calculateItemTotalWithAddons, normalizeAddons } from "./src/utils/priceCalculation";
@@ -1576,30 +1585,51 @@ async function sendActivityKitPush(
   });
 }
 
-function safeOrderLiveState(order: any, language: unknown, activeCount = 0) {
-  const raw = String(order?.status || "");
-  const text = /ملغي|cancel/i.test(raw) ? (language === "en" ? "Cancelled" : "ملغي")
-    : /فشل|failed/i.test(raw) ? (language === "en" ? "Payment failed" : "فشل في عملية الدفع")
-    : /توصيل|وصل|delivered/i.test(raw) ? (language === "en" ? "Delivered" : "تم التوصيل")
-    : /تحضير|تجهيز|prepare/i.test(raw) ? (language === "en" ? "Preparing" : "قيد التحضير")
-    : /طريق|خرج|delivery|on the way/i.test(raw) ? (language === "en" ? "On the way" : "في الطريق إليك")
-    : /قطية|split|بانتظار الدفع|pending/i.test(raw) ? (language === "en" ? "Waiting for payment" : "بانتظار الدفع")
-    : (language === "en" ? "Order received" : "تم استلام الطلب");
-  const kind = /ملغي|cancel/i.test(raw) ? "cancelled" : /فشل|failed/i.test(raw) ? "failed"
-    : /توصيل|وصل|delivered/i.test(raw) ? "delivered"
-    : /قطية|split/i.test(raw) ? "qatya" : /بانتظار الدفع|pending/i.test(raw) ? "waiting" : "paid";
-  const labels = language === "en"
-    ? ["Order received", "Preparing", "On the way", "Delivered"]
-    : ["تم استلام الطلب", "قيد التحضير", "في الطريق إليك", "تم التوصيل"];
-  const index = kind === "delivered" ? 3 : /تحضير|تجهيز|prepare/i.test(raw) ? 1 : /طريق|خرج|delivery|on the way/i.test(raw) ? 2 : 0;
-  return { headline: text, kind, stepLabel: labels[index], done: index, total: 3, others: Math.max(0, activeCount - 1), english: language === "en" };
-}
-
 function orderBelongsToPhone(order: any, phone: string) {
   const owner = cleanPhone(order?.customerPhone || order?.phone || order?.address?.phone || "");
   if (owner === phone) return true;
   const splits = [...(Array.isArray(order?.splitPayments) ? order.splitPayments : []), ...(Array.isArray(order?.splitParticipants) ? order.splitParticipants : [])];
   return splits.some((participant: any) => cleanPhone(participant?.phone || "") === phone);
+}
+
+// The watcher's latest good orders snapshot. Registrations look the order up here instead of loading app data per call.
+let orderLiveOrdersSnapshot: any[] | null = null;
+let orderLiveOrdersRefresh: Promise<void> | null = null;
+let orderLiveOrdersRefreshAt = 0;
+
+async function readOrdersShardStrict(): Promise<any[] | null> {
+  if (!adminDb) return null;
+  const snapshot = await adminDb.collection("appData").doc("shared_company_data").collection("shards").doc("orders").get();
+  return snapshot.exists ? readShardArrayStrict("orders", snapshot.data()) : null;
+}
+
+async function findOrderForLiveActivity(orderId: string) {
+  const lookup = () => orderLiveOrdersSnapshot?.find((candidate: any) => String(candidate?.id || "") === orderId);
+  const known = lookup();
+  if (known) return known;
+  // Not in the snapshot (a brand-new order, or the watcher has not answered yet): one shared shard read, at most every 5 s.
+  if (!orderLiveOrdersRefresh && Date.now() - orderLiveOrdersRefreshAt > 5000) {
+    orderLiveOrdersRefreshAt = Date.now();
+    orderLiveOrdersRefresh = readOrdersShardStrict()
+      .then((orders) => { if (isUsableOrdersRead(orders)) orderLiveOrdersSnapshot = orders; })
+      .catch((error) => console.warn("[OrderLive] orders read failed:", error))
+      .finally(() => { orderLiveOrdersRefresh = null; });
+  }
+  if (orderLiveOrdersRefresh) await orderLiveOrdersRefresh;
+  // No readable orders at all is an outage (503, the app retries), not "this order does not exist".
+  if (!orderLiveOrdersSnapshot) throw new Error("LIVE_ACTIVITY_STORAGE_UNAVAILABLE");
+  return lookup();
+}
+
+const orderLivePhoneHashes = new Map<string, string>();
+function orderLivePhoneHash(phone: string) {
+  let hash = orderLivePhoneHashes.get(phone);
+  if (!hash) {
+    if (orderLivePhoneHashes.size > 20000) orderLivePhoneHashes.clear();
+    hash = nodeCrypto.createHash("sha256").update(phone).digest("hex");
+    orderLivePhoneHashes.set(phone, hash);
+  }
+  return hash;
 }
 
 async function registerOrderLiveActivity(input: { phone: string; orderId: string; activityId: string; token: string; language?: string }) {
@@ -1609,12 +1639,15 @@ async function registerOrderLiveActivity(input: { phone: string; orderId: string
   const activityId = String(input.activityId || "").trim();
   const token = String(input.token || "").toLowerCase();
   if (phone.length !== 8 || !orderId || !/^[A-Fa-f0-9]{16,128}$/.test(token) || !activityId || activityId.length > 160) throw new Error("INVALID_REGISTRATION");
-  const data = await getAppDataForKeys(["orders"]);
-  const order = (data.orders || []).find((candidate: any) => String(candidate?.id || "") === orderId);
+  const order = await findOrderForLiveActivity(orderId);
+  // One answer for an unknown order, another person's order and a deleted one.
   if (!order || !orderBelongsToPhone(order, phone) || order?.isDeleted === true || order?.deleted === true) throw new Error("ORDER_NOT_FOUND");
   const hash = nodeCrypto.createHash("sha256").update(activityId).digest("hex");
+  // Per-order cap: re-registering the same activity (a rotated token) is always allowed.
+  const followers = await adminDb.collection("orderLiveActivities").where("orderId", "==", orderId).limit(MAX_LIVE_ACTIVITIES_PER_ORDER + 1).get();
+  if (followers.docs.filter((doc) => doc.id !== hash).length >= MAX_LIVE_ACTIVITIES_PER_ORDER) throw new Error("TOO_MANY_REGISTRATIONS");
   await adminDb.collection("orderLiveActivities").doc(hash).set({
-    activityId, orderId, token, phoneHash: nodeCrypto.createHash("sha256").update(phone).digest("hex"),
+    activityId, orderId, token, phoneHash: orderLivePhoneHash(phone),
     language: input.language === "en" ? "en" : "ar", active: true, updatedAt: new Date().toISOString(),
     lastPushAt: null, lastPushHash: null, pendingPushHash: null, pendingPushUntil: 0,
   }, { merge: true });
@@ -1632,11 +1665,16 @@ async function unregisterOrderLiveActivity(activityId: unknown, token: unknown) 
 }
 
 let orderLiveWatchStarted = false;
-async function dispatchOrderLiveActivities(orders: any[]) {
+async function dispatchOrderLiveActivities(orders: any[] | null) {
   if (!adminDb) return;
+  // A failed, unparsable or empty read says nothing about any order: never update or end an activity on it.
+  if (!isUsableOrdersRead(orders)) return;
+  orderLiveOrdersSnapshot = orders;
   try {
     const records = await adminDb.collection("orderLiveActivities").get();
-    const byOrder = new Map((Array.isArray(orders) ? orders : []).map((order: any) => [String(order?.id || ""), order]));
+    if (records.empty) return;
+    const byOrder = new Map(orders.map((order: any) => [String(order?.id || ""), order]));
+    let activeByOwner: Map<string, Set<string>> | null = null;
     await Promise.all(records.docs.map(async (record) => {
       const entry = record.data();
       const lastActivityAt = Date.parse(String(entry.updatedAt || entry.lastPushAt || ""));
@@ -1644,12 +1682,16 @@ async function dispatchOrderLiveActivities(orders: any[]) {
         await record.ref.delete();
         return;
       }
-      const order = byOrder.get(String(entry.orderId || ""));
       if (!entry.active) return;
-      const state = order
-        ? safeOrderLiveState(order, entry.language)
-        : { headline: entry.language === "en" ? "Order unavailable" : "الطلب غير متاح", kind: "cancelled", stepLabel: entry.language === "en" ? "Cancelled" : "ملغي", done: 0, total: 3, others: 0, english: entry.language === "en" };
-      const event = !order || ["delivered", "cancelled", "failed"].includes(state.kind) ? "end" : "update";
+      const orderId = String(entry.orderId || "");
+      const order = byOrder.get(orderId);
+      // An order missing from this snapshot is not a cancellation: push nothing. The activity ends only on a positive
+      // delivered / cancelled / failed status (or a delete tombstone); otherwise its own stale date and the 48 h cleanup apply.
+      if (!order) return;
+      activeByOwner ??= activeOrderIdsByOwner(orders, cleanPhone, orderLivePhoneHash);
+      const plan = planOrderLivePush(order, entry.language, otherActiveOrders(activeByOwner.get(String(entry.phoneHash || "")), orderId));
+      if (!plan) return;
+      const { event, state } = plan;
       const stateHash = nodeCrypto.createHash("sha256").update(JSON.stringify({ event, state })).digest("hex");
       const claimed = await adminDb!.runTransaction(async (transaction) => {
         const current = await transaction.get(record.ref);
@@ -1691,14 +1733,13 @@ function startOrderLiveActivityWatcher() {
   orderLiveWatchStarted = true;
   const ordersRef = adminDb.collection("appData").doc("shared_company_data").collection("shards").doc("orders");
   ordersRef.onSnapshot((snapshot) => {
-    if (snapshot.exists) void dispatchOrderLiveActivities(readArrayFromShardData("orders", snapshot.data() || {}));
+    if (snapshot.exists) void dispatchOrderLiveActivities(readShardArrayStrict("orders", snapshot.data()));
   }, (error) => console.warn("[OrderLive] Firestore watcher error:", error));
   // Cloud Run must have at least one CPU-allocated instance for these timers to run.
   // Polling recovers APNs failures and deliveries if a Firestore event was missed.
   const poll = setInterval(async () => {
     try {
-      const snapshot = await ordersRef.get();
-      if (snapshot.exists) await dispatchOrderLiveActivities(readArrayFromShardData("orders", snapshot.data() || {}));
+      await dispatchOrderLiveActivities(await readOrdersShardStrict());
     } catch (error) {
       console.warn("[OrderLive] recovery poll failed:", error);
     }
@@ -1901,6 +1942,29 @@ const tempCodeLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+// The Live Activity token endpoints are public (phone + order id, like /api/track-orders), so they are throttled.
+// Two windows: a wide per-IP backstop (the proxy in front can make many phones share one address), and a tight one
+// per IP + phone (or activity, when unregistering). A device needs one call per activity token.
+const orderLiveActivityIpLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { ok: false, error: "Too many requests" },
+});
+const orderLiveActivityCallerLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => {
+    const who = cleanPhone(req.body?.phone) || String(req.body?.activityId || "").slice(0, 64);
+    return `${ipKeyGenerator(req.ip || "")}|${nodeCrypto.createHash("sha256").update(who).digest("hex").slice(0, 16)}`;
+  },
+  message: { ok: false, error: "Too many requests" },
+});
+const orderLiveActivityLimiter = [orderLiveActivityIpLimiter, orderLiveActivityCallerLimiter];
+
 // Middleware to protect admin routes
 const adminAuthOnly = async (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -2067,7 +2131,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
     }
   });
 
-  app.post("/api/order-live-activity/register", async (req, res) => {
+  app.post("/api/order-live-activity/register", orderLiveActivityLimiter, async (req, res) => {
     try {
       await registerOrderLiveActivity({
         phone: String(req.body?.phone || ""), orderId: String(req.body?.orderId || ""),
@@ -2076,13 +2140,12 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
       });
       res.json({ ok: true });
     } catch (error: any) {
-      const reason = String(error?.message || "");
-      const status = reason === "ORDER_NOT_FOUND" ? 403 : reason === "INVALID_REGISTRATION" ? 400 : 503;
-      res.status(status).json({ ok: false, error: status === 403 ? "Order not available" : status === 400 ? "Invalid registration" : "Live Activity registration unavailable" });
+      const failure = liveActivityRegistrationFailure(String(error?.message || ""));
+      res.status(failure.status).json({ ok: false, error: failure.error });
     }
   });
 
-  app.post("/api/order-live-activity/unregister", async (req, res) => {
+  app.post("/api/order-live-activity/unregister", orderLiveActivityLimiter, async (req, res) => {
     try {
       await unregisterOrderLiveActivity(req.body?.activityId, req.body?.token);
       res.json({ ok: true });

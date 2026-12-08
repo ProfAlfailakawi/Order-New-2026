@@ -294,4 +294,22 @@ final class OrderLogicTests: XCTestCase {
         XCTAssertEqual(OrderLink.allowed("track", among: ["menu", "cart", "track"]), "track")
         XCTAssertNil(OrderLink.allowed("payment", among: ["menu", "cart", "track"]))
     }
+
+    // MARK: Live Activity token registration: retry policy on real HTTP statuses
+
+    func testLiveRetryRejectsClientErrorsAndBacksOffOnPassingFailures() {
+        for status in [400, 401, 403, 404, 409, 422] {
+            XCTAssertEqual(OrderLiveRetry.verdict(status: status, attempt: 1), .rejected, "\(status)")
+        }
+        // Passing failures: no answer, timeouts, throttling and server errors back off 1, 2, 4, 8, 16 s.
+        for status in [nil, 408, 429, 500, 502, 503, 504] as [Int?] {
+            XCTAssertEqual(OrderLiveRetry.verdict(status: status, attempt: 1), .retry(after: 1))
+            XCTAssertEqual(OrderLiveRetry.verdict(status: status, attempt: 3), .retry(after: 4))
+            XCTAssertEqual(OrderLiveRetry.verdict(status: status, attempt: OrderLiveRetry.maxAttempts - 1), .retry(after: 16))
+            // Never forever: the last attempt gives up.
+            XCTAssertEqual(OrderLiveRetry.verdict(status: status, attempt: OrderLiveRetry.maxAttempts), .exhausted)
+            XCTAssertEqual(OrderLiveRetry.verdict(status: status, attempt: 99), .exhausted)
+        }
+        XCTAssertLessThanOrEqual(OrderLiveRetry.maxDelay, 60)
+    }
 }

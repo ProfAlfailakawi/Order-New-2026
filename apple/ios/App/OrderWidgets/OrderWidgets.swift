@@ -13,12 +13,13 @@ struct OrderWidgetsBundle: WidgetBundle {
     }
 }
 
-/// Opens the menu so the person can start an order. It does not create or submit one.
+/// Opens the app on the menu so the person can start an order (`OpenNewOrderIntent`, shared with the app target).
+/// It does not create or submit one.
 @available(iOSApplicationExtension 18.0, *)
 struct NewOrderControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "OrderNewOrder") {
-            ControlWidgetButton(action: OpenURLIntent(OrderLink.url("menu"))) {
+            ControlWidgetButton(action: OpenNewOrderIntent()) {
                 Label("طلب جديد", systemImage: "takeoutbag.and.cup.and.straw")
             }
         }

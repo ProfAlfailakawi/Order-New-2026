@@ -72,3 +72,68 @@ export function deriveOrderStatus(statusText: string, rawStatus: string, splits:
   const canReorder = (isPaid || statusText.includes('مكتمل')) && !isFailed && !statusText.includes('بانتظار') && !statusText.includes('قيد تجميع');
   return { text: statusText, kind, note, steps, needsPayment, canReorder };
 }
+
+// MARK: - النشاط الحي (Live Activity): مصدر واحد للخادم والتطبيق
+//
+// الخادم (server.ts) يرسل تحديثات APNs بالحالة نفسها التي يبنيها التطبيق محلياً (OrderLiveBuild.swift) من هذا الملف،
+// فلا يختلف تصنيف ولا صياغة بين الدفع المحلي ودفع الخادم.
+
+/**
+ * نص الحالة كما تعرضه الصفحة: مرآة `getStatusDisplay(order).text` في OrderPage.tsx (بلا ألوان ولا أيقونات
+ * ولا حالة الجلسة). أي تعديل هناك يُعكس هنا؛ اختبار order-live-state يثبّت كل نصوص الحالات المستخدمة.
+ */
+export function orderStatusText(order: any): string {
+  let rawStatus = String(order?.status ?? '');
+  const ps = order?.paymentStatus;
+  if ((ps === 'split' || ps === 'partial') && (!rawStatus || rawStatus === 'جديد' || rawStatus === 'بانتظار الدفع' || rawStatus === 'بانتظار اكتمال القطية')) {
+    rawStatus = 'قيد تجميع القطية';
+  }
+  if (!rawStatus) rawStatus = ps === 'paid' ? 'تم الدفع بنجاح' : ps === 'failed' ? 'فشل في عملية الدفع' : 'جديد';
+  const s = rawStatus.toLowerCase();
+  if (s === 'قيد تجميع القطية' || s === 'بانتظار اكتمال القطية' || s === 'split' || s === 'partial') return 'قيد تجميع القطية';
+  if (s === 'جديد' || s === 'بانتظار الدفع' || s === 'pending') return 'بانتظار الدفع';
+  if (s === 'فشل في عملية الدفع' || s === 'failed') return 'فشل في عملية الدفع';
+  if (s === 'تم الدفع' || s === 'تم الدفع بنجاح' || (s.includes('تم الدفع') && s.includes('جاري')) || s === 'paid' || s === 'مدفوعة' || s === 'مدفوع') return 'تم الدفع بنجاح';
+  if (s.includes('انتهى وقت القطية')) return 'ملغي - انتهى وقت القطية';
+  if (s.includes('cancel') || s.includes('ملغي')) return 'ملغي';
+  if (s.includes('complete') || s.includes('مكتمل')) return 'تم التوصيل';
+  if (s.includes('paid') || s.includes('processed') || s.includes('مدفوع') || s.includes('تم الدفع') || s.includes('توصيل')) return 'تم الدفع بنجاح';
+  return rawStatus;
+}
+
+/** حالة الطلب كاملة من سجله الخام (نص الصفحة + الاشتقاق أعلاه). */
+export const orderStatusView = (order: any): OrderStatusView =>
+  deriveOrderStatus(orderStatusText(order), String(order?.status || ''), safeSplits(order));
+
+/** الطلب المنتهي لا يتغيّر بعدها: نفس `OOrders.isActive` في OrderLogic.swift (معكوساً). */
+export const isFinishedOrderKind = (kind: StatusKind) => kind === 'delivered' || kind === 'cancelled' || kind === 'failed';
+
+/** ما يعرضه النشاط الحي: نفس حقول `OrderLiveState` في Swift، بلا مبلغ ولا اسم ولا عنوان. */
+export type OrderLiveState = { headline: string; kind: StatusKind; stepLabel: string; done: number; total: number; others: number; english: boolean };
+
+/** مرآة `OrderBriefing.fallback(kind:english:)`: تُستعمل فقط إن خلا نص الحالة. */
+const liveFallback = (kind: StatusKind, english: boolean) => {
+  switch (kind) {
+    case 'delivered': return english ? 'Delivered' : 'تم التوصيل';
+    case 'cancelled': return english ? 'Cancelled' : 'ملغي';
+    case 'failed': return english ? 'Payment did not go through' : 'الدفع ما تم';
+    case 'paid': return english ? 'Paid' : 'مدفوع';
+    case 'qatya': return english ? 'Waiting for the shares' : 'بانتظار الحصص';
+    default: return english ? 'Being prepared' : 'قيد التحضير';
+  }
+};
+
+/** مرآة `OrderLiveBuild.state(for:others:english:)`: العنوان نص الصفحة، والخطوة هي الخطوة الجارية. */
+export function orderLiveState(order: any, others: number, english: boolean): OrderLiveState {
+  const view = orderStatusView(order);
+  const words = view.text.trim();
+  return {
+    headline: words || liveFallback(view.kind, english),
+    kind: view.kind,
+    stepLabel: (view.steps.find((s) => s.state === 'current')?.label ?? '').trim(),
+    done: view.steps.filter((s) => s.state === 'done').length,
+    total: view.steps.length,
+    others: Math.max(0, Math.floor(Number(others) || 0)),
+    english,
+  };
+}

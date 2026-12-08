@@ -40,6 +40,8 @@
 		8EAFCE522A864490C730C167 /* KitContinuity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5852642F16F479FC3C0B820B /* KitContinuity.swift */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		9F583EB250238290B20675AE /* NativeBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 330F6722029A376650B17FA9 /* NativeBridge.swift */; };
+		C0DE18A1B2C3D4E5F607182A /* OrderControlIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE18A1B2C3D4E5F6071829 /* OrderControlIntent.swift */; };
+		C0DE18A1B2C3D4E5F607182B /* OrderControlIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE18A1B2C3D4E5F6071829 /* OrderControlIntent.swift */; };
 		A14F53458844262A3F364C28 /* OrderLiveAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C312FCDD150CB7752A05BAB /* OrderLiveAttributes.swift */; };
 		A68A3659388DDF74CB8FE79E /* OrderLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39B51DDAC31303C96EFC51AE /* OrderLive.swift */; };
 		A98D585311CF4FBBB4F87007 /* NativeShell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37610725C4D840479C23D0CE /* NativeShell.swift */; };
@@ -117,6 +119,7 @@
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		9B9ABAB72777F0E4A403B2EF /* OrderLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderLogic.swift; sourceTree = "<group>"; };
+		C0DE18A1B2C3D4E5F6071829 /* OrderControlIntent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderControlIntent.swift; sourceTree = "<group>"; };
 		9C312FCDD150CB7752A05BAB /* OrderLiveAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderLiveAttributes.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5C /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		A83CAEDDF02593EA065258BC /* OrderBriefing.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderBriefing.swift; sourceTree = "<group>"; };
@@ -229,6 +232,7 @@
 				BA8BFE2785FA109124EEEA6B /* OrderShared.swift */,
 				39B51DDAC31303C96EFC51AE /* OrderLive.swift */,
 				9C312FCDD150CB7752A05BAB /* OrderLiveAttributes.swift */,
+				C0DE18A1B2C3D4E5F6071829 /* OrderControlIntent.swift */,
 			);
 			name = Shared;
 			path = Shared;
@@ -425,6 +429,7 @@
 				CD6CAFAEA69EFEE05391266A /* OrderShared.swift in Sources */,
 				A68A3659388DDF74CB8FE79E /* OrderLive.swift in Sources */,
 				BD79CCE4B4D4288255F1C0C1 /* OrderLiveAttributes.swift in Sources */,
+				C0DE18A1B2C3D4E5F607182A /* OrderControlIntent.swift in Sources */,
 				7021C54148B67AB7FAA8998E /* OrderLiveBuild.swift in Sources */,
 				5AE2094B30A1453B59CB210D /* OrderLiveController.swift in Sources */,
 			);
@@ -439,6 +444,7 @@
 				0C52402666944DF828FDDCE6 /* OrderShared.swift in Sources */,
 				3726CC53DE511A2251E9A02F /* OrderLive.swift in Sources */,
 				A14F53458844262A3F364C28 /* OrderLiveAttributes.swift in Sources */,
+				C0DE18A1B2C3D4E5F607182B /* OrderControlIntent.swift in Sources */,
 				FF82C81D8E13B9A39D6E2A86 /* OrderLiveActivity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -657,6 +663,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) ORDER_WIDGETS_EXTENSION";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VALIDATE_PRODUCT = YES;
@@ -685,6 +692,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) ORDER_WIDGETS_EXTENSION";
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
