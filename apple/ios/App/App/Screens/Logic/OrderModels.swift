@@ -54,6 +54,12 @@ enum OScreen: String, Hashable {
     static func screen(for id: String) -> OScreen? { OScreen(rawValue: OPageData.normalize(id)) }
     var destination: String { rawValue }
 
+    /// Web-first (owner, Dec 9 2026): the menu and the tracking page are the site's own pages inside the app — richer and
+    /// more beautiful than their native copies (the web menu has «السفرة», the picks, the lazy susan). Only the cart keeps
+    /// its native screen: the cart/checkout flow is left exactly as it was.
+    static let webFirst: Set<OScreen> = [.menu, .track]
+    var isNativeContent: Bool { !OScreen.webFirst.contains(self) }
+
     /// The page is on the root of this destination, not on some other one.
     static func isAtRoot(pagePath: String, destination: String) -> Bool {
         OPageData.normalize(pagePath) == OPageData.normalize(destination)

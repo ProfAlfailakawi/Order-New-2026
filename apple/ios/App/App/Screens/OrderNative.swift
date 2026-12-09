@@ -197,14 +197,14 @@ final class OrderNative: ObservableObject {
     /// The native layer is shown for this destination: a supported language, a destination that owns a native screen,
     /// the page sitting on that root, and no «افتح في الويب» in force.
     func showsNative(for id: String?) -> OScreen? {
-        guard settled, supported, let id, let screen = OScreen.screen(for: id), pageIsAt(id),
+        guard settled, supported, let id, let screen = OScreen.screen(for: id), screen.isNativeContent, pageIsAt(id),
               !webForced.contains(OPageData.normalize(id)) else { return nil }
         return screen
     }
 
     /// The page is on a web screen of this destination (or the person chose the web one): a capsule offers the way back.
     func offersReturn(to id: String?) -> Bool {
-        guard settled, supported, let id, OScreen.screen(for: id) != nil, !pagePath.isEmpty else { return false }
+        guard settled, supported, let id, OScreen.screen(for: id)?.isNativeContent == true, !pagePath.isEmpty else { return false }
         return webForced.contains(OPageData.normalize(id)) || !pageIsAt(id)
     }
 

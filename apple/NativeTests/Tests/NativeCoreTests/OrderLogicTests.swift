@@ -272,6 +272,10 @@ final class OrderLogicTests: XCTestCase {
         XCTAssertNil(OScreen.screen(for: "discover"))
         XCTAssertTrue(OScreen.isAtRoot(pagePath: "cart", destination: "/cart/"))
         XCTAssertFalse(OScreen.isAtRoot(pagePath: "", destination: "menu"))
+        // Web-first: the menu and tracking are the web pages; only the cart keeps its native screen.
+        XCTAssertFalse(OScreen.menu.isNativeContent)
+        XCTAssertFalse(OScreen.track.isNativeContent)
+        XCTAssertTrue(OScreen.cart.isNativeContent)
         XCTAssertTrue(OLang.supports("ar")); XCTAssertTrue(OLang.supports("en-US")); XCTAssertFalse(OLang.supports("fr"))
     }
 

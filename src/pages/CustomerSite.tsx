@@ -1,3 +1,4 @@
+import { SaduSofra } from "../components/SaduSofra";
 import { DEFAULT_GLOBAL_LOGO } from "../constants";
 import { COMMERCIAL_REGISTRATION_NUMBER, LEGAL_TRADE_NAME_AR } from "../lib/legalIdentity";
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
@@ -5706,6 +5707,9 @@ export default function CustomerSite() {
           })()}
 
 
+
+          {/* «السفرة» (التوقيع): ما في السلة أطباقٌ على سفرة سدو، للقراءة فقط — لا يمسّ السلة ولا الدفع. */}
+          {cart.length > 0 && !isCheckout && <SaduSofra items={cart as any} />}
 
           {cart.length > 0 && (() => {
             const liveSignal = getKuwaitiLiveMenuSignal(products, cart, squadInfo);
