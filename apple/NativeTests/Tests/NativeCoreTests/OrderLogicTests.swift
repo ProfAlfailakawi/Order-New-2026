@@ -254,6 +254,66 @@ final class OrderLogicTests: XCTestCase {
         XCTAssertNil(OrderBriefing.make(from: [], english: false))
     }
 
+    // MARK: App Intents, widget «تتبّع» and links
+
+    func testBriefingNamesTheFocusOrderItsStepsAndRecentOrdersWithoutPrivateFields() throws {
+        let t = try decode(OTrackPayload.self, #"""
+        {"orders":[
+          {"id":"A","ref":"1041","createdAt":"2026-12-01T10:00:00Z","name":"سارة","total":12.5,"address":{"area":"السالمية"},
+           "status":{"text":"تم التوصيل","kind":"delivered"},"items":[{"name":"مجبوس","qty":1}]},
+          {"id":"B","ref":"1042","createdAt":"2026-12-02T10:00:00Z","name":"سارة","total":9,
+           "status":{"text":"قيد التحضير","kind":"waiting","steps":[{"label":"الدفع","state":"done"},{"label":"التحضير","state":"current"},{"label":"التوصيل","state":"pending"}]},
+           "items":[{"name":"دقوس","qty":2}]}]}
+        """#)
+        let b = try XCTUnwrap(OrderBriefing.make(from: t.orders, english: false))
+        XCTAssertEqual(b.orderID, "B"); XCTAssertEqual(b.stepLabel, "التحضير")
+        XCTAssertEqual(b.stepsDone, 1); XCTAssertEqual(b.stepsTotal, 3)
+        XCTAssertEqual(try XCTUnwrap(b.progress), 1.0 / 3.0, accuracy: 0.0001)
+        XCTAssertEqual(b.recent?.map(\.id), ["B", "A"])
+        XCTAssertEqual(b.recent?.map(\.active), [true, false])
+        XCTAssertEqual(b.recent?.last?.headline, "تم التوصيل")
+        let json = String(decoding: try JSONEncoder().encode(b), as: UTF8.self)
+        for secret in ["سارة", "السالمية", "12.5", "total\"", "phone", "address"] { XCTAssertFalse(json.contains(secret), secret) }
+    }
+
+    func testOrderEntityLookupAndSearchUseOnlyTheRecentOrders() throws {
+        let t = try decode(OTrackPayload.self, #"""
+        {"orders":[{"id":"A","ref":"1041","createdAt":"2026-12-01T10:00:00Z","status":{"text":"تم التوصيل","kind":"delivered"},"items":[{"name":"مجبوس","qty":1}]},
+                   {"id":"B","ref":"1042","createdAt":"2026-12-02T10:00:00Z","status":{"kind":"waiting"},"items":[{"name":"دقوس","qty":1}]}]}
+        """#)
+        let b = try XCTUnwrap(OrderBriefing.make(from: t.orders, english: false))
+        XCTAssertEqual(b.order("A")?.ref, "1041")
+        XCTAssertEqual(b.order("1042")?.id, "B")     // by number too (the Live Activity's link)
+        XCTAssertNil(b.order("Z")); XCTAssertNil(b.order("  "))
+        XCTAssertEqual(b.orders(matching: "مجبوس").map(\.id), ["A"])
+        XCTAssertEqual(b.orders(matching: "1042").map(\.id), ["B"])
+        XCTAssertEqual(b.orders(matching: "").count, 2)
+        XCTAssertTrue(b.orders(matching: "بيتزا").isEmpty)
+    }
+
+    func testAnOlderSavedBriefingStillDecodes() throws {
+        let old = #"{"updatedAt":1,"headline":"قيد التحضير","ref":"7","detail":"","kind":"waiting","active":1,"activeLabel":"طلب بالطريق","destination":"track","english":false}"#
+        let d = JSONDecoder(); d.dateDecodingStrategy = .secondsSince1970
+        let b = try d.decode(OrderBriefing.self, from: Data(old.utf8))
+        XCTAssertNil(b.orderID); XCTAssertNil(b.progress); XCTAssertTrue(b.orders(matching: "").isEmpty)
+    }
+
+    func testLinksNameOnlyKnownDestinationsAndSafeOrderIDs() throws {
+        let known = ["menu", "cart", "track"]
+        XCTAssertEqual(OrderLink.url("track", item: "B-12_x").absoluteString, "alturath://open/track/B-12_x")
+        XCTAssertEqual(OrderLink.url("track", item: "../pay").absoluteString, "alturath://open/track")
+        XCTAssertEqual(OrderLink.url("track", item: nil).absoluteString, "alturath://open/track")
+        let t = try XCTUnwrap(OrderLink.target(from: URL(string: "alturath://open/track/B-12")!, among: known))
+        XCTAssertEqual(t.destination, "track"); XCTAssertEqual(t.item, "B-12")
+        XCTAssertNil(try XCTUnwrap(OrderLink.target(from: URL(string: "alturath://open/menu/B-12")!, among: known)).item)
+        XCTAssertNil(OrderLink.target(from: URL(string: "alturath://open/checkout")!, among: known))
+        XCTAssertNil(OrderLink.target(from: URL(string: "alturath://open/track/a/b")!, among: known))
+        XCTAssertNil(OrderLink.target(from: URL(string: "https://open/track")!, among: known))
+        XCTAssertNil(OrderLink.safeItem(String(repeating: "a", count: 65)))
+        XCTAssertNil(OrderLink.safeItem("طلب"))
+        XCTAssertEqual(OrderLink.safeItem(" 1042 "), "1042")
+    }
+
     // MARK: Live Activity
 
     func testLiveActivityFollowsTheOrderOnItsWayAndCarriesNoPrivateField() throws {

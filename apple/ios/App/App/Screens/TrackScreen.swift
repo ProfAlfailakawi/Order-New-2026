@@ -32,6 +32,8 @@ struct TrackScreen: View {
     @State private var phone = ""
     @State private var searched = ""
     @State private var seeded = false
+    /// An order named from outside (widget, Siri, Spotlight, Live Activity), pushed once the screen is up.
+    @State private var opened: String?
 
     var body: some View {
         OStack {
@@ -48,6 +50,17 @@ struct TrackScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { OMenuBar(screen: .track) { Task { await search(force: true) } } }
             .navigationDestination(for: OrderRoute.self) { route in OrderDetailScreen(orderID: route.id, phone: searched) }
+            .navigationDestination(isPresented: Binding(get: { opened != nil }, set: { if !$0 { opened = nil } })) {
+                if let id = opened { OrderDetailScreen(orderID: id, phone: searched) }
+            }
+        }
+        .onReceive(native.$trackOrderSeed) { seed in
+            guard let seed else { return }
+            native.trackOrderSeed = nil
+            // Only the person's own orders: the number the page knows is the one looked up.
+            let own = OPhone.clean(native.phone ?? "")
+            if own.count == 8, searched != own { data.resetTrack(); phone = own; searched = own; Task { await search() } }
+            opened = seed
         }
         .task {
             guard !seeded else { return }
@@ -261,7 +274,8 @@ struct OrderDetailScreen: View {
 
     var body: some View {
         Group {
-            if let order = data.track.value?.orders.first(where: { $0.id == orderID }) { page(order) }
+            // By id (lists, widgets, Siri) or by number (the Live Activity knows only the number).
+            if let order = data.track.value?.orders.first(where: { $0.id == orderID }) ?? data.track.value?.orders.first(where: { OrderLiveBuild.reference($0) == orderID }) { page(order) }
             else { KitEmptyView(symbol: "shippingbox", title: en ? "This order is no longer in the list" : "هذا الطلب مو موجود بالقائمة") }
         }
         .navigationTitle(en ? "Order" : "الطلب")

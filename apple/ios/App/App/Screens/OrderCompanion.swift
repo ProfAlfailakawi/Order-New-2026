@@ -80,16 +80,27 @@ final class OrderCompanion {
         if dest == "menu", parts.count == 2, let name = OrderData.shared.menu.value?.products.first(where: { $0.id == parts[1] })?.name {
             OrderNative.shared.searchSeed = name
         }
-        ShellModel.shared.open(dest)
+        open(dest, order: dest == "track" && parts.count == 2 ? parts[1] : nil)
         return true
+    }
+
+    /// The one way in for links, Spotlight and App Intents: a destination, and for «track» the order to open.
+    /// It only navigates: it never adds to the cart, submits, pays for or changes an order.
+    func open(_ destination: String, order: String? = nil, search: String? = nil) {
+        guard Self.destinations.contains(destination) else { return }
+        if destination == "track", let order, let safe = OrderLink.safeItem(order) { OrderNative.shared.trackOrderSeed = safe }
+        if destination == "menu", let term = search?.trimmingCharacters(in: .whitespacesAndNewlines), !term.isEmpty {
+            OrderNative.shared.searchSeed = String(term.prefix(60))
+        }
+        ShellModel.shared.open(destination)
     }
 
     // MARK: Links
 
-    /// `alturath://open/<id>` (widgets): opens a destination. Unknown ids are ignored.
+    /// `alturath://open/<id>[/<order>]` (widgets, Live Activity): opens a destination. Unknown ids are ignored.
     func handle(url: URL) -> Bool {
         guard url.scheme == OrderLink.scheme else { return false }
-        if let id = OrderLink.destination(from: url), let ok = OrderLink.allowed(id, among: Self.destinations) { ShellModel.shared.open(ok) }
+        if let t = OrderLink.target(from: url, among: Self.destinations) { open(t.destination, order: t.item) }
         return true
     }
 }

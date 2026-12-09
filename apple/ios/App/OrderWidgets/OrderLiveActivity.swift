@@ -16,7 +16,7 @@ struct OrderLiveActivity: Widget {
             OrderLockScreen(ref: context.attributes.identity.ref, state: context.state, stale: context.isStale)
                 .activityBackgroundTint(OrderPalette.deep)
                 .activitySystemActionForegroundColor(OrderPalette.gold)
-                .widgetURL(OrderLink.url("track"))
+                .widgetURL(OrderLink.url("track", item: context.attributes.identity.ref))
         } dynamicIsland: { context in
             let s = context.state
             let ref = context.attributes.identity.ref
@@ -48,7 +48,7 @@ struct OrderLiveActivity: Widget {
                 OrderGlyph(kind: s.kind)
             }
             .keylineTint(OrderPalette.gold)
-            .widgetURL(OrderLink.url("track"))
+            .widgetURL(OrderLink.url("track", item: context.attributes.identity.ref))
         }
     }
 }
