@@ -6,8 +6,8 @@
 import LZString from 'lz-string';
 import { isFinishedOrderKind, orderLiveState, orderStatusView, type OrderLiveState } from '../native/orderStatus';
 
-/** At most this many activities (devices / split participants) may follow one order. */
-export const MAX_LIVE_ACTIVITIES_PER_ORDER = 6;
+/** At most this many activities (devices of the customer and of every قطية participant) may follow one order. */
+export const MAX_LIVE_ACTIVITIES_PER_ORDER = 20;
 
 /**
  * The array stored in an appData shard, or `null` when it could not be read (missing document data,
@@ -18,7 +18,7 @@ export function readShardArrayStrict(key: string, shardData: any): any[] | null 
   if (!shardData || typeof shardData !== 'object') return null;
   if (shardData.isCompressed && shardData.compressedData) {
     const raw = String(shardData.compressedData || '');
-    let decompressed = '';
+    let decompressed: string;
     try { decompressed = LZString.decompressFromBase64(raw) || LZString.decompressFromUTF16(raw) || ''; } catch { return null; }
     if (!decompressed) return null;
     try {
@@ -42,16 +42,14 @@ export type OrderLivePush = { event: 'update' | 'end'; state: OrderLiveState };
 
 /**
  * What to push for one registered activity, or `null` for "push nothing".
- * - order not in the snapshot: nothing (it may be a partial or lagging read; the activity goes stale by its own stale date);
+ * - order not in the snapshot: nothing here (see `trackMissingOrder` for an order that has really left the data);
  * - order positively delivered / cancelled / failed, or soft-deleted by the restaurant: end;
  * - otherwise: update with the same state the app shows.
  */
 export function planOrderLivePush(order: any | undefined | null, language: unknown, others: number): OrderLivePush | null {
   if (!order) return null;
   const english = language === 'en';
-  if (isDeletedOrder(order)) {
-    return { event: 'end', state: { headline: english ? 'Cancelled' : 'ملغي', kind: 'cancelled', stepLabel: '', done: 0, total: 0, others: 0, english } };
-  }
+  if (isDeletedOrder(order)) return removedOrderPush(language);
   const state = orderLiveState(order, others, english);
   if (isFinishedOrderKind(state.kind)) return { event: 'end', state: { ...state, others: 0 } };
   return { event: 'update', state };
@@ -104,9 +102,111 @@ export function otherActiveOrders(active: Set<string> | undefined, orderId: stri
 }
 
 /** HTTP answer for a failed registration. One answer covers unknown order, wrong phone and deleted order. */
-export function liveActivityRegistrationFailure(reason: string): { status: number; error: string } {
+export function liveActivityRegistrationFailure(reason: string): { status: number; error: string; code?: string; retryAfter?: number } {
   if (reason === 'ORDER_NOT_FOUND') return { status: 403, error: 'Order not available' };
   if (reason === 'INVALID_REGISTRATION') return { status: 400, error: 'Invalid registration' };
-  if (reason === 'TOO_MANY_REGISTRATIONS') return { status: 429, error: 'Too many registrations' };
+  // The order already has its full set of followers: asking again cannot succeed, so this is not a 429.
+  if (reason === 'TOO_MANY_REGISTRATIONS') return { status: 409, error: 'Too many registrations', code: 'LIVE_ACTIVITY_CAP' };
+  if (reason === 'TOO_MANY_ATTEMPTS') return { status: 429, error: 'Too many requests', retryAfter: LIVE_ACTIVITY_WINDOW_MS / 1000 };
   return { status: 503, error: 'Live Activity registration unavailable' };
 }
+
+// MARK: - Throttling
+
+/** One window for every Live Activity limit; the iOS app waits this long after a 429 (`OrderLiveRetry.throttledCooldown`). */
+export const LIVE_ACTIVITY_WINDOW_MS = 10 * 60 * 1000;
+
+/**
+ * Rate-limit key for a caller: the real client address, derived the same way on both paths into the service.
+ * The chain is X-Forwarded-For followed by the socket peer. Hops added inside Google's network after the front end
+ * (the nginx sidecar in front of Node, which may append 127.0.0.1 / a private address) are private, so trailing
+ * private/loopback hops are dropped. What is left ends with the hop Cloud Run's front end appended: it cannot be forged.
+ * - Direct call: `[...anything the caller sent], client` -> the last hop is the client itself.
+ * - Through the Firebase Hosting rewrite (`/api/**`, how the app and the site call it): Hosting appends the address it
+ *   saw, so `[...anything the caller sent], client, hosting-edge` -> the last hop is a shared edge, the one before it
+ *   is the real client.
+ * The key pairs that one preceding hop (normalised by `normalize`, e.g. an IPv6 /56) with the last public hop. Behind
+ * Hosting the preceding hop was written by Hosting, so a caller cannot choose it; on a direct call the caller can write
+ * it, but their own address stays in the key, so a forged header can never reach another caller's bucket.
+ */
+export function orderLiveClientKey(socketAddress: string, forwardedFor: unknown, normalize: (ip: string) => string = (ip) => ip): string {
+  const hops = String(Array.isArray(forwardedFor) ? forwardedFor.join(',') : forwardedFor || '')
+    .split(',').map(cleanHop).filter(Boolean);
+  const chain = [...hops, cleanHop(socketAddress)].filter(Boolean);
+  while (chain.length > 1 && isInternalAddress(chain[chain.length - 1])) chain.pop();
+  const last = chain[chain.length - 1] || '-';
+  const client = chain.length >= 2 ? chain[chain.length - 2] : '';
+  return `${isIpAddress(client) ? normalize(client) : '-'}|${isIpAddress(last) ? normalize(last) : last}`;
+}
+
+const cleanHop = (hop: unknown) => String(hop || '').trim().toLowerCase().replace(/^::ffff:(?=\d+\.)/, '');
+
+const isIpAddress = (text: string) =>
+  /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(text) ||
+  (text.length <= 45 && text.includes(':') && /^[0-9a-f:.]+$/.test(text));
+
+/** Loopback, private, link-local and shared (100.64/10) addresses: never a client seen from the internet. */
+const isInternalAddress = (ip: string) =>
+  /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(ip) ||
+  ip === '::1' || /^f[cd][0-9a-f]{2}:/.test(ip) || /^fe[89ab][0-9a-f]:/.test(ip) || !isIpAddress(ip);
+
+/** A small fixed-window counter kept in memory (per instance). */
+export class WindowBudget {
+  private readonly hits = new Map<string, { count: number; resetAt: number }>();
+  constructor(readonly max: number, readonly windowMs: number = LIVE_ACTIVITY_WINDOW_MS, private readonly maxKeys = 20000) {}
+  private entry(key: string, now: number) {
+    const found = this.hits.get(key);
+    if (found && found.resetAt > now) return found;
+    if (found) this.hits.delete(key);
+    return undefined;
+  }
+  exhausted(key: string, now = Date.now()): boolean { return (this.entry(key, now)?.count ?? 0) >= this.max; }
+  spend(key: string, now = Date.now()): void {
+    const found = this.entry(key, now);
+    if (found) { found.count += 1; return; }
+    if (this.hits.size >= this.maxKeys) {
+      for (const [k, v] of this.hits) if (v.resetAt <= now) this.hits.delete(k);
+      if (this.hits.size >= this.maxKeys) this.hits.clear();
+    }
+    this.hits.set(key, { count: 1, resetAt: now + this.windowMs });
+  }
+}
+
+// MARK: - An order that has really left the data
+
+/** The record of the same order among the invoices (a paid order is moved there by the admin's "pay" action). */
+export function findLiveRecord(records: any[] | null | undefined, orderId: string): any | undefined {
+  if (!orderId || !Array.isArray(records)) return undefined;
+  return records.find((r: any) => String(r?.id || '') === orderId) ?? records.find((r: any) => String(r?.invoiceId || '') === orderId);
+}
+
+export const MISSING_READS_BEFORE_END = 3;
+export const MISSING_MIN_MS = 3 * 60 * 1000;
+export const MISSING_READ_SPACING_MS = 30 * 1000;
+
+export type MissingTrack = { missingReads: number; missingSince: number; missingAt: number };
+
+/**
+ * Called only after a SUCCESSFUL, non-empty read in which the order is in neither the orders nor the invoices.
+ * Reads closer than `MISSING_READ_SPACING_MS` to the last counted one are not counted (a burst of snapshots is one
+ * observation). The activity is ended once the order has been absent in `MISSING_READS_BEFORE_END` counted reads in a
+ * row spanning at least `MISSING_MIN_MS`. Finding the order again resets the count (the caller clears these fields).
+ */
+export function trackMissingOrder(previous: Partial<MissingTrack> | undefined, now: number): MissingTrack & { counted: boolean; end: boolean } {
+  const reads = Math.max(0, Number(previous?.missingReads) || 0);
+  const since = Number(previous?.missingSince) || 0;
+  const at = Number(previous?.missingAt) || 0;
+  if (reads === 0 || !since) return { missingReads: 1, missingSince: now, missingAt: now, counted: true, end: false };
+  const counted = now - at >= MISSING_READ_SPACING_MS;
+  const next = counted ? reads + 1 : reads;
+  return {
+    missingReads: next, missingSince: since, missingAt: counted ? now : at, counted,
+    end: next >= MISSING_READS_BEFORE_END && now - since >= MISSING_MIN_MS,
+  };
+}
+
+/** The end push for an order that has positively left the data: removed from the Lock Screen at once. */
+export const removedOrderPush = (language: unknown): OrderLivePush => {
+  const english = language === 'en';
+  return { event: 'end', state: { headline: english ? 'Cancelled' : 'ملغي', kind: 'cancelled', stepLabel: '', done: 0, total: 0, others: 0, english } };
+};

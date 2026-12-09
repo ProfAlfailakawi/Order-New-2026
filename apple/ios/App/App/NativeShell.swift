@@ -578,7 +578,9 @@ struct TabsShell: View {
         TabView(selection: Binding(get: { selection }, set: choose)) {
             ForEach(model.tabs) { item in
                 OrderContent(model: model, id: item.id, placement: .tabs, stopsAtBottomBar: true)
-                    .modifier(AppQuickAccessTipModifier())
+                    // Only over the home (first) tab, and only while the page really is on it: never over the cart,
+                    // checkout, payment or tracking.
+                    .modifier(AppQuickAccessTipModifier(shown: item.id == model.tabs.first?.id && item.id == "menu" && model.active == item.id))
                     .tabItem { Label(item.label, systemImage: ShellSymbols.symbol(for: item.id)) }
                     .tag(item.id)
                     .badge(item.badge)
@@ -943,7 +945,7 @@ enum ShellDebug {
 
 // MARK: - One-time hint about «المزيد»
 //
-// Drawn inline (a `TipView`) inside each tab's own page, just above the tab bar's safe area: it is not a popover, so it never
+// Drawn inline (a `TipView`) inside the home tab's own page only, just above the tab bar's safe area: it is not a popover, so it never
 // covers or re-lays the bar and can never hold up a `.sheet`. It shows once, and is retired for good when the person closes it
 // or opens «المزيد».
 
@@ -963,14 +965,17 @@ private func retireQuickAccessTip() {
 }
 
 private struct AppQuickAccessTipModifier: ViewModifier {
+    let shown: Bool
     @ViewBuilder
     func body(content: Content) -> some View {
         if #available(iOS 17.0, *) {
             content.overlay(alignment: .bottom) {
                 // Empty (no size, no touches) whenever the tip is not being shown.
-                TipView(AppQuickAccessTip())
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 8)
+                if shown {
+                    TipView(AppQuickAccessTip())
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 8)
+                }
             }
         } else {
             content

@@ -3,7 +3,16 @@ import fs from 'node:fs';
 import LZString from 'lz-string';
 import { deriveOrderStatus, orderLiveState, orderStatusText, orderStatusView, safeSplits } from '../native/orderStatus';
 import {
+  LIVE_ACTIVITY_WINDOW_MS,
   MAX_LIVE_ACTIVITIES_PER_ORDER,
+  MISSING_MIN_MS,
+  MISSING_READS_BEFORE_END,
+  MISSING_READ_SPACING_MS,
+  WindowBudget,
+  findLiveRecord,
+  orderLiveClientKey,
+  removedOrderPush,
+  trackMissingOrder,
   activeOrderIdsByOwner,
   isUsableOrdersRead,
   liveActivityRegistrationFailure,
@@ -24,7 +33,6 @@ const STATUSES: Array<[status: string, kind: string, ends: boolean]> = [
   ['قيد الانتظار', 'waiting', false],
   ['بانتظار التحضير', 'waiting', false],
   ['قيد التجهيز', 'waiting', false],
-  ['مرفوض', 'waiting', false],
   ['قيد تجميع القطية', 'qatya', false],
   ['بانتظار اكتمال القطية', 'qatya', false],
   ['split', 'qatya', false],
@@ -44,6 +52,9 @@ const STATUSES: Array<[status: string, kind: string, ends: boolean]> = [
   ['ملغي', 'cancelled', true],
   ['ملغي - انتهى وقت القطية', 'cancelled', true],
   ['cancelled', 'cancelled', true],
+  // Terminal on the server (terminalStates in server.ts): the activity must end, not linger.
+  ['مرفوض', 'cancelled', true],
+  ['rejected', 'cancelled', true],
 ];
 
 describe('order Live Activity: one classification for the app and the server', () => {
@@ -84,12 +95,33 @@ describe('order Live Activity: one classification for the app and the server', (
     expect(plan.state.done).toBe(plan.state.total);
   });
 
+  it('the last word of a delivered order is «تم التوصيل» / "Delivered", not the payment text', () => {
+    for (const status of ['تم التوصيل', 'delivered', 'completed', 'مكتمل']) {
+      expect(planOrderLivePush({ id: 'o1', status }, 'ar', 0)).toMatchObject({ event: 'end', state: { headline: 'تم التوصيل', kind: 'delivered' } });
+      expect(planOrderLivePush({ id: 'o1', status }, 'en', 0)).toMatchObject({ event: 'end', state: { headline: 'Delivered', kind: 'delivered', english: true } });
+    }
+    // Not delivered yet: the page's own words stay.
+    expect(planOrderLivePush({ id: 'o1', status: 'جاري التوصيل' }, 'ar', 0)!.state.headline).toBe('تم الدفع بنجاح');
+  });
+
+  it('«مرفوض» / rejected end the activity like the server\'s terminal states', () => {
+    const server = fs.readFileSync('server.ts', 'utf8');
+    const terminal = server.match(/const terminalStates = \[([^\]]+)\]/)![1].split(',').map((t) => t.trim().replace(/["']/g, ''));
+    expect(terminal).toContain('مرفوض');
+    for (const status of terminal) {
+      expect(planOrderLivePush({ id: 'o1', status }, 'ar', 0)!.event, status).toBe('end');
+    }
+    const view = orderStatusView({ status: 'مرفوض' });
+    expect(view.kind).toBe('cancelled');
+    expect(view.steps.some((s) => s.state === 'pending' && s.key === 'delivered')).toBe(false);
+  });
+
   it('builds exactly what the app builds from the page status (OrderLiveBuild.state)', () => {
     for (const [status] of STATUSES) {
       const order = { id: 'o1', status, splitPayments: [{ phone: '51234567', status: 'paid' }] };
       const view = deriveOrderStatus(orderStatusText(order), status, safeSplits(order));
       expect(orderLiveState(order, 1, false)).toEqual({
-        headline: view.text,
+        headline: view.kind === 'delivered' ? 'تم التوصيل' : view.text,
         kind: view.kind,
         stepLabel: view.steps.find((s) => s.state === 'current')?.label ?? '',
         done: view.steps.filter((s) => s.state === 'done').length,
@@ -165,19 +197,123 @@ describe('order Live Activity: others and registration answers', () => {
   it('answers unknown, foreign and deleted orders identically, and caps registrations', () => {
     expect(liveActivityRegistrationFailure('ORDER_NOT_FOUND')).toEqual({ status: 403, error: 'Order not available' });
     expect(liveActivityRegistrationFailure('INVALID_REGISTRATION').status).toBe(400);
-    expect(liveActivityRegistrationFailure('TOO_MANY_REGISTRATIONS').status).toBe(429);
+    // The cap can never clear by asking again: a 409 the app stops on, not a 429 it would wait out.
+    expect(liveActivityRegistrationFailure('TOO_MANY_REGISTRATIONS')).toMatchObject({ status: 409, code: 'LIVE_ACTIVITY_CAP' });
+    expect(liveActivityRegistrationFailure('TOO_MANY_ATTEMPTS')).toMatchObject({ status: 429, retryAfter: LIVE_ACTIVITY_WINDOW_MS / 1000 });
     expect(liveActivityRegistrationFailure('LIVE_ACTIVITY_STORAGE_UNAVAILABLE').status).toBe(503);
     expect(liveActivityRegistrationFailure('anything else').status).toBe(503);
-    expect(MAX_LIVE_ACTIVITIES_PER_ORDER).toBeGreaterThan(1);
+    expect(MAX_LIVE_ACTIVITIES_PER_ORDER).toBeGreaterThanOrEqual(20);
   });
 
   it('the server wires the shared classification, the limiter and the strict read', () => {
     const server = fs.readFileSync('server.ts', 'utf8');
     expect(server).not.toContain('safeOrderLiveState');
     expect(server).not.toMatch(/توصيل\|وصل\|delivered/);
-    expect(server).toContain('app.post("/api/order-live-activity/register", orderLiveActivityLimiter');
-    expect(server).toContain('app.post("/api/order-live-activity/unregister", orderLiveActivityLimiter');
+    expect(server).toContain('app.post("/api/order-live-activity/register", orderLiveRegisterLimiter');
+    expect(server).toContain('app.post("/api/order-live-activity/unregister", orderLiveUnregisterLimiter');
+    expect(server).toContain('const orderLiveRegisterLimiter = orderLiveLimiter();');
+    expect(server).toContain('const orderLiveUnregisterLimiter = orderLiveLimiter();');
+    // No limiter key is derived from the caller-supplied phone.
+    const limiter = server.slice(server.indexOf('const orderLiveCallerKey'), server.indexOf('const orderLiveUnregisterLimiter'));
+    expect(limiter).not.toMatch(/body\??\.phone/);
     expect(server).toContain('dispatchOrderLiveActivities(readShardArrayStrict("orders", snapshot.data()))');
     expect(server).not.toContain('"الطلب غير متاح"');
+  });
+});
+
+describe('order Live Activity: throttling cannot be turned against another caller', () => {
+  it('keys on the real client on a direct call and behind the Hosting rewrite', () => {
+    // Direct to Cloud Run: the front end appended the client itself; the nginx sidecar may add a loopback hop.
+    expect(orderLiveClientKey('203.0.113.9', undefined)).toBe('-|203.0.113.9');
+    expect(orderLiveClientKey('127.0.0.1', '203.0.113.9')).toBe('-|203.0.113.9');
+    expect(orderLiveClientKey('::ffff:127.0.0.1', '203.0.113.9, 127.0.0.1')).toBe('-|203.0.113.9');
+    expect(orderLiveClientKey('169.254.1.1', '203.0.113.9, 10.8.0.2')).toBe('-|203.0.113.9');
+    // Behind the Hosting rewrite the last public hop is a shared edge; the hop Hosting appended before it is the client.
+    const a = orderLiveClientKey('127.0.0.1', '198.51.100.7, 151.101.1.1, 127.0.0.1');
+    const b = orderLiveClientKey('127.0.0.1', '198.51.100.8, 151.101.1.1, 127.0.0.1');
+    expect(a).toBe('198.51.100.7|151.101.1.1');
+    expect(a).not.toBe(b);
+    expect(orderLiveClientKey('127.0.0.1', ['198.51.100.7', ' 151.101.1.1'])).toBe(a);
+    // Hops the caller wrote before Hosting's own one change nothing: no fresh buckets by forging the header.
+    expect(orderLiveClientKey('127.0.0.1', '10.0.0.1, 1.2.3.4, 198.51.100.7, 151.101.1.1')).toBe(a);
+    // A direct caller forging the victim's address never reaches the victim's bucket: their own hop stays in the key.
+    const forged = orderLiveClientKey('127.0.0.1', '198.51.100.7, 151.101.1.1, 203.0.113.66');
+    expect(forged).not.toBe(a);
+    expect(forged.endsWith('|203.0.113.66')).toBe(true);
+    // Junk is not an address.
+    expect(orderLiveClientKey('203.0.113.9', 'evil<script>')).toBe('-|203.0.113.9');
+    // IPv6 clients are grouped by the normaliser (the server passes express-rate-limit's /56 ipKeyGenerator).
+    expect(orderLiveClientKey('::1', '2001:db8::1, 151.101.1.1', (ip) => `n(${ip})`)).toBe('n(2001:db8::1)|n(151.101.1.1)');
+  });
+
+  it('WindowBudget counts within a window and forgets after it', () => {
+    const budget = new WindowBudget(2, 1000, 3);
+    expect(budget.exhausted('k', 0)).toBe(false);
+    budget.spend('k', 0); budget.spend('k', 10);
+    expect(budget.exhausted('k', 20)).toBe(true);
+    expect(budget.exhausted('other', 20)).toBe(false);
+    expect(budget.exhausted('k', 1001)).toBe(false);
+    for (const key of ['a', 'b', 'c', 'd']) budget.spend(key, 2000);
+    expect(budget.exhausted('d', 2001)).toBe(false);
+  });
+
+  it('only failed ownership checks are counted against a phone, after the check', () => {
+    const server = fs.readFileSync('server.ts', 'utf8');
+    const register = server.slice(server.indexOf('async function registerOrderLiveActivity'), server.indexOf('async function unregisterOrderLiveActivity'));
+    const check = register.indexOf('orderBelongsToPhone(order, phone)');
+    const failed = register.indexOf('orderLiveFailedChecks.spend');
+    const notFound = register.indexOf('throw new Error("ORDER_NOT_FOUND")');
+    expect(check).toBeGreaterThan(-1);
+    expect(failed).toBeGreaterThan(check);
+    expect(notFound).toBeGreaterThan(failed);
+    // Past the failure branch nothing is keyed by the phone or the caller.
+    expect(register.slice(notFound)).not.toContain('orderLiveFailedChecks');
+    expect(register.slice(notFound)).not.toContain('orderLiveFailedCallers');
+    expect(register.indexOf('orderLiveFailedCallers.spend')).toBeGreaterThan(check);
+  });
+
+  it('the app waits out exactly the window the server announces in Retry-After', () => {
+    const swift = fs.readFileSync('apple/ios/App/App/Screens/Logic/OrderLiveBuild.swift', 'utf8');
+    const minutes = Number(swift.match(/static let throttledCooldown: TimeInterval = (\d+) \* 60/)![1]);
+    expect(minutes * 60 * 1000).toBe(LIVE_ACTIVITY_WINDOW_MS);
+  });
+});
+
+describe('order Live Activity: an order that has really left the data', () => {
+  it('looks for a paid order among the invoices before calling it gone', () => {
+    const invoices = [{ id: 'INV-1', invoiceId: 'INV-1' }, { id: 'x', invoiceId: 'ORD-9' }];
+    expect(findLiveRecord(invoices, 'INV-1')).toBe(invoices[0]);
+    expect(findLiveRecord(invoices, 'ORD-9')).toBe(invoices[1]);
+    expect(findLiveRecord(invoices, 'nope')).toBeUndefined();
+    expect(findLiveRecord(null, 'INV-1')).toBeUndefined();
+    expect(findLiveRecord(invoices, '')).toBeUndefined();
+  });
+
+  it('ends only after several spaced successful reads without the order', () => {
+    const t0 = 1_000_000;
+    let m = trackMissingOrder({}, t0);
+    expect(m).toMatchObject({ missingReads: 1, missingSince: t0, counted: true, end: false });
+    // A burst of snapshots right after is one observation.
+    const burst = trackMissingOrder(m, t0 + 1000);
+    expect(burst).toMatchObject({ missingReads: 1, counted: false, end: false });
+    m = trackMissingOrder(m, t0 + MISSING_READ_SPACING_MS);
+    expect(m).toMatchObject({ missingReads: 2, counted: true, end: false });
+    // Enough reads but not enough time yet.
+    m = trackMissingOrder(m, t0 + 2 * MISSING_READ_SPACING_MS);
+    expect(m.missingReads).toBe(MISSING_READS_BEFORE_END);
+    expect(m.end).toBe(false);
+    m = trackMissingOrder(m, t0 + MISSING_MIN_MS);
+    expect(m.end).toBe(true);
+    // Found again in between: the caller clears the fields and the count starts over.
+    expect(trackMissingOrder({ missingReads: 0, missingSince: 0, missingAt: 0 }, t0 + MISSING_MIN_MS)).toMatchObject({ missingReads: 1, end: false });
+  });
+
+  it('the removal push ends the activity at once and is only reachable through the missing-order track', () => {
+    expect(removedOrderPush('en')).toEqual({ event: 'end', state: { headline: 'Cancelled', kind: 'cancelled', stepLabel: '', done: 0, total: 0, others: 0, english: true } });
+    const server = fs.readFileSync('server.ts', 'utf8');
+    const dispatch = server.slice(server.indexOf('async function dispatchOrderLiveActivities'), server.indexOf('function startOrderLiveActivityWatcher'));
+    expect(dispatch).toContain('if (!isUsableOrdersRead(orders)) return;');
+    expect(dispatch).toContain('if (!invoices) return;');
+    expect(dispatch.indexOf('if (!missing.end) return;')).toBeLessThan(dispatch.indexOf('plan = removedOrderPush(entry.language);'));
   });
 });

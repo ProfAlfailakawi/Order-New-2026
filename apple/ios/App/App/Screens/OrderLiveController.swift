@@ -18,6 +18,8 @@ final class OrderLive {
     private var followedPhone: String?
     /// After a refusal or after the attempts ran out, a sync does not ask again before this time.
     private var retryNotBefore: [String: Date] = [:]
+    /// Activities the server will not take (the order's follower cap): never asked for again.
+    private var refused: Set<String> = []
 
     /// `orders` are the person's OWN orders (the caller guarantees it).
     func sync(orders: [OOrder], english: Bool) {
@@ -92,6 +94,7 @@ final class OrderLive {
     private func observeToken(for activity: Activity<OrderLiveAttributes>, orderID: String, phone: String, english: Bool) {
         let id = activity.id
         guard tokenTasks[id] == nil else { return }
+        if refused.contains(id) { return }
         if let wait = retryNotBefore[id], wait > Date() { return }
         tokenTasks[id] = Task { [weak self] in
             guard let self else { return }
@@ -137,6 +140,14 @@ final class OrderLive {
                     // Ownership and malformed requests will not recover by retrying; a later sync may ask again.
                     NSLog("[OrderLive] token registration rejected: %@", String(describing: kit))
                     retryNotBefore[activityID] = Date().addingTimeInterval(OrderLiveRetry.rejectedCooldown)
+                    return false
+                case .throttled:
+                    NSLog("[OrderLive] token registration throttled; waiting out the window")
+                    retryNotBefore[activityID] = Date().addingTimeInterval(OrderLiveRetry.throttledCooldown)
+                    return false
+                case .capped:
+                    NSLog("[OrderLive] token registration refused: the order has its full set of followers")
+                    refused.insert(activityID)
                     return false
                 case .exhausted:
                     NSLog("[OrderLive] token registration gave up after %d attempts: %@", attempt, String(describing: kit))

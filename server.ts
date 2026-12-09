@@ -30,13 +30,19 @@ import { checkStoreStatus, getConfiguredStoreStatus } from "./src/lib/storeAvail
 import { verifyUPaymentsPayment, cleanGatewayId, type PaymentVerdict } from "./src/lib/upaymentsVerify";
 import { isUPaymentsRateLimited, UPAYMENTS_BUSY_MESSAGE } from "./src/lib/upaymentsRateLimit";
 import {
+  LIVE_ACTIVITY_WINDOW_MS,
   MAX_LIVE_ACTIVITIES_PER_ORDER,
+  WindowBudget,
   activeOrderIdsByOwner,
+  findLiveRecord,
   isUsableOrdersRead,
   liveActivityRegistrationFailure,
+  orderLiveClientKey,
   otherActiveOrders,
   planOrderLivePush,
   readShardArrayStrict,
+  removedOrderPush,
+  trackMissingOrder,
 } from "./src/lib/orderLivePush";
 import { shouldRejectPaymentAmount, PAYMENT_AMOUNT_MISMATCH_MESSAGE } from "./src/lib/paymentAmountCheck";
 import { packCustomerMenuProducts } from "./src/lib/customerMenuTransport.ts";
@@ -1597,10 +1603,28 @@ let orderLiveOrdersSnapshot: any[] | null = null;
 let orderLiveOrdersRefresh: Promise<void> | null = null;
 let orderLiveOrdersRefreshAt = 0;
 
-async function readOrdersShardStrict(): Promise<any[] | null> {
+async function readLiveShardStrict(key: "orders" | "invoices"): Promise<any[] | null> {
   if (!adminDb) return null;
-  const snapshot = await adminDb.collection("appData").doc("shared_company_data").collection("shards").doc("orders").get();
-  return snapshot.exists ? readShardArrayStrict("orders", snapshot.data()) : null;
+  const snapshot = await adminDb.collection("appData").doc("shared_company_data").collection("shards").doc(key).get();
+  return snapshot.exists ? readShardArrayStrict(key, snapshot.data()) : null;
+}
+const readOrdersShardStrict = () => readLiveShardStrict("orders");
+
+// A paid order is moved from the orders to the invoices (PATCH /api/admin/orders/:id/pay), so an order that is no longer
+// among the orders is looked for there before anything is concluded. Read at most once a minute; null = the read failed.
+let orderLiveInvoices: { records: any[] | null; at: number } | null = null;
+let orderLiveInvoicesRead: Promise<any[] | null> | null = null;
+function loadOrderLiveInvoices(): Promise<any[] | null> {
+  if (orderLiveInvoices && Date.now() - orderLiveInvoices.at < 60_000) return Promise.resolve(orderLiveInvoices.records);
+  orderLiveInvoicesRead ??= readLiveShardStrict("invoices")
+    .catch((error) => { console.warn("[OrderLive] invoices read failed:", error); return null; })
+    .then((records) => {
+      // A failed read is remembered only briefly, and never as "no invoices".
+      orderLiveInvoices = { records, at: records ? Date.now() : Date.now() - 50_000 };
+      orderLiveInvoicesRead = null;
+      return records;
+    });
+  return orderLiveInvoicesRead;
 }
 
 async function findOrderForLiveActivity(orderId: string) {
@@ -1618,8 +1642,15 @@ async function findOrderForLiveActivity(orderId: string) {
   if (orderLiveOrdersRefresh) await orderLiveOrdersRefresh;
   // No readable orders at all is an outage (503, the app retries), not "this order does not exist".
   if (!orderLiveOrdersSnapshot) throw new Error("LIVE_ACTIVITY_STORAGE_UNAVAILABLE");
-  return lookup();
+  return lookup() ?? findLiveRecord(await loadOrderLiveInvoices(), orderId);
 }
+
+// Failed ownership checks per caller + phone and per caller, and accepted registrations per order (all in memory, per
+// instance). Both failure budgets are looked at only once the ownership check has FAILED, so a valid phone + order pair
+// is never refused because of what anyone else (same phone, same CGNAT address, same Hosting edge) sent.
+const orderLiveFailedChecks = new WindowBudget(10);
+const orderLiveFailedCallers = new WindowBudget(60);
+const orderLiveOrderWrites = new WindowBudget(MAX_LIVE_ACTIVITIES_PER_ORDER * 3);
 
 const orderLivePhoneHashes = new Map<string, string>();
 function orderLivePhoneHash(phone: string) {
@@ -1632,7 +1663,7 @@ function orderLivePhoneHash(phone: string) {
   return hash;
 }
 
-async function registerOrderLiveActivity(input: { phone: string; orderId: string; activityId: string; token: string; language?: string }) {
+async function registerOrderLiveActivity(input: { phone: string; orderId: string; activityId: string; token: string; language?: string; caller: string }) {
   if (!adminDb) throw new Error("LIVE_ACTIVITY_STORAGE_UNAVAILABLE");
   const phone = cleanPhone(input.phone);
   const orderId = String(input.orderId || "").trim();
@@ -1641,7 +1672,16 @@ async function registerOrderLiveActivity(input: { phone: string; orderId: string
   if (phone.length !== 8 || !orderId || !/^[A-Fa-f0-9]{16,128}$/.test(token) || !activityId || activityId.length > 160) throw new Error("INVALID_REGISTRATION");
   const order = await findOrderForLiveActivity(orderId);
   // One answer for an unknown order, another person's order and a deleted one.
-  if (!order || !orderBelongsToPhone(order, phone) || order?.isDeleted === true || order?.deleted === true) throw new Error("ORDER_NOT_FOUND");
+  if (!order || !orderBelongsToPhone(order, phone) || order?.isDeleted === true || order?.deleted === true) {
+    const failures = `${input.caller}|${orderLivePhoneHash(phone)}`;
+    if (orderLiveFailedChecks.exhausted(failures) || orderLiveFailedCallers.exhausted(input.caller)) throw new Error("TOO_MANY_ATTEMPTS");
+    orderLiveFailedChecks.spend(failures);
+    orderLiveFailedCallers.spend(input.caller);
+    throw new Error("ORDER_NOT_FOUND");
+  }
+  // Writes for one order are bounded whatever address they come from.
+  if (orderLiveOrderWrites.exhausted(orderId)) throw new Error("TOO_MANY_ATTEMPTS");
+  orderLiveOrderWrites.spend(orderId);
   const hash = nodeCrypto.createHash("sha256").update(activityId).digest("hex");
   // Per-order cap: re-registering the same activity (a rotated token) is always allowed.
   const followers = await adminDb.collection("orderLiveActivities").where("orderId", "==", orderId).limit(MAX_LIVE_ACTIVITIES_PER_ORDER + 1).get();
@@ -1650,6 +1690,7 @@ async function registerOrderLiveActivity(input: { phone: string; orderId: string
     activityId, orderId, token, phoneHash: orderLivePhoneHash(phone),
     language: input.language === "en" ? "en" : "ar", active: true, updatedAt: new Date().toISOString(),
     lastPushAt: null, lastPushHash: null, pendingPushHash: null, pendingPushUntil: 0,
+    missingReads: 0, missingSince: 0, missingAt: 0,
   }, { merge: true });
 }
 
@@ -1684,12 +1725,29 @@ async function dispatchOrderLiveActivities(orders: any[] | null) {
       }
       if (!entry.active) return;
       const orderId = String(entry.orderId || "");
-      const order = byOrder.get(orderId);
-      // An order missing from this snapshot is not a cancellation: push nothing. The activity ends only on a positive
-      // delivered / cancelled / failed status (or a delete tombstone); otherwise its own stale date and the 48 h cleanup apply.
-      if (!order) return;
-      activeByOwner ??= activeOrderIdsByOwner(orders, cleanPhone, orderLivePhoneHash);
-      const plan = planOrderLivePush(order, entry.language, otherActiveOrders(activeByOwner.get(String(entry.phoneHash || "")), orderId));
+      let order = byOrder.get(orderId);
+      let plan: ReturnType<typeof planOrderLivePush> = null;
+      if (!order) {
+        // Not among the orders. It may have been paid and moved to the invoices: then its invoice is followed.
+        const invoices = await loadOrderLiveInvoices();
+        if (!invoices) return; // the invoices could not be read: nothing is known, nothing is pushed
+        order = findLiveRecord(invoices, orderId);
+        if (!order) {
+          // Positively absent from both in a successful read. One absence proves nothing; the activity is ended only
+          // after it stays absent across several spaced successful reads (trackMissingOrder).
+          const missing = trackMissingOrder(entry, Date.now());
+          if (missing.counted) {
+            await record.ref.set({ missingReads: missing.missingReads, missingSince: missing.missingSince, missingAt: missing.missingAt }, { merge: true });
+          }
+          if (!missing.end) return;
+          plan = removedOrderPush(entry.language);
+        }
+      }
+      if (order) {
+        if (Number(entry.missingReads) > 0) await record.ref.set({ missingReads: 0, missingSince: 0, missingAt: 0 }, { merge: true });
+        activeByOwner ??= activeOrderIdsByOwner(orders, cleanPhone, orderLivePhoneHash);
+        plan = planOrderLivePush(order, entry.language, otherActiveOrders(activeByOwner.get(String(entry.phoneHash || "")), orderId));
+      }
       if (!plan) return;
       const { event, state } = plan;
       const stateHash = nodeCrypto.createHash("sha256").update(JSON.stringify({ event, state })).digest("hex");
@@ -1943,27 +2001,26 @@ const tempCodeLimiter = rateLimit({
 });
 
 // The Live Activity token endpoints are public (phone + order id, like /api/track-orders), so they are throttled.
-// Two windows: a wide per-IP backstop (the proxy in front can make many phones share one address), and a tight one
-// per IP + phone (or activity, when unregistering). A device needs one call per activity token.
-const orderLiveActivityIpLimiter = rateLimit({
-  windowMs: 10 * 60 * 1000,
-  max: 300,
+// The key is the caller's real address (see orderLiveClientKey: right on a direct call and behind the Hosting rewrite),
+// never the phone: nobody can spend another person's budget by sending their number. This is only a flood backstop,
+// set far above what devices behind one CGNAT address need (one call per activity token). Registering and
+// unregistering have separate buckets. Failed ownership checks and writes per order are bounded inside
+// registerOrderLiveActivity.
+const orderLiveCallerKey = (req: any) => orderLiveClientKey(
+  String(req.socket?.remoteAddress || req.ip || ""),
+  req.headers?.["x-forwarded-for"],
+  (ip) => ipKeyGenerator(ip),
+);
+const orderLiveLimiter = () => rateLimit({
+  windowMs: LIVE_ACTIVITY_WINDOW_MS,
+  max: 600,
   standardHeaders: true,
   legacyHeaders: false,
+  keyGenerator: orderLiveCallerKey,
   message: { ok: false, error: "Too many requests" },
 });
-const orderLiveActivityCallerLimiter = rateLimit({
-  windowMs: 10 * 60 * 1000,
-  max: 20,
-  standardHeaders: true,
-  legacyHeaders: false,
-  keyGenerator: (req) => {
-    const who = cleanPhone(req.body?.phone) || String(req.body?.activityId || "").slice(0, 64);
-    return `${ipKeyGenerator(req.ip || "")}|${nodeCrypto.createHash("sha256").update(who).digest("hex").slice(0, 16)}`;
-  },
-  message: { ok: false, error: "Too many requests" },
-});
-const orderLiveActivityLimiter = [orderLiveActivityIpLimiter, orderLiveActivityCallerLimiter];
+const orderLiveRegisterLimiter = orderLiveLimiter();
+const orderLiveUnregisterLimiter = orderLiveLimiter();
 
 // Middleware to protect admin routes
 const adminAuthOnly = async (req, res, next) => {
@@ -2131,21 +2188,23 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
     }
   });
 
-  app.post("/api/order-live-activity/register", orderLiveActivityLimiter, async (req, res) => {
+  app.post("/api/order-live-activity/register", orderLiveRegisterLimiter, async (req, res) => {
     try {
       await registerOrderLiveActivity({
         phone: String(req.body?.phone || ""), orderId: String(req.body?.orderId || ""),
         activityId: String(req.body?.activityId || ""), token: String(req.body?.token || ""),
         language: req.body?.language === "en" ? "en" : "ar",
+        caller: orderLiveCallerKey(req),
       });
       res.json({ ok: true });
     } catch (error: any) {
       const failure = liveActivityRegistrationFailure(String(error?.message || ""));
-      res.status(failure.status).json({ ok: false, error: failure.error });
+      if (failure.retryAfter) res.set("Retry-After", String(failure.retryAfter));
+      res.status(failure.status).json({ ok: false, error: failure.error, ...(failure.code ? { code: failure.code } : {}) });
     }
   });
 
-  app.post("/api/order-live-activity/unregister", orderLiveActivityLimiter, async (req, res) => {
+  app.post("/api/order-live-activity/unregister", orderLiveUnregisterLimiter, async (req, res) => {
     try {
       await unregisterOrderLiveActivity(req.body?.activityId, req.body?.token);
       res.json({ ok: true });

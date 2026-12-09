@@ -36,16 +36,18 @@ export type OrderStatusView = {
 };
 
 export function deriveOrderStatus(statusText: string, rawStatus: string, splits: any[]): OrderStatusView {
-  const isCancelled = statusText.includes('ملغي');
-  const isFailed = statusText.includes('فشل');
   const raw = String(rawStatus || '');
+  // «مرفوض» / rejected نهائية كالإلغاء (الخادم يعدّها حالة نهائية): لا خطوات قادمة ولا متابعة حيّة.
+  const isRejected = statusText.includes('مرفوض') || raw.includes('مرفوض') || raw.toLowerCase().includes('rejected');
+  const isCancelled = statusText.includes('ملغي') || isRejected;
+  const isFailed = statusText.includes('فشل');
   const isDelivered = statusText === 'تم التوصيل' || raw.includes('تم التوصيل') || raw.toLowerCase().includes('delivered');
   const isPaid = isPaidVisualStatus(statusText) || isDelivered;
   const isQatya = statusText.includes('قطية') && !isCancelled;
   const needsPayment = statusText === 'بانتظار الدفع' || statusText === 'فشل في عملية الدفع';
   const splitPaid = splits.filter((sp: any) => sp?.status === 'paid').length;
   const rules: Array<{ when: boolean; line: string }> = [
-    { when: statusText.includes('ملغي'), line: 'الفاتورة ملغية أو انتهى وقت القطية قبل اكتمال المبلغ. للاستفسار تواصل معانا.' },
+    { when: isCancelled, line: 'الفاتورة ملغية أو انتهى وقت القطية قبل اكتمال المبلغ. للاستفسار تواصل معانا.' },
     { when: statusText.includes('فشل'), line: 'محاولة الدفع ما ضبطت. جرّب مرة ثانية.' },
     { when: isPaidVisualStatus(statusText), line: 'تبي المندوب ينتبه لشي بالطريق أو الموقع؟ بلّغنا بالواتساب.' },
     { when: statusText.includes('تجهيز') || (statusText.includes('دفع') && !statusText.includes('بانتظار') && !statusText.includes('فشل')), line: 'تم الدفع بنجاح' },
@@ -128,7 +130,8 @@ export function orderLiveState(order: any, others: number, english: boolean): Or
   const view = orderStatusView(order);
   const words = view.text.trim();
   return {
-    headline: words || liveFallback(view.kind, english),
+    // الطلب الموصَّل: الكلمة الأخيرة «تم التوصيل» لا نص الدفع الذي تعرضه الصفحة.
+    headline: view.kind === 'delivered' ? liveFallback('delivered', english) : words || liveFallback(view.kind, english),
     kind: view.kind,
     stepLabel: (view.steps.find((s) => s.state === 'current')?.label ?? '').trim(),
     done: view.steps.filter((s) => s.state === 'done').length,
