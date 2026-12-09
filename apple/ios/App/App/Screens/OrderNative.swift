@@ -189,7 +189,12 @@ final class OrderNative: ObservableObject {
         }
         if cartCount != data.cartCount { cartCount = data.cartCount }
         if cartRev != data.cartRev { cartRev = data.cartRev }
-        if !settled { settled = true }
+        if !settled {
+            settled = true
+            // Web-first menu: the native menu screen no longer loads the menu, so Spotlight's dishes (and a dish chosen
+            // there) are read here, once the page has spoken, from the model rather than from a screen.
+            if !OScreen.menu.isNativeContent { Task { await OrderData.shared.loadMenu() } }
+        }
     }
 
     func pageIsAt(_ id: String) -> Bool { OScreen.isAtRoot(pagePath: requested ?? pagePath, destination: id) }

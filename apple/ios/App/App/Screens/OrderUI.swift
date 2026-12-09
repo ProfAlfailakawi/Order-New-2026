@@ -73,6 +73,9 @@ struct OrderContent: View {
                 OReturnButton(id: id).padding(14).transition(.scale.combined(with: .opacity))
             }
         }
+        // Web-first tab roots (menu, tracking): the Duo-closed rail keeps its capsule (search, alerts), as the native
+        // screens had it. The cart keeps its native screen and its own toolbar, so it is not wrapped.
+        .modifier(WebTabRail(active: placement == .tabs && OScreen.screen(for: id)?.isNativeContent != true) { ShellRailButtons() })
     }
 }
 

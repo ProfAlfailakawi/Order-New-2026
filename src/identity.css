@@ -343,8 +343,8 @@ html body .bg-cream > .max-w-md.rounded-\[32px\] a { border-radius: 14px; box-sh
   box-shadow: 0 0 0 2px #fff;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .sadu-plate.is-landing { animation: sofra-land .78s var(--sd-ease) both; }
-  .sadu-plate.is-landing .sadu-plate-dish { animation: sofra-shadow .78s var(--sd-ease) both; }
+  .sadu-plate.is-landing { animation: sofra-land .78s var(--sd-ease) backwards; }
+  .sadu-plate.is-landing .sadu-plate-dish { animation: sofra-shadow .78s var(--sd-ease) backwards; }
 }
 @keyframes sofra-land {
   0% { transform: translateY(-46px) scale(1.18); opacity: 0; }

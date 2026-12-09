@@ -77,10 +77,8 @@ final class OrderCompanion {
     func route(spotlightID id: String) -> Bool {
         let parts = id.split(separator: "#", maxSplits: 1).map(String.init)
         guard let dest = parts.first, Self.destinations.contains(dest) else { return false }
-        if dest == "menu", parts.count == 2, let name = OrderData.shared.menu.value?.products.first(where: { $0.id == parts[1] })?.name {
-            OrderNative.shared.searchSeed = name
-        }
-        open(dest, order: dest == "track" && parts.count == 2 ? parts[1] : nil)
+        let dish = dest == "menu" && parts.count == 2 ? OrderData.shared.menu.value?.products.first(where: { $0.id == parts[1] })?.name : nil
+        open(dest, order: dest == "track" && parts.count == 2 ? parts[1] : nil, search: dish)
         return true
     }
 
@@ -88,9 +86,14 @@ final class OrderCompanion {
     /// It only navigates: it never adds to the cart, submits, pays for or changes an order.
     func open(_ destination: String, order: String? = nil, search: String? = nil) {
         guard Self.destinations.contains(destination) else { return }
-        if destination == "track", let order, let safe = OrderLink.safeItem(order) { OrderNative.shared.trackOrderSeed = safe }
+        // Web-first (menu, tracking): the seed goes to the page itself; a native screen reads it as before.
+        if destination == "track", let order, let safe = OrderLink.safeItem(order) {
+            if OScreen.track.isNativeContent { OrderNative.shared.trackOrderSeed = safe }
+            else { ShellModel.shared.openTrackedOrder(safe); return }
+        }
         if destination == "menu", let term = search?.trimmingCharacters(in: .whitespacesAndNewlines), !term.isEmpty {
-            OrderNative.shared.searchSeed = String(term.prefix(60))
+            if OScreen.menu.isNativeContent { OrderNative.shared.searchSeed = String(term.prefix(60)) }
+            else { ShellModel.shared.seedMenuSearch(String(term.prefix(60))) }
         }
         ShellModel.shared.open(destination)
     }

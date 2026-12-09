@@ -1829,6 +1829,18 @@ export default function CustomerSite() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [moodQuery, setMoodQuery] = useState("");
+  // تطبيق Apple (المنيو من الويب): بحثٌ من Siri أو Spotlight أو رابط يصل إلى حقل البحث نفسه، مرةً واحدة.
+  useEffect(() => {
+    const take = () => {
+      const w = window as any;
+      const seed = typeof w.__orderSearchSeed === "string" ? w.__orderSearchSeed.trim().slice(0, 60) : "";
+      w.__orderSearchSeed = undefined;
+      if (seed) setMoodQuery(normalizeDigits(seed));
+    };
+    take();
+    window.addEventListener("order-search-seed", take);
+    return () => window.removeEventListener("order-search-seed", take);
+  }, []);
   const [moodMessage, setMoodMessage] = useState<string | null>(null);
   const [moodFilter, setMoodFilter] = useState("الكل");
   const [aiSearchLoading, setAiSearchLoading] = useState(false);
