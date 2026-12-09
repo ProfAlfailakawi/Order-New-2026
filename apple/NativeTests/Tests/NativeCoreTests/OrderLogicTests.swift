@@ -282,6 +282,10 @@ final class OrderLogicTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(OrderLiveBuild.finished(ref: "7", in: t.orders, english: true)).headline, "Delivered")
         XCTAssertTrue(try XCTUnwrap(OrderLiveBuild.finished(ref: "8", in: t.orders, english: false)).isFinished)
         XCTAssertNil(OrderLiveBuild.finished(ref: "999", in: t.orders, english: false))
+        // The page words a delivered order by its payment; the activity's last word is the delivery.
+        let paidWords = try decode(OTrackPayload.self, #"{"orders":[{"id":"A","ref":"7","status":{"text":"تم الدفع بنجاح","kind":"delivered"}}]}"#)
+        XCTAssertEqual(try XCTUnwrap(OrderLiveBuild.finished(ref: "7", in: paidWords.orders, english: false)).headline, "تم التوصيل")
+        XCTAssertEqual(try XCTUnwrap(OrderLiveBuild.finished(ref: "7", in: paidWords.orders, english: true)).headline, "Delivered")
         let going = try decode(OTrackPayload.self, #"{"orders":[{"id":"B","ref":"8","status":{"kind":"waiting"}}]}"#)
         XCTAssertNil(OrderLiveBuild.finished(ref: "8", in: going.orders, english: false))
         XCTAssertEqual(OrderLiveState(headline: "", kind: "waiting", stepLabel: "", done: 0, total: 0, others: 0, english: false).progress, 0)
@@ -293,5 +297,29 @@ final class OrderLogicTests: XCTestCase {
         XCTAssertNil(OrderLink.destination(from: URL(string: "alturath://open/")!))
         XCTAssertEqual(OrderLink.allowed("track", among: ["menu", "cart", "track"]), "track")
         XCTAssertNil(OrderLink.allowed("payment", among: ["menu", "cart", "track"]))
+    }
+
+    // MARK: Live Activity token registration: retry policy on real HTTP statuses
+
+    func testLiveRetryRejectsClientErrorsAndBacksOffOnPassingFailures() {
+        for status in [400, 401, 403, 404, 422] {
+            XCTAssertEqual(OrderLiveRetry.verdict(status: status, attempt: 1), .rejected, "\(status)")
+        }
+        // Passing failures: no answer, timeouts, throttling and server errors back off 1, 2, 4, 8, 16 s.
+        // A spent rate-limit window is waited out, never retried quickly; the follower cap stops for good.
+        for attempt in [1, 3, 99] {
+            XCTAssertEqual(OrderLiveRetry.verdict(status: 429, attempt: attempt), .throttled)
+            XCTAssertEqual(OrderLiveRetry.verdict(status: 409, attempt: attempt), .capped)
+        }
+        XCTAssertGreaterThanOrEqual(OrderLiveRetry.throttledCooldown, 10 * 60)
+        for status in [nil, 408, 500, 502, 503, 504] as [Int?] {
+            XCTAssertEqual(OrderLiveRetry.verdict(status: status, attempt: 1), .retry(after: 1))
+            XCTAssertEqual(OrderLiveRetry.verdict(status: status, attempt: 3), .retry(after: 4))
+            XCTAssertEqual(OrderLiveRetry.verdict(status: status, attempt: OrderLiveRetry.maxAttempts - 1), .retry(after: 16))
+            // Never forever: the last attempt gives up.
+            XCTAssertEqual(OrderLiveRetry.verdict(status: status, attempt: OrderLiveRetry.maxAttempts), .exhausted)
+            XCTAssertEqual(OrderLiveRetry.verdict(status: status, attempt: 99), .exhausted)
+        }
+        XCTAssertLessThanOrEqual(OrderLiveRetry.maxDelay, 60)
     }
 }

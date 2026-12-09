@@ -16,6 +16,10 @@ final class OrderLive {
     private var tokenTasks: [String: Task<Void, Never>] = [:]
     private var registeredTokens: [String: String] = [:]
     private var followedPhone: String?
+    /// After a refusal or after the attempts ran out, a sync does not ask again before this time.
+    private var retryNotBefore: [String: Date] = [:]
+    /// Activities the server will not take (the order's follower cap): never asked for again.
+    private var refused: Set<String> = []
 
     /// `orders` are the person's OWN orders (the caller guarantees it).
     func sync(orders: [OOrder], english: Bool) {
@@ -90,6 +94,8 @@ final class OrderLive {
     private func observeToken(for activity: Activity<OrderLiveAttributes>, orderID: String, phone: String, english: Bool) {
         let id = activity.id
         guard tokenTasks[id] == nil else { return }
+        if refused.contains(id) { return }
+        if let wait = retryNotBefore[id], wait > Date() { return }
         tokenTasks[id] = Task { [weak self] in
             guard let self else { return }
             if let token = activity.pushToken,
@@ -111,7 +117,7 @@ final class OrderLive {
     private func registerUntilSuccessful(_ tokenData: Data, activityID: String, orderID: String, phone: String, english: Bool) async -> Bool {
         let token = tokenData.map { String(format: "%02x", $0) }.joined()
         guard !token.isEmpty else { return false }
-        var delay: UInt64 = 1_000_000_000
+        var attempt = 0
         while !Task.isCancelled {
             do {
                 try await OrderNative.shared.api.sendIgnoringBody("POST", "/native/track/live-activity/register", json: [
@@ -123,20 +129,50 @@ final class OrderLive {
                     return false
                 }
                 registeredTokens[activityID] = token
+                retryNotBefore[activityID] = nil
                 return true
             } catch {
-                // Ownership and malformed requests will not recover by retrying forever.
-                let message = String(describing: error).lowercased()
-                if message.contains("403") || message.contains("400") || message.contains("404") {
-                    NSLog("[OrderLive] token registration rejected: %@", String(describing: error))
+                let kit = KitAPI.classify(error)
+                if kit == .cancelled { return false }
+                attempt += 1
+                switch OrderLiveRetry.verdict(status: Self.httpStatus(of: kit), attempt: attempt) {
+                case .rejected:
+                    // Ownership and malformed requests will not recover by retrying; a later sync may ask again.
+                    NSLog("[OrderLive] token registration rejected: %@", String(describing: kit))
+                    retryNotBefore[activityID] = Date().addingTimeInterval(OrderLiveRetry.rejectedCooldown)
                     return false
+                case .throttled:
+                    NSLog("[OrderLive] token registration throttled; waiting out the window")
+                    retryNotBefore[activityID] = Date().addingTimeInterval(OrderLiveRetry.throttledCooldown)
+                    return false
+                case .capped:
+                    NSLog("[OrderLive] token registration refused: the order has its full set of followers")
+                    refused.insert(activityID)
+                    return false
+                case .exhausted:
+                    NSLog("[OrderLive] token registration gave up after %d attempts: %@", attempt, String(describing: kit))
+                    retryNotBefore[activityID] = Date().addingTimeInterval(OrderLiveRetry.exhaustedCooldown)
+                    return false
+                case .retry(let after):
+                    NSLog("[OrderLive] token registration failed; retry %d in %.0fs: %@", attempt, after, String(describing: kit))
+                    do { try await Task.sleep(nanoseconds: UInt64(after * 1_000_000_000)) } catch { return false }
                 }
-                NSLog("[OrderLive] token registration failed; retrying: %@", String(describing: error))
-                do { try await Task.sleep(nanoseconds: delay) } catch { return false }
-                delay = min(delay * 2, 30_000_000_000)
             }
         }
         return false
+    }
+
+    /// The HTTP status behind a classified failure; nil when no answer came (offline, timeout, unknown transport error).
+    private static func httpStatus(of error: KitError) -> Int? {
+        switch error {
+        case .unauthorized: return 401
+        case .forbidden: return 403
+        case .notFound: return 404
+        case .conflict: return 409
+        case .server(let code, _): return code > 0 ? code : nil
+        case .decoding, .invalidURL: return 400
+        case .offline, .timeout, .cancelled: return nil
+        }
     }
 
     private func unregisterAll() {
@@ -146,6 +182,7 @@ final class OrderLive {
 
     private func unregister(activityID: String) {
         tokenTasks.removeValue(forKey: activityID)?.cancel()
+        retryNotBefore[activityID] = nil
         guard let token = registeredTokens.removeValue(forKey: activityID) else { return }
         Task { await unregister(activityID: activityID, token: token) }
     }
