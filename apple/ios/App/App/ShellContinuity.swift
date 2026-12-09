@@ -44,16 +44,20 @@ final class ShellContinuity {
         ShellModel.shared.bridge.userActivity = nil
     }
 
-    /// The paths public/.well-known/apple-app-site-association sends to the app: the menu and tracking.
-    /// Payment returns (`/api/…`, `?payment=`) and `/split/…` are excluded there and refused here.
-    static let universalLinkPaths: Set<String> = ["/", "/track"]
+    /// The paths public/.well-known/apple-app-site-association sends to the app, and the query names each may carry:
+    /// the diwaniya QR join (`/?code=`, `squadId`, `showSquads`) and an order to look up (`/track?order_id=`).
+    /// Payment returns (`/api/…`, `?payment=`) and `/split/…` are excluded there, and `payment` is never carried here.
+    static let universalLinkRoutes: [String: Set<String>] = [
+        "/": ["code", "squadId", "showSquads"],
+        "/track": ["order_id"],
+    ]
 
     /// The person continued this app's page from another device, or tapped a link to the site elsewhere
     /// (universal link): open the same page once the shell is up.
     func continueActivity(_ activity: NSUserActivity) -> Bool {
         let base = KitConfig.current.baseURL
         guard let url = KitContinuity.incoming(activity, bundleID: bundleID, base: base, deny: Self.deny)
-                ?? KitContinuity.universalLink(activity, base: base, paths: Self.universalLinkPaths) else { return false }
+                ?? KitContinuity.universalLink(activity, base: base, routes: Self.universalLinkRoutes) else { return false }
         ShellModel.shared.whenSignedIn {
             ShellModel.shared.runPage("window.location.assign(\(ShellModel.quote(url.absoluteString)))")
         }
