@@ -164,14 +164,15 @@ struct MenuScreen: View {
         Button { KitHaptics.select(); chosen = p } label: {
             VStack(alignment: .leading, spacing: 8) {
                 Color.clear.aspectRatio(1.35, contentMode: .fit)
-                    .overlay(OProductImage(product: p))
+                    .overlay(OProductImage(product: p).grayscale(p.outOfStock ? 0.5 : 0))
                     .overlay(alignment: .topLeading) {
-                        if p.isNew { KitChip(text: en ? "New" : "جديد", tint: OTheme.goldFill, filled: true).foregroundStyle(Color(kitHex: "#14291F")).padding(6) }
+                        if p.isNew, !p.outOfStock { KitChip(text: en ? "New" : "جديد", tint: OTheme.goldFill, filled: true).foregroundStyle(Color(kitHex: "#14291F")).padding(6) }
                     }
+                    .overlay { if p.outOfStock { soldOutBadge } }
                 Text(verbatim: OText.isolate(p.displayName(english: en))).font(.subheadline.weight(.semibold)).foregroundStyle(KitTheme.textPrimary)
                     .multilineTextAlignment(.leading).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 HStack(alignment: .center, spacing: 6) {
-                    Text(verbatim: p.price > 0 ? OMoney.format(p.price, english: en) : (en ? "See options" : "شوف الخيارات"))
+                    Text(verbatim: p.priceLabel(english: en))
                         .font(.footnote.weight(.bold).monospacedDigit()).foregroundStyle(OTheme.gold)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
@@ -180,10 +181,25 @@ struct MenuScreen: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .kitCard(padding: 10)
+            .opacity(p.outOfStock ? 0.75 : 1)
         }
         .buttonStyle(KitPress())
+        // Same as the page: a sold-out dish stays on the menu but does not open or go into the cart.
+        .disabled(p.outOfStock)
         .accessibilityElement(children: .combine)
-        .accessibilityHint(en ? "Opens the dish" : "يفتح تفاصيل الطبق")
+        .accessibilityValue(p.outOfStock ? (en ? "Sold out" : "نفذت الكمية") : "")
+        .accessibilityHint(p.outOfStock ? "" : (en ? "Opens the dish" : "يفتح تفاصيل الطبق"))
+    }
+
+    /// The page's red «نفذت الكمية» stamp.
+    private var soldOutBadge: some View {
+        Text(en ? "Sold out" : "نفذت الكمية")
+            .font(.footnote.weight(.black)).foregroundStyle(.white)
+            .padding(.horizontal, 14).padding(.vertical, 5)
+            .background(Capsule().fill(Color.red.opacity(0.9)))
+            .overlay(Capsule().strokeBorder(.white.opacity(0.5), lineWidth: 1))
+            .rotationEffect(.degrees(-6))
+            .shadow(color: .black.opacity(0.2), radius: 6, y: 3)
     }
 
     @ViewBuilder
@@ -201,6 +217,9 @@ struct MenuScreen: View {
             .contentShape(Rectangle())
             .disabled(!open)
             .accessibilityLabel(en ? "Add \(p.displayName(english: true)) to cart" : "أضف \(p.name) للسلة")
+        } else if p.outOfStock {
+            Image(systemName: "plus").font(.subheadline.weight(.bold)).foregroundStyle(KitTheme.textSecondary.opacity(0.5))
+                .frame(width: 36, height: 36).background(Circle().fill(KitTheme.surfaceRaised)).accessibilityHidden(true)
         } else {
             Image(systemName: "slider.horizontal.3").font(.subheadline).foregroundStyle(KitTheme.textSecondary).frame(width: 36, height: 36).accessibilityHidden(true)
         }
@@ -307,13 +326,16 @@ struct ProductSheet: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(verbatim: OText.isolate(product.displayName(english: en))).font(.system(.title3, design: .serif).weight(.bold)).foregroundStyle(KitTheme.textPrimary)
                         Spacer(minLength: 8)
-                        Text(verbatim: OMoney.format(v.unit, english: en)).font(.headline.monospacedDigit()).foregroundStyle(OTheme.gold)
+                        Text(verbatim: product.marketPrice && !(v.unit > 0) ? product.priceLabel(english: en) : OMoney.format(v.unit, english: en))
+                            .font(.headline.monospacedDigit()).foregroundStyle(OTheme.gold)
                     }
                     if !product.prep.isEmpty {
                         Label { Text(verbatim: OText.isolate(product.prep)).font(.footnote) } icon: { Image(systemName: "info.circle") }
                             .foregroundStyle(KitTheme.textSecondary)
                     }
-                    if !storeOpen {
+                    if product.outOfStock {
+                        OProblemBanner(message: en ? "Sold out. This dish cannot be added right now." : "نفذت الكمية، ما نقدر نضيف هذا الطبق حالياً.")
+                    } else if !storeOpen {
                         OProblemBanner(message: en ? "The kitchen is closed right now, so this cannot be added yet." : "المطبخ مغلق حالياً، ما نقدر نضيف الطبق للسلة.")
                     }
                     if let sheetError { OProblemBanner(message: sheetError) }
@@ -428,9 +450,9 @@ struct ProductSheet: View {
     }
 
     private func footer(_ v: OSelectionView) -> some View {
-        let canAdd = v.canAdd && storeOpen
+        let canAdd = v.canAdd && storeOpen && !product.outOfStock
         return VStack(spacing: 8) {
-            if !v.canAdd, storeOpen {
+            if !v.canAdd, storeOpen, !product.outOfStock {
                 Text(en ? "Complete the required choices to add this dish." : "كمّل الاختيارات المطلوبة عشان تضيف الطبق.")
                     .font(.footnote).foregroundStyle(KitTheme.warning).multilineTextAlignment(.center)
             }
@@ -440,7 +462,7 @@ struct ProductSheet: View {
                     Text(verbatim: "\(v.state.quantity)").font(.headline.monospacedDigit()).frame(minWidth: 28)
                     stepperButton("plus", enabled: v.state.quantity < 99) { act(["type": "quantity", "value": v.state.quantity + 1]) }
                 }
-                OPrimaryButton(title: (en ? "Add · " : "أضف · ") + OMoney.format(v.total, english: en), symbol: "bag.badge.plus", busy: adding, enabled: canAdd) { add(v) }
+                OPrimaryButton(title: v.total > 0 ? (en ? "Add · " : "أضف · ") + OMoney.format(v.total, english: en) : (en ? "Add" : "أضف"), symbol: "bag.badge.plus", busy: adding, enabled: canAdd) { add(v) }
             }
         }
         .padding(.horizontal, KitTheme.Space.l).padding(.vertical, KitTheme.Space.m)

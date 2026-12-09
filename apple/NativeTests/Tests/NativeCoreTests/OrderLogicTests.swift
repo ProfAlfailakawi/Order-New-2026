@@ -112,6 +112,28 @@ final class OrderLogicTests: XCTestCase {
         XCTAssertEqual(again, m)
     }
 
+    func testSoldOutAndMarketPrice() throws {
+        let json = """
+        {"store":{"isOpen":true,"message":""},"categories":[],
+         "products":[{"id":"a","name":"دقوس","price":1,"outOfStock":true},
+                     {"id":"b","name":"سمك","price":0,"marketPrice":true},
+                     {"id":"c","name":"هريس","price":0},
+                     {"id":"d","name":"رز","price":1.5}],"top":[]}
+        """
+        let m = try decode(OMenuPayload.self, json)
+        XCTAssertTrue(m.products[0].outOfStock)
+        XCTAssertFalse(m.products[0].isQuickAdd)          // sold out never goes straight into the cart
+        XCTAssertEqual(m.products.map(\.marketPrice), [false, true, true, false])
+        XCTAssertEqual(m.products[1].priceLabel(english: false), "حسب سعر السوق")
+        XCTAssertEqual(m.products[2].priceLabel(english: true), "Market price")
+        XCTAssertEqual(m.products[3].priceLabel(english: false), "1.500 د.ك")
+        XCTAssertTrue(m.products[3].isQuickAdd)
+        // older cached menus without the flags still decode
+        XCTAssertFalse(try decode(OProduct.self, #"{"id":"x","name":"y","price":2}"#).outOfStock)
+        let again = try JSONDecoder().decode(OMenuPayload.self, from: JSONEncoder().encode(m))
+        XCTAssertEqual(again, m)
+    }
+
     func testSelectionViewDecodesAndRoundTrips() throws {
         let json = """
         {"state":{"quantity":3,"option":"حار","extras":["لبن"],"addonIds":["a1"],"addonQty":{"a1":2},"note":"بدون بصل"},"total":9.5,"unit":3.1667,"canAdd":false,

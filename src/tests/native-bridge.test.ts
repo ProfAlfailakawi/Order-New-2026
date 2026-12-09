@@ -120,6 +120,18 @@ describe('طرق المنيو والسلة في الصفحة', () => {
     expect((await call(ctx, 'GET', '/native/menu/image?id=missing')).status).toBe(404);
   });
 
+  it('نفذت الكمية: المنيو يحمل العلامة والإضافة للسلة تُرفض', async () => {
+    const ctx = baseCtx({ products: [{ ...product, isOutOfStock: true }, { ...product, id: 'p2', isActive: false }, { ...product, id: 'p3', price: 0 }] });
+    const menu = JSON.parse((await call(ctx, 'GET', '/native/menu')).text);
+    expect(menu.products.map((p: any) => p.outOfStock)).toEqual([true, true, false]);
+    expect(menu.products.map((p: any) => p.marketPrice)).toEqual([false, false, true]);
+    const r1 = await call(ctx, 'POST', '/native/cart/add', { productId: 'p1', state: {} });
+    expect(r1.status).toBe(409);
+    expect(JSON.parse(r1.text).code).toBe('OUT_OF_STOCK');
+    expect((await call(ctx, 'POST', '/native/cart/add', { productId: 'p2', state: {} })).status).toBe(409);
+    expect((ctx as any).__added).toHaveLength(0);
+  });
+
   it('المناطق: النشطة فقط مع الرسوم', async () => {
     const r = JSON.parse((await call(baseCtx(), 'GET', '/native/regions')).text);
     expect(r.regions).toEqual([{ id: 'r1', name: 'السالمية', fee: 1.5 }]);

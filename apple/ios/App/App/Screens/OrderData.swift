@@ -109,6 +109,8 @@ final class OrderData: ObservableObject {
         case .offline, .timeout: return kit.message
         case .notFound: return en ? "That item is no longer available. Refresh the menu." : "هذا الصنف ما عاد متوفر. حدّث المنيو."
         case .forbidden(let m): return en ? "The restaurant is closed right now." : (m ?? "المطعم مغلق حالياً")
+        case .conflict(let m, let code) where code == "OUT_OF_STOCK":
+            return en ? "Sold out. This dish cannot be added right now." : (m ?? "نفذت الكمية")
         case .server(let status, let m):
             if status == 422 { return en ? "Please check the details and try again." : (m ?? "تأكد من البيانات وحاول مرة ثانية.") }
             return en ? "Something went wrong. Try again." : (m ?? kit.message)

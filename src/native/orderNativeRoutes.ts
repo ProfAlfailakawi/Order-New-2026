@@ -56,6 +56,11 @@ export type MenuCtx = {
   postJson?: (path: string, body: Record<string, unknown>) => Promise<NativeRequestResult>;
 };
 
+/** نفس شرط الويب: منتج «نفذت الكمية» أو موقوف لا يُضاف للسلة. */
+export const isUnavailable = (p: any): boolean => !p || p.isOutOfStock === true || p.isActive === false;
+/** نفس شرط الويب: السعر صفر يعني «حسب سعر السوق». */
+export const isMarketPrice = (p: any): boolean => !(Number(p?.price) > 0);
+
 const findProduct = (ctx: MenuCtx, id: string) => ctx.products.find((p: any) => String(p?.id) === id) || ctx.topProducts.find((p: any) => String(p?.id) === id);
 
 function menuProduct(p: any) {
@@ -73,6 +78,8 @@ function menuProduct(p: any) {
     featured: p.isMenuFeatured === true || p.featuredInMenu === true,
     prep: clip(p.preparationInstructions, 200),
     hasImage: !!imageOf(p),
+    outOfStock: isUnavailable(p),
+    marketPrice: isMarketPrice(p),
   };
 }
 
@@ -211,6 +218,7 @@ export async function routeMenuRequest(input: NativeRequestInput, ctx: MenuCtx):
     if (path === '/native/cart/add') {
       const product = findProduct(ctx, clip(body.productId, 160));
       if (!product) return bad('NOT_FOUND', 404);
+      if (isUnavailable(product)) return json(409, { error: 'نفذت الكمية', code: 'OUT_OF_STOCK' });
       if (!ctx.store.isOpen) return json(403, { error: ctx.store.message || 'المطعم مغلق حالياً', code: 'STORE_CLOSED' });
       const full = ctx.normalizeProduct(product);
       const state = sanitizeSelection(body.state, full);

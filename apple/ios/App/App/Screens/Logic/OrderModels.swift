@@ -88,23 +88,35 @@ struct OProduct: Codable, Equatable, Hashable, Identifiable {
     var featured: Bool
     var prep: String
     var hasImage: Bool
+    /// The page's «نفذت الكمية»: shown, but never added to the cart (the page refuses it too).
+    var outOfStock: Bool
+    /// The page's «حسب سعر السوق»: no fixed price on the menu.
+    var marketPrice: Bool
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
         id = c.lenient(.id, ""); name = c.lenient(.name, ""); nameEn = c.lenient(.nameEn, ""); price = c.money(.price)
+        outOfStock = c.lenient(.outOfStock, false); marketPrice = c.lenient(.marketPrice, false) || !(price > 0)
         category = c.lenient(.category, ""); options = c.lenient(.options, []); extras = c.lenient(.extras, [])
         hasAddons = c.lenient(.hasAddons, false); minOrderQty = max(1, c.lenient(.minOrderQty, 1)); isNew = c.lenient(.isNew, false)
         featured = c.lenient(.featured, false); prep = c.lenient(.prep, ""); hasImage = c.lenient(.hasImage, false)
     }
     init(id: String, name: String, nameEn: String = "", price: Double, category: String = "", options: [String] = [], extras: [OExtra] = [],
-         hasAddons: Bool = false, minOrderQty: Int = 1, isNew: Bool = false, featured: Bool = false, prep: String = "", hasImage: Bool = false) {
+         hasAddons: Bool = false, minOrderQty: Int = 1, isNew: Bool = false, featured: Bool = false, prep: String = "", hasImage: Bool = false,
+         outOfStock: Bool = false, marketPrice: Bool = false) {
         self.id = id; self.name = name; self.nameEn = nameEn; self.price = price; self.category = category; self.options = options; self.extras = extras
         self.hasAddons = hasAddons; self.minOrderQty = minOrderQty; self.isNew = isNew; self.featured = featured; self.prep = prep; self.hasImage = hasImage
+        self.outOfStock = outOfStock; self.marketPrice = marketPrice || !(price > 0)
     }
-    enum K: String, CodingKey { case id, name, nameEn, price, category, options, extras, hasAddons, minOrderQty, isNew, featured, prep, hasImage }
+    enum K: String, CodingKey { case id, name, nameEn, price, category, options, extras, hasAddons, minOrderQty, isNew, featured, prep, hasImage, outOfStock, marketPrice }
 
     /// Goes straight into the cart: nothing to choose, nothing the page could refuse.
-    var isQuickAdd: Bool { options.isEmpty && extras.isEmpty && !hasAddons && minOrderQty <= 1 && price > 0 }
+    var isQuickAdd: Bool { !outOfStock && options.isEmpty && extras.isEmpty && !hasAddons && minOrderQty <= 1 && price > 0 }
+
+    /// The price line the page shows on the card: the price, or «حسب سعر السوق».
+    func priceLabel(english: Bool) -> String {
+        marketPrice ? (english ? "Market price" : "حسب سعر السوق") : OMoney.format(price, english: english)
+    }
 }
 
 struct OStore: Codable, Equatable {
