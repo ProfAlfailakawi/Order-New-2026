@@ -60,7 +60,7 @@ export type MenuCtx = {
 };
 
 /** نفس شرط الويب: منتج «نفذت الكمية» أو موقوف لا يُضاف للسلة. */
-export const isUnavailable = (p: any): boolean => !p || p.isOutOfStock === true || p.isActive === false;
+export const isUnavailable = (p: any): boolean => !p || !!p.isOutOfStock || p.isActive === false;
 /** نفس شرط الويب: السعر صفر يعني «حسب سعر السوق». */
 export const isMarketPrice = (p: any): boolean => !(Number(p?.price) > 0);
 

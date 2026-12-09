@@ -7,6 +7,7 @@ import { publishOrderNav } from "../native/orderNav";
 import { useMenuNativeBridge } from "../native/OrderNativeBridge";
 import { hydrateCartImages, persistCart, readPersistedCart } from "../native/cartPersist";
 import { isAppleNativeShell } from "../lib/appleNativeShell";
+import { isReorderable, isSoldOut, soldOutSkippedDesc } from "../lib/reorderAvailability";
 import { ThemePrefControl } from "../components/ThemePrefControl";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import {
@@ -4118,6 +4119,7 @@ export default function CustomerSite() {
       const tryOrder = (order: any) => {
         const tempCart: OrderItem[] = [];
         let missing = false;
+        const soldOutNames: string[] = [];
         for (const item of order.items || []) {
           const product = products.find(
             (p: any) =>
@@ -4125,12 +4127,7 @@ export default function CustomerSite() {
               p.id === item.id ||
               p.id === item.product?.id,
           );
-          if (
-            product &&
-            product.isActive !== false &&
-            product.isHidden !== true &&
-            product.visible !== false
-          ) {
+          if (product && isReorderable(product)) {
             tempCart.push({
               ...item,
               id: Math.random().toString(36).substring(2, 9),
@@ -4140,9 +4137,10 @@ export default function CustomerSite() {
             });
           } else {
             missing = true;
+            if (product && isSoldOut(product)) soldOutNames.push(product.name || item.name);
           }
         }
-        return { cart: tempCart, missing };
+        return { cart: tempCart, missing, soldOutNames };
       };
 
       let result = tryOrder(lastOrderInfo);
@@ -4243,6 +4241,14 @@ export default function CustomerSite() {
               desc: "أصناف طلبك الأخير متوقفة مؤقتاً، فعرضنا لك طلبك اللي قبله حتى ما تتأخر!",
             });
           }, 800);
+        } else if (someItemsMissing && result.soldOutNames.length > 0) {
+          const desc = soldOutSkippedDesc(result.soldOutNames);
+          setTimeout(() => {
+            setPsychMessage({
+              title: "بعض الأصناف تغيرت!",
+              desc,
+            });
+          }, 800);
         } else if (someItemsMissing) {
           setTimeout(() => {
             setPsychMessage({
@@ -4269,6 +4275,7 @@ export default function CustomerSite() {
           (p) =>
             (p.isTopSeller || p.category?.includes("الأكثر")) &&
             p.isActive !== false &&
+            !isSoldOut(p) &&
             p.visible !== false &&
             p.isHidden !== false &&
             (p.price || 0) < 15,
@@ -4280,6 +4287,7 @@ export default function CustomerSite() {
                 .filter(
                   (p) =>
                     p.isActive !== false &&
+                    !isSoldOut(p) &&
                     p.visible !== false &&
                     p.isHidden !== false &&
                     (p.price || 0) < 15,
