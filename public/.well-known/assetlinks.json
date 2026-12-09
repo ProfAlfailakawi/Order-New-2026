@@ -7,7 +7,8 @@
       "namespace": "android_app",
       "package_name": "kw.edu.alturath.order",
       "sha256_cert_fingerprints": [
-        "B2:BF:95:2B:B5:31:01:64:D4:28:B6:B1:9B:E8:A0:12:2E:E8:AF:AC:B2:A4:50:6D:3D:ED:BC:BE:0E:A4:E3:0B"
+        "B2:BF:95:2B:B5:31:01:64:D4:28:B6:B1:9B:E8:A0:12:2E:E8:AF:AC:B2:A4:50:6D:3D:ED:BC:BE:0E:A4:E3:0B",
+        "A1:A9:41:7F:38:9A:D6:0B:B5:58:88:AD:70:0F:F6:F4:DA:A5:72:0A:1F:93:E0:05:6B:88:0B:1D:08:00:A9:60"
       ]
     }
   }
