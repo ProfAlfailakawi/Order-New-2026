@@ -578,9 +578,6 @@ struct TabsShell: View {
         TabView(selection: Binding(get: { selection }, set: choose)) {
             ForEach(model.tabs) { item in
                 OrderContent(model: model, id: item.id, placement: .tabs, stopsAtBottomBar: true)
-                    // Only over the home (first) tab, and only while the page really is on it: never over the cart,
-                    // checkout, payment or tracking.
-                    .modifier(AppQuickAccessTipModifier(shown: item.id == model.tabs.first?.id && item.id == "menu" && model.active == item.id))
                     .tabItem { Label(item.label, systemImage: ShellSymbols.symbol(for: item.id)) }
                     .tag(item.id)
                     .badge(item.badge)
@@ -599,7 +596,6 @@ struct TabsShell: View {
             } else {
                 selection = ShellScript.moreID
                 morePath = [r.id]
-                retireQuickAccessTip()
             }
         }
     }
@@ -611,7 +607,7 @@ struct TabsShell: View {
         }
         selection = new
         selectionHaptic()
-        if new == ShellScript.moreID { morePath = []; retireQuickAccessTip() } else { model.openDestination(new) }
+        if new == ShellScript.moreID { morePath = [] } else { model.openDestination(new) }
     }
 
     /// The page moved on its own (a card, a link): the tab follows, without navigating again.
@@ -644,6 +640,9 @@ struct MoreView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
+                // The first-use hint is an ordinary row at the top of this list: it never covers the menu, the cart,
+                // checkout, payment, tracking, a bar or the tab bar.
+                AppQuickAccessTipRow()
                 ForEach(model.grouped(model.moreItems), id: \.title) { g in
                     Section(g.title) {
                         ForEach(g.items) { item in
@@ -668,6 +667,10 @@ struct MoreView: View {
                 }
             }
             .navigationTitle("المزيد")
+            // Shown once (MaxDisplayCount 1), and done for good once the list has been seen. onAppear also
+            // covers an app that reopens with «المزيد» already selected, where no tab change fires.
+            .onAppear { AppQuickAccessTipRow.markSeen() }
+            .onDisappear { AppQuickAccessTipRow.done() }
             .navigationDestination(for: String.self) { id in
                 OrderContent(model: model, id: id, placement: .stack, stopsAtBottomBar: true, embedded: true)
                     .navigationTitle(model.label(for: id))
@@ -943,42 +946,41 @@ enum ShellDebug {
 }
 #endif
 
-// MARK: - One-time hint about «المزيد»
+// MARK: - First-use hint («أقسام إضافية»)
 //
-// Drawn inline (a `TipView`) inside the home tab's own page only, just above the tab bar's safe area: it is not a popover, so it never
-// covers or re-lays the bar and can never hold up a `.sheet`. It shows once, and is retired for good when the person closes it
-// or opens «المزيد».
+// The hint is an inline row at the top of the «المزيد» list. It never covers a page (menu, cart, checkout, payment,
+// tracking), a navigation bar or the tab bar, and — not being a presentation — can never hold up a `.sheet`. It is shown
+// once (`MaxDisplayCount(1)`) and retired for good when closed, tapped, or once the list has been seen.
 
 @available(iOS 17.0, *)
 private struct AppQuickAccessTip: Tip {
     var title: Text { Text("أقسام إضافية") }
-    var message: Text? { Text("تابع الطلبات والعناوين وسجل الشراء من أقسام التطبيق.") }
+    var message: Text? { Text("هنا تتبّع الطلبات والعناوين وسجل الشراء وبقية الأقسام.") }
     var image: Image? { Image(systemName: "ellipsis.circle") }
-    var options: [TipOption] { Tips.MaxDisplayCount(1) }
-
-    /// The person found the destination (or it was opened for them): the hint has done its job.
-    static func retire() { AppQuickAccessTip().invalidate(reason: .actionPerformed) }
+    var options: [TipOption] { [Tips.MaxDisplayCount(1)] }
 }
 
-private func retireQuickAccessTip() {
-    if #available(iOS 17.0, *) { AppQuickAccessTip.retire() }
-}
+struct AppQuickAccessTipRow: View {
+    private static let seenKey = "AppQuickAccessTipSeen"
 
-private struct AppQuickAccessTipModifier: ViewModifier {
-    let shown: Bool
-    @ViewBuilder
-    func body(content: Content) -> some View {
+    var body: some View {
         if #available(iOS 17.0, *) {
-            content.overlay(alignment: .bottom) {
-                // Empty (no size, no touches) whenever the tip is not being shown.
-                if shown {
-                    TipView(AppQuickAccessTip())
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 8)
-                }
-            }
-        } else {
-            content
+            TipView(AppQuickAccessTip())
+                .onTapGesture { Self.done() }
+                .listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 4, trailing: 8))
+                .listRowBackground(Color.clear)
         }
+    }
+
+    /// The list is on screen. If it was already seen in an earlier run (the app reopened with «المزيد»
+    /// selected), the hint is finished now; otherwise this first showing is its one display.
+    static func markSeen() {
+        if UserDefaults.standard.bool(forKey: seenKey) { done() }
+        UserDefaults.standard.set(true, forKey: seenKey)
+    }
+
+    /// Closed, tapped or seen: never show it again.
+    static func done() {
+        if #available(iOS 17.0, *) { AppQuickAccessTip().invalidate(reason: .actionPerformed) }
     }
 }

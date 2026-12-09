@@ -145,6 +145,8 @@ final class OrderNative: ObservableObject {
     @Published var searchSeed: String?
     /// A phone the tracking screen should look up as soon as it opens (set after an order, or by a link).
     @Published var trackSeed: String?
+    /// One of the person's own orders (id or number) to open on «طلباتي» (a widget's «تتبّع», Siri, Spotlight, the Live Activity).
+    @Published var trackOrderSeed: String?
     private var requestTask: Task<Void, Never>?
 
     var api: KitAPI { session.api }
