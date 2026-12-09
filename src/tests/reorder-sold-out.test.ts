@@ -35,7 +35,23 @@ describe('reorder skips sold-out dishes', () => {
     const body = src.slice(start, src.indexOf('const addToCart =', start));
     expect(body).toContain('isReorderable(product)');
     expect(body).toContain('soldOutSkippedDesc(result.soldOutNames)');
-    expect(body.match(/!isSoldOut\(p\)/g)?.length).toBe(2);
+    // top-seller fallback: same rule (hidden/sold-out never suggested)
+    expect(body.match(/isReorderable\(p\) &&/g)?.length).toBe(2);
+    expect(body).not.toContain('isHidden !== false');
+  });
+
+  it('?reorder= link handler uses the shared rule and notice', () => {
+    const src = readFileSync(resolve(__dirname, '../pages/CustomerSite.tsx'), 'utf8');
+    const start = src.indexOf('const reorderId = searchParams.get("reorder")');
+    const body = src.slice(start, src.indexOf('const handleZeroClickOrder = async', start));
+    expect(body).toContain('isReorderable(product)');
+    expect(body).toContain('soldOutSkippedDesc(soldOutNames)');
+  });
+
+  it('hidden products are never reorderable (isHidden true means hidden)', () => {
+    expect(isReorderable({ id: 'a', isHidden: true })).toBe(false);
+    expect(isReorderable({ id: 'a', isHidden: false })).toBe(true);
+    expect(isReorderable({ id: 'a' })).toBe(true);
   });
 });
 

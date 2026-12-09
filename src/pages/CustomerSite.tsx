@@ -3948,16 +3948,12 @@ export default function CustomerSite() {
               const orderToReorder = data[0];
               const newCart: OrderItem[] = [];
               let someItemsMissing = false;
+              const soldOutNames: string[] = [];
               for (const item of orderToReorder.items || []) {
                 const product = products.find(
                   (p: any) => p.id === item.productId || p.id === item.id,
                 );
-                if (
-                  product &&
-                  product.isActive !== false &&
-                  product.isHidden !== true &&
-                  product.visible !== false
-                ) {
+                if (product && isReorderable(product)) {
                   newCart.push({
                     ...item,
                     quantity: Math.max(item.quantity, product.minOrderQty || 1),
@@ -3967,12 +3963,21 @@ export default function CustomerSite() {
                   });
                 } else {
                   someItemsMissing = true;
+                  if (product && isSoldOut(product)) soldOutNames.push(product.name || item.name);
                 }
               }
               if (newCart.length > 0) {
                 setCart(newCart);
                 setIsCheckout(true);
-                if (someItemsMissing) {
+                if (someItemsMissing && soldOutNames.length > 0) {
+                  const desc = soldOutSkippedDesc(soldOutNames);
+                  setTimeout(() => {
+                    setPsychMessage({
+                      title: "بعض الأصناف تغيرت!",
+                      desc,
+                    });
+                  }, 800);
+                } else if (someItemsMissing) {
                   setTimeout(() => {
                     setPsychMessage({
                       title: "بعض الأصناف تغيرت!",
@@ -4274,10 +4279,7 @@ export default function CustomerSite() {
         const bestSellers = products.filter(
           (p) =>
             (p.isTopSeller || p.category?.includes("الأكثر")) &&
-            p.isActive !== false &&
-            !isSoldOut(p) &&
-            p.visible !== false &&
-            p.isHidden !== false &&
+            isReorderable(p) &&
             (p.price || 0) < 15,
         );
         const listToUse =
@@ -4285,12 +4287,7 @@ export default function CustomerSite() {
             ? bestSellers
             : products
                 .filter(
-                  (p) =>
-                    p.isActive !== false &&
-                    !isSoldOut(p) &&
-                    p.visible !== false &&
-                    p.isHidden !== false &&
-                    (p.price || 0) < 15,
+                  (p) => isReorderable(p) && (p.price || 0) < 15,
                 )
                 .slice(0, 2);
 
