@@ -34,6 +34,9 @@ struct TrackScreen: View {
     @State private var seeded = false
     /// An order named from outside (widget, Siri, Spotlight, Live Activity), pushed once the screen is up.
     @State private var opened: String?
+    /// The web profile's tabs: «اختياراتي» / «عناويني» / «مزايا العضوية».
+    @State private var profileTab = 0
+    @State private var showAllProfile = false
 
     var body: some View {
         OStack {
@@ -152,6 +155,7 @@ struct TrackScreen: View {
                 if stale { KitStaleBanner(savedAt: savedAt, reason: data.track.staleReason) { Task { await search(force: true) } } }
                 membership
                 let orders = OOrders.sorted(payload.orders)
+                if !orders.isEmpty { profileCard(orders) }
                 if orders.isEmpty {
                     KitEmptyView(symbol: "shippingbox", title: en ? "No orders for this number yet" : "ما لقينا طلبات لهذا الرقم",
                                  message: en ? "Check the number, or order something from the menu." : "تأكد من الرقم، أو اطلب من المنيو.",
@@ -206,6 +210,117 @@ struct TrackScreen: View {
             }
             .accessibilityElement(children: .combine)
             .kitReveal()
+        }
+    }
+
+    // MARK: Profile (the web's «اختياراتي» / «عناويني» / «مزايا العضوية» and the diwaniya call)
+
+    private func profileCard(_ orders: [OOrder]) -> some View {
+        VStack(alignment: .leading, spacing: KitTheme.Space.m) {
+            Picker(en ? "Profile" : "الملف", selection: $profileTab) {
+                Text(en ? "My picks" : "اختياراتي").tag(0)
+                Text(en ? "My addresses" : "عناويني").tag(1)
+                Text(en ? "Benefits" : "مزايا العضوية").tag(2)
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: profileTab) { _ in showAllProfile = false }
+            switch profileTab {
+            case 0: picksList(orders)
+            case 1: addressList(orders)
+            default: benefitsList
+            }
+            if data.profile.value?.squad?.name.isEmpty ?? true {
+                // The diwaniya lives on the web's main card: the same link the web's track page uses.
+                Button { native.openWebPage("menu") } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "person.3.fill").foregroundStyle(OTheme.gold).frame(width: 40, height: 40)
+                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(OTheme.goldFill.opacity(0.16)))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(en ? "Join a diwaniya" : "انضم لديوانية").font(.subheadline.weight(.bold)).foregroundStyle(KitTheme.textPrimary)
+                            Text(en ? "or start your own" : "أو أسس ديوانيتك").font(.caption).foregroundStyle(KitTheme.textSecondary)
+                        }
+                        Spacer(minLength: 6)
+                        Image(systemName: en ? "chevron.right" : "chevron.left").font(.footnote.weight(.bold)).foregroundStyle(KitTheme.textSecondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(KitPress())
+                .accessibilityHint(en ? "Opens the diwaniya on the website inside the app" : "يفتح الديوانية من الموقع داخل التطبيق")
+            }
+        }
+        .kitCard()
+    }
+
+    private func moreButton(_ total: Int) -> some View {
+        Group {
+            if total > 3 {
+                Button(showAllProfile ? (en ? "Show less" : "عرض أقل") : (en ? "Show more (\(total - 3))" : "عرض المزيد (\(total - 3))")) { showAllProfile.toggle() }
+                    .font(.footnote.weight(.bold)).foregroundStyle(OTheme.gold).frame(maxWidth: .infinity, minHeight: 44)
+            }
+        }
+    }
+
+    private func picksList(_ orders: [OOrder]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(showAllProfile ? orders : Array(orders.prefix(3))) { o in
+                NavigationLink(value: OrderRoute(id: o.id)) {
+                    HStack(spacing: 10) {
+                        Text(verbatim: OText.isolate(OOrders.summary(o))).font(.subheadline.weight(.semibold)).foregroundStyle(KitTheme.textPrimary).lineLimit(2)
+                        Spacer(minLength: 6)
+                        KitChip(text: o.ref, tint: KitTheme.textSecondary)
+                    }
+                    .padding(10).frame(minHeight: 44)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(KitTheme.surfaceRaised))
+                }
+                .buttonStyle(.plain)
+            }
+            moreButton(orders.count)
+        }
+    }
+
+    private func addressList(_ orders: [OOrder]) -> some View {
+        let all = OOrders.addresses(orders, english: en)
+        return VStack(alignment: .leading, spacing: 8) {
+            if all.isEmpty {
+                Text(en ? "Your addresses appear after your first order." : "تظهر عناوينك بعد أول طلب مكتمل").font(.footnote).foregroundStyle(KitTheme.textSecondary)
+            }
+            ForEach(showAllProfile ? all : Array(all.prefix(3)), id: \.self) { a in
+                Label { Text(verbatim: OText.isolate(a)).font(.subheadline).foregroundStyle(KitTheme.textPrimary).fixedSize(horizontal: false, vertical: true) }
+                    icon: { Image(systemName: "mappin").foregroundStyle(OTheme.gold) }
+                    .padding(10).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(KitTheme.surfaceRaised))
+            }
+            moreButton(all.count)
+            if let squad = data.profile.value?.squad, !squad.name.isEmpty {
+                Label(en ? "Your diwaniya: \(squad.name)" : "ديوانيتك: \(squad.name)", systemImage: "person.3").font(.footnote.weight(.semibold)).foregroundStyle(KitTheme.textPrimary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var benefitsList: some View {
+        let profile = data.profile.value
+        let tiers = ((profile?.tiers.isEmpty ?? true) ? OLoyalty.fallbackTiers : profile!.tiers).sorted { $0.minPoints < $1.minPoints }
+        let current = profile?.points.map { OLoyalty.compute(points: $0, tiers: profile?.tiers ?? []).current.name }
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(tiers, id: \.name) { t in
+                let active = t.name == current
+                HStack(alignment: .top, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(verbatim: t.name).font(.subheadline.weight(.bold))
+                            if active { KitChip(text: en ? "Current" : "الحالي", tint: OTheme.goldFill, filled: true).foregroundStyle(Color(kitHex: "#14291F")) }
+                        }
+                        if !t.benefit.isEmpty { Text(verbatim: t.benefit).font(.caption).fixedSize(horizontal: false, vertical: true).opacity(0.8) }
+                    }
+                    Spacer(minLength: 6)
+                    Text(verbatim: "\(Int(t.minPoints)) " + (en ? "pts" : "نقطة")).font(.caption.weight(.bold).monospacedDigit())
+                }
+                .foregroundStyle(active ? Color.white : KitTheme.textPrimary)
+                .padding(12)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(active ? AnyShapeStyle(OTheme.action) : AnyShapeStyle(KitTheme.surfaceRaised)))
+                .accessibilityElement(children: .combine)
+            }
         }
     }
 }
@@ -293,7 +408,9 @@ struct OrderDetailScreen: View {
                 itemsCard(o)
                 totalsCard(o)
                 if !o.splits.isEmpty { splitsCard(o) }
+                if !o.notes.isEmpty { notesCard(o) }
                 addressCard(o)
+                if o.paid { invoiceCard(o) }
                 actions(o)
             }
             .padding(KitTheme.Space.l).oReadable(720)
@@ -416,16 +533,68 @@ struct OrderDetailScreen: View {
         .frame(maxWidth: .infinity, alignment: .leading).kitCard()
     }
 
+    private func notesCard(_ o: OOrder) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            OSectionHeader(title: en ? "Order notes" : "ملاحظات الطلب", symbol: "note.text")
+            Text(verbatim: OText.isolate(o.notes)).font(.subheadline).foregroundStyle(KitTheme.textPrimary).fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).kitCard()
+    }
+
+    /// The web's «معلومات العميل والتوصيل»: name and phone, then the area and every labelled field.
     @ViewBuilder
     private func addressCard(_ o: OOrder) -> some View {
-        let line = o.address.line(english: en)
-        if !line.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                OSectionHeader(title: en ? "Delivery address" : "عنوان التوصيل", symbol: "mappin.and.ellipse")
-                Text(verbatim: OText.isolate(line)).font(.subheadline).foregroundStyle(KitTheme.textSecondary).fixedSize(horizontal: false, vertical: true)
+        let a = o.address
+        let head = [a.region, a.block.isEmpty ? "" : (en ? "Block " : "قطعة ") + a.block].filter { !$0.isEmpty }.joined(separator: en ? ", " : "، ")
+        let fields: [(String, String)] = [
+            (en ? "Street" : "شارع", a.street), (en ? "House" : "منزل", a.building), (en ? "Avenue" : "جادة", a.avenue),
+            (en ? "Floor" : "دور", a.floor), (en ? "Apartment" : "شقة", a.apartment)
+        ].filter { !$0.1.isEmpty }
+        if !head.isEmpty || !o.addressText.isEmpty || !o.name.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                OSectionHeader(title: en ? "Customer and delivery" : "معلومات العميل والتوصيل", symbol: "mappin.and.ellipse")
+                if !o.name.isEmpty || !o.phone.isEmpty {
+                    HStack {
+                        Text(verbatim: OText.isolate(o.name)).font(.subheadline.weight(.bold)).foregroundStyle(KitTheme.textPrimary)
+                        Spacer(minLength: 8)
+                        Text(verbatim: o.phone).font(.footnote.monospaced()).foregroundStyle(KitTheme.textSecondary).environment(\.layoutDirection, .leftToRight)
+                    }
+                    Divider()
+                }
+                if !head.isEmpty || !o.addressText.isEmpty {
+                    Label { Text(verbatim: OText.isolate(head.isEmpty ? o.addressText : head)).font(.subheadline).foregroundStyle(KitTheme.textPrimary).fixedSize(horizontal: false, vertical: true) }
+                        icon: { Image(systemName: "mappin").foregroundStyle(OTheme.gold) }
+                }
+                if !fields.isEmpty {
+                    LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], alignment: .leading, spacing: 6) {
+                        ForEach(fields, id: \.0) { f in
+                            Text(verbatim: "\(f.0): " + OText.isolate(f.1)).font(.caption).foregroundStyle(KitTheme.textSecondary)
+                        }
+                    }
+                }
+                if !o.addressExtra.isEmpty {
+                    Text(verbatim: (en ? "Extras: " : "إضافات: ") + OText.isolate(o.addressExtra)).font(.caption).foregroundStyle(KitTheme.textSecondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading).kitCard()
         }
+    }
+
+    /// Paid orders: share the invoice from the share sheet (WhatsApp, Messages, Notes…), or open the web invoice for PDF / print.
+    private func invoiceCard(_ o: OOrder) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            OSectionHeader(title: en ? "Invoice" : "الفاتورة", symbol: "doc.text")
+            ShareLink(item: OOrders.invoiceText(o, english: en)) {
+                Label(en ? "Share the invoice" : "مشاركة الفاتورة", systemImage: "square.and.arrow.up")
+                    .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 46)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(KitTheme.surfaceRaised))
+            }
+            .foregroundStyle(KitTheme.accent)
+            OSecondaryButton(title: en ? "PDF / print on the web" : "إنشاء / طباعة PDF من الموقع", symbol: "printer") {
+                Task { await data.openOnWeb(orderID: o.id) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).kitCard()
     }
 
     private func actions(_ o: OOrder) -> some View {

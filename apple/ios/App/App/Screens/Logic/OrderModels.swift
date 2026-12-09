@@ -88,23 +88,35 @@ struct OProduct: Codable, Equatable, Hashable, Identifiable {
     var featured: Bool
     var prep: String
     var hasImage: Bool
+    /// The page's «نفذت الكمية»: shown, but never added to the cart (the page refuses it too).
+    var outOfStock: Bool
+    /// The page's «حسب سعر السوق»: no fixed price on the menu.
+    var marketPrice: Bool
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
         id = c.lenient(.id, ""); name = c.lenient(.name, ""); nameEn = c.lenient(.nameEn, ""); price = c.money(.price)
+        outOfStock = c.lenient(.outOfStock, false); marketPrice = c.lenient(.marketPrice, false) || !(price > 0)
         category = c.lenient(.category, ""); options = c.lenient(.options, []); extras = c.lenient(.extras, [])
         hasAddons = c.lenient(.hasAddons, false); minOrderQty = max(1, c.lenient(.minOrderQty, 1)); isNew = c.lenient(.isNew, false)
         featured = c.lenient(.featured, false); prep = c.lenient(.prep, ""); hasImage = c.lenient(.hasImage, false)
     }
     init(id: String, name: String, nameEn: String = "", price: Double, category: String = "", options: [String] = [], extras: [OExtra] = [],
-         hasAddons: Bool = false, minOrderQty: Int = 1, isNew: Bool = false, featured: Bool = false, prep: String = "", hasImage: Bool = false) {
+         hasAddons: Bool = false, minOrderQty: Int = 1, isNew: Bool = false, featured: Bool = false, prep: String = "", hasImage: Bool = false,
+         outOfStock: Bool = false, marketPrice: Bool = false) {
         self.id = id; self.name = name; self.nameEn = nameEn; self.price = price; self.category = category; self.options = options; self.extras = extras
         self.hasAddons = hasAddons; self.minOrderQty = minOrderQty; self.isNew = isNew; self.featured = featured; self.prep = prep; self.hasImage = hasImage
+        self.outOfStock = outOfStock; self.marketPrice = marketPrice || !(price > 0)
     }
-    enum K: String, CodingKey { case id, name, nameEn, price, category, options, extras, hasAddons, minOrderQty, isNew, featured, prep, hasImage }
+    enum K: String, CodingKey { case id, name, nameEn, price, category, options, extras, hasAddons, minOrderQty, isNew, featured, prep, hasImage, outOfStock, marketPrice }
 
     /// Goes straight into the cart: nothing to choose, nothing the page could refuse.
-    var isQuickAdd: Bool { options.isEmpty && extras.isEmpty && !hasAddons && minOrderQty <= 1 && price > 0 }
+    var isQuickAdd: Bool { !outOfStock && options.isEmpty && extras.isEmpty && !hasAddons && minOrderQty <= 1 && price > 0 }
+
+    /// The price line the page shows on the card: the price, or «حسب سعر السوق».
+    func priceLabel(english: Bool) -> String {
+        marketPrice ? (english ? "Market price" : "حسب سعر السوق") : OMoney.format(price, english: english)
+    }
 }
 
 struct OStore: Codable, Equatable {
@@ -137,16 +149,31 @@ struct OMenuPayload: Codable, Equatable {
     var products: [OProduct]
     var top: [String]
     var freeDeliveryThreshold: Double
+    /// The page's «بيانات السجل التجاري» (trade name and registration number).
+    var legal: OLegal?
 
-    init(store: OStore = OStore(), company: String = "", categories: [OCategory] = [], products: [OProduct] = [], top: [String] = [], freeDeliveryThreshold: Double = 0) {
+    init(store: OStore = OStore(), company: String = "", categories: [OCategory] = [], products: [OProduct] = [], top: [String] = [], freeDeliveryThreshold: Double = 0, legal: OLegal? = nil) {
         self.store = store; self.company = company; self.categories = categories; self.products = products; self.top = top; self.freeDeliveryThreshold = freeDeliveryThreshold
+        self.legal = legal
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
         store = c.lenient(.store, OStore()); company = c.lenient(.company, ""); categories = c.lenient(.categories, [])
         products = c.lenient(.products, []); top = c.lenient(.top, []); freeDeliveryThreshold = c.money(.freeDeliveryThreshold)
+        legal = (try? c.decode(OLegal.self, forKey: .legal)).flatMap { $0.tradeName.isEmpty && $0.registration.isEmpty ? nil : $0 }
     }
-    enum K: String, CodingKey { case store, company, categories, products, top, freeDeliveryThreshold }
+    enum K: String, CodingKey { case store, company, categories, products, top, freeDeliveryThreshold, legal }
+}
+
+struct OLegal: Codable, Equatable {
+    var tradeName: String
+    var registration: String
+    init(tradeName: String = "", registration: String = "") { self.tradeName = tradeName; self.registration = registration }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: K.self)
+        tradeName = c.lenient(.tradeName, ""); registration = c.lenient(.registration, "")
+    }
+    enum K: String, CodingKey { case tradeName, registration }
 }
 
 struct OIDList: Codable, Equatable {
@@ -317,6 +344,10 @@ struct OCheckoutState: Codable, Equatable {
     var discount: Double
     var total: Double
     var points: Int
+    /// «النقاط المتوقعة من هذا الطلب».
+    var expectedPoints: Int
+    /// The membership tier the page shows beside the balance ("" for the first tier).
+    var tier: String
     var locked: Bool
     var promo: OPromo?
     var store: OStore
@@ -324,12 +355,13 @@ struct OCheckoutState: Codable, Equatable {
     var lastOrder: OLastOrder?
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
+        expectedPoints = Int(c.money(.expectedPoints)); tier = c.lenient(.tier, "")
         phone = c.lenient(.phone, ""); name = c.lenient(.name, ""); notes = c.lenient(.notes, ""); address = c.lenient(.address, OAddress())
         hasPin = c.lenient(.hasPin, false); deliveryFee = c.money(.deliveryFee); itemsTotal = c.money(.itemsTotal); discount = c.money(.discount)
         total = c.money(.total); points = Int(c.money(.points)); locked = c.lenient(.locked, false); promo = try? c.decode(OPromo.self, forKey: .promo)
         store = c.lenient(.store, OStore()); freeDeliveryThreshold = c.money(.freeDeliveryThreshold); lastOrder = try? c.decode(OLastOrder.self, forKey: .lastOrder)
     }
-    enum K: String, CodingKey { case phone, name, notes, address, hasPin, deliveryFee, itemsTotal, discount, total, points, locked, promo, store, freeDeliveryThreshold, lastOrder }
+    enum K: String, CodingKey { case phone, name, notes, address, hasPin, deliveryFee, itemsTotal, discount, total, points, expectedPoints, tier, locked, promo, store, freeDeliveryThreshold, lastOrder }
 }
 
 struct ORegion: Codable, Equatable, Identifiable, Hashable {
@@ -419,22 +451,28 @@ struct OOrder: Codable, Equatable, Identifiable, Hashable {
     var invoiceId: String
     var createdAt: String
     var name: String
+    var phone: String
+    var notes: String
     var status: OStatus
     var total: Double
     var itemsTotal: Double
     var deliveryFee: Double
     var paid: Bool
     var address: OAddress
+    /// The address's «إضافات» line, and the whole address when the order kept it as one line of text.
+    var addressExtra: String
+    var addressText: String
     var items: [OOrderItem]
     var splits: [OSplit]
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
         id = c.lenient(.id, ""); ref = c.lenient(.ref, ""); invoiceId = c.lenient(.invoiceId, ""); createdAt = c.lenient(.createdAt, ""); name = c.lenient(.name, "")
+        phone = c.lenient(.phone, ""); notes = c.lenient(.notes, ""); addressExtra = c.lenient(.addressExtra, ""); addressText = c.lenient(.addressText, "")
         status = c.lenient(.status, OStatus())
         total = c.money(.total); itemsTotal = c.money(.itemsTotal); deliveryFee = c.money(.deliveryFee); paid = c.lenient(.paid, false)
         address = c.lenient(.address, OAddress()); items = c.lenient(.items, []); splits = c.lenient(.splits, [])
     }
-    enum K: String, CodingKey { case id, ref, invoiceId, createdAt, name, status, total, itemsTotal, deliveryFee, paid, address, items, splits }
+    enum K: String, CodingKey { case id, ref, invoiceId, createdAt, name, phone, notes, status, total, itemsTotal, deliveryFee, paid, address, addressExtra, addressText, items, splits }
 }
 
 struct OTrackPayload: Codable, Equatable {

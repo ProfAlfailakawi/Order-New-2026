@@ -235,6 +235,13 @@ final class OrderNative: ObservableObject {
         ShellModel.shared.openDestination(OPageData.normalize(id))
     }
 
+    /// A web-only feature (the diwaniya, the AI mood search, the map pin, the PDF invoice): the page goes to that destination's
+    /// root and stays on screen there, inside the app, with «الشاشة الأصلية» to come back.
+    func openWebPage(_ id: String) {
+        ShellModel.shared.openDestination(OPageData.normalize(id))
+        forceWeb(id)
+    }
+
     func openMenu() { KitHaptics.select(); ShellModel.shared.openDestination("menu") }
     func openCart() { KitHaptics.select(); ShellModel.shared.openDestination("cart") }
     func openTrack() { KitHaptics.select(); ShellModel.shared.openDestination("track") }

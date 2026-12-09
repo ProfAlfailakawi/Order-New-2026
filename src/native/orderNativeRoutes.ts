@@ -8,6 +8,7 @@ import { getMissingAddressFields, isValidKuwaitPhone, REQUIRED_ADDRESS_FIELDS } 
 import { json, type NativeRequestInput, type NativeRequestResult } from './nativeData';
 import { applyAction, sanitizeSelection, selectionItem, selectionView, initialSelection, type SelectionAction } from './productSelection';
 import { deriveOrderStatus, orderReference, safeSplits } from './orderStatus';
+import { COMMERCIAL_REGISTRATION_NUMBER, LEGAL_TRADE_NAME_AR } from '../lib/legalIdentity';
 
 const KUWAIT_PHONE_ERROR = 'رقم التلفون لازم يكون كويتي: 8 أرقام يبدأ بـ 2 أو 4 أو 5 أو 6 أو 9';
 const clip = (v: unknown, n: number) => String(v ?? '').slice(0, n);
@@ -54,7 +55,14 @@ export type MenuCtx = {
   fetchJson: (path: string, init?: RequestInit) => Promise<any>;
   /** Same-origin page fetch for the APNs token lifecycle API. */
   postJson?: (path: string, body: Record<string, unknown>) => Promise<NativeRequestResult>;
+  /** مستوى العضوية كما تحسبه الصفحة (`getLoyaltyTier`). */
+  tierOf?: (points: number) => any;
 };
+
+/** نفس شرط الويب: منتج «نفذت الكمية» أو موقوف لا يُضاف للسلة. */
+export const isUnavailable = (p: any): boolean => !p || p.isOutOfStock === true || p.isActive === false;
+/** نفس شرط الويب: السعر صفر يعني «حسب سعر السوق». */
+export const isMarketPrice = (p: any): boolean => !(Number(p?.price) > 0);
 
 const findProduct = (ctx: MenuCtx, id: string) => ctx.products.find((p: any) => String(p?.id) === id) || ctx.topProducts.find((p: any) => String(p?.id) === id);
 
@@ -73,6 +81,8 @@ function menuProduct(p: any) {
     featured: p.isMenuFeatured === true || p.featuredInMenu === true,
     prep: clip(p.preparationInstructions, 200),
     hasImage: !!imageOf(p),
+    outOfStock: isUnavailable(p),
+    marketPrice: isMarketPrice(p),
   };
 }
 
@@ -108,12 +118,23 @@ function checkoutState(ctx: MenuCtx) {
     discount: ctx.discountAmount,
     total: ctx.total,
     points: Number(ctx.customerPoints) || 0,
+    // نفس سطر الصفحة «النقاط المتوقعة من هذا الطلب» ومستوى «رصيد نقاطك».
+    expectedPoints: Math.max(0, Math.floor(Number(ctx.itemsTotal) || 0)),
+    tier: tierName(ctx),
     locked: !!ctx.isLocked,
     promo: ctx.appliedPromo ? { code: String(ctx.appliedPromo.code || ''), type: String(ctx.appliedPromo.type || ''), value: Number(ctx.appliedPromo.value) || 0 } : null,
     store: ctx.store,
     freeDeliveryThreshold: Number(ctx.settings?.freeDeliveryThreshold || ctx.settings?.freeDeliveryLimit || 0),
     lastOrder: ctx.historicalOrdersCount > 1 && lastCount > 0 ? { count: lastCount, total: Number(last?.total || last?.amount || 0) } : null,
   };
+}
+
+function tierName(ctx: MenuCtx): string {
+  if (!ctx.tierOf) return '';
+  try {
+    const t = ctx.tierOf(Number(ctx.customerPoints) || 0);
+    return Number(t?.minPoints) > 0 ? clip(t?.name, 40) : '';
+  } catch { return ''; }
 }
 
 /** نفس شروط زر «ادفع الآن» في خطوة العنوان، بنفس ترتيبها ونصوصها. */
@@ -161,6 +182,7 @@ export async function routeMenuRequest(input: NativeRequestInput, ctx: MenuCtx):
         products: list.map(menuProduct),
         top: ctx.topProducts.map((p: any) => String(p?.id)).filter(Boolean),
         freeDeliveryThreshold: Number(ctx.settings?.freeDeliveryThreshold || 0),
+        legal: { tradeName: LEGAL_TRADE_NAME_AR, registration: COMMERCIAL_REGISTRATION_NUMBER },
       });
     }
     if (path === '/native/menu/search') {
@@ -211,6 +233,7 @@ export async function routeMenuRequest(input: NativeRequestInput, ctx: MenuCtx):
     if (path === '/native/cart/add') {
       const product = findProduct(ctx, clip(body.productId, 160));
       if (!product) return bad('NOT_FOUND', 404);
+      if (isUnavailable(product)) return json(409, { error: 'نفذت الكمية', code: 'OUT_OF_STOCK' });
       if (!ctx.store.isOpen) return json(403, { error: ctx.store.message || 'المطعم مغلق حالياً', code: 'STORE_CLOSED' });
       const full = ctx.normalizeProduct(product);
       const state = sanitizeSelection(body.state, full);
@@ -314,6 +337,8 @@ export function slimOrder(order: any, statusText: (o: any) => string) {
     invoiceId: String(order?.invoiceId || ''),
     createdAt: String(order?.createdAt || order?.date || ''),
     name: String(order?.customerName || ''),
+    phone: digits(order?.customerPhone || order?.phone).slice(-8),
+    notes: clip(order?.notes || order?.generalNotes, 500),
     status,
     total: order?.deliveryType === 'free' ? itemsTotal : Number(order?.total) || 0,
     itemsTotal,
@@ -323,6 +348,8 @@ export function slimOrder(order: any, statusText: (o: any) => string) {
       region: String(addr.region || ''), block: String(addr.block || ''), street: String(addr.street || ''), avenue: String(addr.avenue || ''),
       building: String(addr.building || ''), floor: String(addr.floor || ''), apartment: String(addr.apartment || ''),
     },
+    addressExtra: clip(addr.extraDetails, 300),
+    addressText: typeof order?.address === 'string' ? clip(order.address, 300) : '',
     items: items.map((i: any) => ({
       name: String(i?.name || i?.productName || i?.product?.name || ''),
       qty: Math.max(1, Number(i?.quantity) || 1),

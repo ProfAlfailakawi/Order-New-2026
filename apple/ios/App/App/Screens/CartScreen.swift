@@ -119,19 +119,118 @@ struct CartScreen: View {
         let checkout = data.checkout.value
         return ScrollView {
             VStack(alignment: .leading, spacing: KitTheme.Space.l) {
+                stepsBar
+                if let checkout, checkout.locked, !checkout.name.isEmpty { greeting(checkout) }
                 if let hint = OCheckout.freeDeliveryHint(itemsTotal: cart.itemsTotal, threshold: cart.freeDeliveryThreshold) { freeDeliveryCard(hint) }
                 linesCard(cart)
                 promoCard(cart)
                 if let problem { OProblemBanner(message: problem) }
                 OSectionHeader(title: en ? "Delivery" : "التوصيل", symbol: "shippingbox")
+                if let last = checkout?.lastOrder { sameOrderCard(last) }
                 deliveryCard(checkout)
                 totalsCard(cart, checkout)
+                if let checkout { pointsCard(checkout) }
                 payBlock(cart, checkout)
             }
             .padding(KitTheme.Space.l).oReadable(720)
         }
         .scrollDismissesKeyboard(.interactively)
         .refreshable { await reload() }
+        .confirmationDialog(en ? "Replace your cart with your last order?" : "نبدّل سلتك بطلبك السابق؟", isPresented: $confirmSame, titleVisibility: .visible) {
+            Button(en ? "Same as last time" : "جهز نفس الطلب") {
+                Task {
+                    if let e = await data.sameOrder() { KitHaptics.error(); problem = e } else { KitHaptics.success(); toast = en ? "Your last order is back in the cart" : "رجّعنا طلبك السابق للسلة" }
+                }
+            }
+            Button(en ? "Cancel" : "إلغاء", role: .cancel) {}
+        }
+    }
+
+    /// The web's checkout steps: cart, delivery, payment. Payment opens on the web.
+    private var stepsBar: some View {
+        let steps = [(en ? "Cart" : "السلة", "bag"), (en ? "Delivery" : "التوصيل", "shippingbox"), (en ? "Payment" : "الدفع", "creditcard")]
+        return HStack(spacing: 6) {
+            ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+                HStack(spacing: 5) {
+                    Image(systemName: i < 2 ? "checkmark.circle.fill" : step.1).imageScale(.small)
+                    Text(step.0).font(.caption.weight(.bold)).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                .foregroundStyle(i < 2 ? OTheme.gold : KitTheme.textSecondary)
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .background(Capsule().fill(i < 2 ? OTheme.goldFill.opacity(0.14) : KitTheme.surfaceRaised))
+                if i < steps.count - 1 { Rectangle().fill(KitTheme.separator).frame(height: 1).frame(maxWidth: 24) }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(en ? "Steps: cart and delivery here, then payment on the website" : "الخطوات: السلة والتوصيل هنا، ثم الدفع في الموقع")
+    }
+
+    /// The web's «أهلاً … ذكرتنا» for a returning customer whose name the page knows.
+    private func greeting(_ c: OCheckoutState) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "hand.wave.fill").foregroundStyle(OTheme.gold).font(.title3)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: en ? "Welcome back, \(c.name)" : "أهلاً \(c.name)، ذكرتنا").font(.subheadline.weight(.bold)).foregroundStyle(KitTheme.textPrimary)
+                if c.points > 0 { Text(verbatim: en ? "\(c.points) points in your balance" : "رصيدك \(c.points) نقطة").font(.caption).foregroundStyle(KitTheme.textSecondary) }
+            }
+            Spacer(minLength: 0)
+        }
+        .kitCard(padding: KitTheme.Space.m)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// «جهز نفس الطلب»: the web offers it in the delivery step whenever there is a history.
+    private func sameOrderCard(_ last: OLastOrder) -> some View {
+        Button { KitHaptics.select(); confirmSame = true } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "arrow.counterclockwise.circle.fill").font(.title2).foregroundStyle(OTheme.gold)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(en ? "Same as last time" : "جهز نفس الطلب").font(.subheadline.weight(.bold)).foregroundStyle(KitTheme.textPrimary)
+                    Text(en ? "\(last.count) items, \(OMoney.format(last.total, english: true))" : "\(last.count) أصناف، \(OMoney.format(last.total))")
+                        .font(.caption.monospacedDigit()).foregroundStyle(KitTheme.textSecondary)
+                }
+                Spacer(minLength: 6)
+                if data.busy.contains("same") { ProgressView() }
+            }
+            .contentShape(Rectangle())
+            .kitCard(padding: KitTheme.Space.m)
+        }
+        .buttonStyle(KitPress())
+        .disabled(data.busy.contains("same"))
+    }
+
+    /// The web footer's «رصيد نقاطك» with the tier, and «النقاط المتوقعة من هذا الطلب».
+    private func pointsCard(_ c: OCheckoutState) -> some View {
+        VStack(spacing: 8) {
+            if c.points > 0 {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(en ? "Your points" : "رصيد نقاطك").font(.subheadline).foregroundStyle(KitTheme.textSecondary)
+                    if !c.tier.isEmpty { KitChip(text: (en ? "Tier " : "مستوى ") + c.tier, tint: OTheme.gold) }
+                    Spacer(minLength: 8)
+                    Text(verbatim: "\(c.points) " + (en ? "pts" : "نقطة")).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(KitTheme.textPrimary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Label(en ? "Points from this order" : "النقاط المتوقعة من هذا الطلب", systemImage: "bolt.fill").font(.subheadline).foregroundStyle(KitTheme.textSecondary)
+                Spacer(minLength: 8)
+                Text(verbatim: "+\(c.expectedPoints)").font(.subheadline.weight(.bold).monospacedDigit()).foregroundStyle(OTheme.gold)
+            }
+            .accessibilityElement(children: .combine)
+        }
+        .kitCard(padding: KitTheme.Space.m)
+    }
+
+    /// The web's map pin (Leaflet picker with the address guess): opened in place, on the same delivery step, with what is typed saved first.
+    private func openMapOnWeb() {
+        saveTask?.cancel()
+        let snapshot = form
+        Task {
+            await data.saveFields(phone: snapshot.phone, name: snapshot.name, notes: snapshot.notes, address: snapshot.address)
+            try? await native.api.sendIgnoringBody("POST", "/native/checkout/step", json: ["step": "delivery"])
+            native.forceWeb("cart")
+        }
     }
 
     private func freeDeliveryCard(_ hint: (remaining: Double, progress: Double)) -> some View {
@@ -149,6 +248,9 @@ struct CartScreen: View {
             ForEach(cart.items) { line in
                 // Largest accessibility sizes: quantity, name, price and remove stack instead of squeezing one line.
                 (typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))) {
+                    if !line.productId.isEmpty, !typeSize.isAccessibilitySize {
+                        OProductImage(product: OProduct(id: line.productId, name: line.name, price: 0, hasImage: true), corner: 12).frame(width: 52, height: 52)
+                    }
                     Text(verbatim: "\(line.qty)×").font(.subheadline.weight(.bold).monospacedDigit()).foregroundStyle(OTheme.gold).frame(minWidth: 34, alignment: .leading)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(verbatim: OText.isolate(line.name)).font(.subheadline.weight(.semibold)).foregroundStyle(KitTheme.textPrimary)
@@ -272,6 +374,8 @@ struct CartScreen: View {
                 Label(en ? "A map pin was saved on the web for this order." : "تم حفظ موقعك على الخريطة من الويب.", systemImage: "mappin.circle.fill")
                     .font(.footnote).foregroundStyle(KitTheme.success)
             }
+            OSecondaryButton(title: checkout?.hasPin == true ? (en ? "Change the map pin" : "عدّل موقعك على الخريطة") : (en ? "Pin your location on the map" : "حدّد موقعك على الخريطة"),
+                             symbol: "map") { openMapOnWeb() }
         }
         .kitCard()
     }

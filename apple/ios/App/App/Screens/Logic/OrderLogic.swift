@@ -225,6 +225,26 @@ enum OOrders {
         return parts.joined(separator: "، ") + more
     }
 
+    /// The invoice as plain text, for the share sheet (the web's «مشاركة الفاتورة» / «حفظ كـ رسالة في واتس آب»).
+    static func invoiceText(_ o: OOrder, english: Bool = false) -> String {
+        var lines: [String] = []
+        lines.append(english ? "Alturath invoice \(o.ref)" : "فاتورة التراث \(o.ref)")
+        let date = ODate.format(o.createdAt, english: english)
+        if !date.isEmpty { lines.append(date) }
+        lines.append("")
+        for i in o.items {
+            let detail = ([i.option] + i.extras).filter { !$0.isEmpty }
+            let name = detail.isEmpty ? i.name : i.name + " (" + detail.joined(separator: english ? ", " : "، ") + ")"
+            lines.append("\(i.qty)× \(name): \(OMoney.format(i.total, english: english))")
+        }
+        lines.append("")
+        lines.append((english ? "Items: " : "الأصناف: ") + OMoney.format(o.itemsTotal, english: english))
+        lines.append((english ? "Delivery: " : "التوصيل: ") + (o.deliveryFee == 0 ? (english ? "Free" : "مجاني") : OMoney.format(o.deliveryFee, english: english)))
+        lines.append((english ? "Total: " : "المجموع: ") + OMoney.format(o.total, english: english))
+        if o.paid { lines.append(english ? "Paid" : "مدفوع") }
+        return lines.joined(separator: "\n")
+    }
+
     /// Distinct saved addresses, most recent first (the page's «العناوين المحفوظة»).
     static func addresses(_ orders: [OOrder], english: Bool = false) -> [String] {
         var seen = Set<String>(); var out: [String] = []

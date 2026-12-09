@@ -112,6 +112,28 @@ final class OrderLogicTests: XCTestCase {
         XCTAssertEqual(again, m)
     }
 
+    func testSoldOutAndMarketPrice() throws {
+        let json = """
+        {"store":{"isOpen":true,"message":""},"categories":[],
+         "products":[{"id":"a","name":"دقوس","price":1,"outOfStock":true},
+                     {"id":"b","name":"سمك","price":0,"marketPrice":true},
+                     {"id":"c","name":"هريس","price":0},
+                     {"id":"d","name":"رز","price":1.5}],"top":[]}
+        """
+        let m = try decode(OMenuPayload.self, json)
+        XCTAssertTrue(m.products[0].outOfStock)
+        XCTAssertFalse(m.products[0].isQuickAdd)          // sold out never goes straight into the cart
+        XCTAssertEqual(m.products.map(\.marketPrice), [false, true, true, false])
+        XCTAssertEqual(m.products[1].priceLabel(english: false), "حسب سعر السوق")
+        XCTAssertEqual(m.products[2].priceLabel(english: true), "Market price")
+        XCTAssertEqual(m.products[3].priceLabel(english: false), "1.500 د.ك")
+        XCTAssertTrue(m.products[3].isQuickAdd)
+        // older cached menus without the flags still decode
+        XCTAssertFalse(try decode(OProduct.self, #"{"id":"x","name":"y","price":2}"#).outOfStock)
+        let again = try JSONDecoder().decode(OMenuPayload.self, from: JSONEncoder().encode(m))
+        XCTAssertEqual(again, m)
+    }
+
     func testSelectionViewDecodesAndRoundTrips() throws {
         let json = """
         {"state":{"quantity":3,"option":"حار","extras":["لبن"],"addonIds":["a1"],"addonQty":{"a1":2},"note":"بدون بصل"},"total":9.5,"unit":3.1667,"canAdd":false,
@@ -140,6 +162,29 @@ final class OrderLogicTests: XCTestCase {
         XCTAssertNil(s.promo)
         let r = try decode(ORegionsPayload.self, #"{"regions":[{"id":"1","name":"حولي","fee":1.5},{"id":2,"name":"السالمية","fee":"1"}],"freeDelivery":false}"#)
         XCTAssertEqual(r.regions.map(\.fee), [1.5, 1.0])
+    }
+
+    func testParityFieldsDecode() throws {
+        let s = try decode(OCheckoutState.self, #"{"points":600,"expectedPoints":"12","tier":"الذهبية","locked":true,"name":"سارة"}"#)
+        XCTAssertEqual(s.expectedPoints, 12)
+        XCTAssertEqual(s.tier, "الذهبية")
+        XCTAssertEqual(try decode(OCheckoutState.self, "{}").expectedPoints, 0)
+        let m = try decode(OMenuPayload.self, #"{"legal":{"tradeName":"شركة مطعم التراث الكويتي","registration":"528876"}}"#)
+        XCTAssertEqual(m.legal?.registration, "528876")
+        XCTAssertNil(try decode(OMenuPayload.self, #"{"legal":{}}"#).legal)
+        let o = try decode(OOrder.self, """
+        {"id":"A","ref":"ORD-A","name":"سارة","phone":"55512345","notes":"بدون بصل","paid":true,"total":7.5,"itemsTotal":6,"deliveryFee":1.5,
+         "address":{"region":"حولي","block":"3"},"addressExtra":"الباب الأخضر","items":[{"name":"مجبوس","qty":2,"total":6,"option":"حار"}]}
+        """)
+        XCTAssertEqual(o.notes, "بدون بصل")
+        XCTAssertEqual(o.phone, "55512345")
+        XCTAssertEqual(o.addressExtra, "الباب الأخضر")
+        let invoice = OOrders.invoiceText(o)
+        XCTAssertTrue(invoice.contains("ORD-A"))
+        XCTAssertTrue(invoice.contains("2× مجبوس (حار): 6.000 د.ك"))
+        XCTAssertTrue(invoice.contains("المجموع: 7.500 د.ك"))
+        XCTAssertTrue(invoice.contains("مدفوع"))
+        XCTAssertTrue(OOrders.invoiceText(o, english: true).contains("Total: 7.500 KWD"))
     }
 
     func testOrderDecodingAndSummary() throws {

@@ -16,6 +16,7 @@ struct MenuScreen: View {
     @State private var chosen: OProduct?
     @State private var toast: String?
     @State private var problem: String?
+    @State private var showLegal = false
 
     var body: some View {
         OStack {
@@ -26,7 +27,8 @@ struct MenuScreen: View {
                         OSearchField(text: $query, prompt: en ? "Search the menu" : "ابحث في المنيو", focusTick: native.searchTick)
                         if !menu.store.isOpen { closedBanner(menu.store) }
                         if let problem { OProblemBanner(message: problem) }
-                        if query.trimmingCharacters(in: .whitespaces).isEmpty { categoryRow(menu) }
+                        if query.trimmingCharacters(in: .whitespaces).isEmpty { categoryRow(menu) } else { aiSearchLink }
+                        if query.trimmingCharacters(in: .whitespaces).isEmpty, category == nil { diwaniyaCard }
                         content(menu)
                     }
                     .padding(KitTheme.Space.l).oReadable(1000)
@@ -74,9 +76,61 @@ struct MenuScreen: View {
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .background(Capsule().fill(Color.white.opacity(0.14)))
                 .accessibilityElement(children: .combine)
+                if let legal = menu.legal {
+                    // The web header's «بيانات السجل التجاري» (i) button.
+                    Button { withAnimation(.easeOut(duration: 0.2)) { showLegal.toggle() } } label: {
+                        Label(en ? "Commercial registration" : "بيانات السجل التجاري", systemImage: "info.circle")
+                            .font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.85))
+                            .frame(minHeight: 44, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(showLegal ? (en ? "shown" : "ظاهرة") : "")
+                    if showLegal {
+                        VStack(alignment: .leading, spacing: 2) {
+                            if !legal.tradeName.isEmpty { Text(verbatim: (en ? "Trade name: " : "الاسم التجاري: ") + legal.tradeName) }
+                            if !legal.registration.isEmpty { Text(verbatim: (en ? "Commercial registration no.: " : "رقم السجل التجاري: ") + legal.registration) }
+                        }
+                        .font(.caption).foregroundStyle(Color.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+                        .transition(.opacity)
+                    }
+                }
             }
         }
         .kitReveal()
+    }
+
+    // MARK: Web-only extras, opened inside the app
+
+    /// The web's AI mood search («شنو مزاجك اليوم؟»): offered beside the native search, it opens the web menu in place.
+    private var aiSearchLink: some View {
+        Button { native.openWebPage("menu") } label: {
+            Label(en ? "Ask the smart search on the website" : "جرّب البحث الذكي حسب مزاجك في الموقع", systemImage: "sparkles")
+                .font(.footnote.weight(.semibold)).foregroundStyle(OTheme.gold)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(en ? "Opens the website menu inside the app" : "يفتح منيو الموقع داخل التطبيق")
+    }
+
+    /// The web's diwaniya banner: your diwaniya, the leaderboard, join or start one. The hub itself stays on the web.
+    private var diwaniyaCard: some View {
+        Button { native.openWebPage("menu") } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "person.3.fill").font(.title3).foregroundStyle(OTheme.gold).frame(width: 46, height: 46)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(OTheme.goldFill.opacity(0.16)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(en ? "The diwaniya" : "الديوانية").font(.system(.subheadline, design: .serif).weight(.bold)).foregroundStyle(KitTheme.textPrimary)
+                    Text(en ? "Your diwaniya, the leaderboard, or start one with your friends" : "ديوانيتك والترتيب، أو أسس ديوانية مع ربعك")
+                        .font(.caption).foregroundStyle(KitTheme.textSecondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 6)
+                Image(systemName: en ? "chevron.right" : "chevron.left").font(.footnote.weight(.bold)).foregroundStyle(KitTheme.textSecondary)
+            }
+            .contentShape(Rectangle())
+            .kitCard(padding: KitTheme.Space.m)
+        }
+        .buttonStyle(KitPress())
+        .accessibilityHint(en ? "Opens the diwaniya on the website inside the app" : "يفتح الديوانية من الموقع داخل التطبيق")
     }
 
     private func closedBanner(_ store: OStore) -> some View {
@@ -164,14 +218,15 @@ struct MenuScreen: View {
         Button { KitHaptics.select(); chosen = p } label: {
             VStack(alignment: .leading, spacing: 8) {
                 Color.clear.aspectRatio(1.35, contentMode: .fit)
-                    .overlay(OProductImage(product: p))
+                    .overlay(OProductImage(product: p).grayscale(p.outOfStock ? 0.5 : 0))
                     .overlay(alignment: .topLeading) {
-                        if p.isNew { KitChip(text: en ? "New" : "جديد", tint: OTheme.goldFill, filled: true).foregroundStyle(Color(kitHex: "#14291F")).padding(6) }
+                        if p.isNew, !p.outOfStock { KitChip(text: en ? "New" : "جديد", tint: OTheme.goldFill, filled: true).foregroundStyle(Color(kitHex: "#14291F")).padding(6) }
                     }
+                    .overlay { if p.outOfStock { soldOutBadge } }
                 Text(verbatim: OText.isolate(p.displayName(english: en))).font(.subheadline.weight(.semibold)).foregroundStyle(KitTheme.textPrimary)
                     .multilineTextAlignment(.leading).lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 HStack(alignment: .center, spacing: 6) {
-                    Text(verbatim: p.price > 0 ? OMoney.format(p.price, english: en) : (en ? "See options" : "شوف الخيارات"))
+                    Text(verbatim: p.priceLabel(english: en))
                         .font(.footnote.weight(.bold).monospacedDigit()).foregroundStyle(OTheme.gold)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
@@ -180,10 +235,25 @@ struct MenuScreen: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .kitCard(padding: 10)
+            .opacity(p.outOfStock ? 0.75 : 1)
         }
         .buttonStyle(KitPress())
+        // Same as the page: a sold-out dish stays on the menu but does not open or go into the cart.
+        .disabled(p.outOfStock)
         .accessibilityElement(children: .combine)
-        .accessibilityHint(en ? "Opens the dish" : "يفتح تفاصيل الطبق")
+        .accessibilityValue(p.outOfStock ? (en ? "Sold out" : "نفذت الكمية") : "")
+        .accessibilityHint(p.outOfStock ? "" : (en ? "Opens the dish" : "يفتح تفاصيل الطبق"))
+    }
+
+    /// The page's red «نفذت الكمية» stamp.
+    private var soldOutBadge: some View {
+        Text(en ? "Sold out" : "نفذت الكمية")
+            .font(.footnote.weight(.black)).foregroundStyle(.white)
+            .padding(.horizontal, 14).padding(.vertical, 5)
+            .background(Capsule().fill(Color.red.opacity(0.9)))
+            .overlay(Capsule().strokeBorder(.white.opacity(0.5), lineWidth: 1))
+            .rotationEffect(.degrees(-6))
+            .shadow(color: .black.opacity(0.2), radius: 6, y: 3)
     }
 
     @ViewBuilder
@@ -201,6 +271,9 @@ struct MenuScreen: View {
             .contentShape(Rectangle())
             .disabled(!open)
             .accessibilityLabel(en ? "Add \(p.displayName(english: true)) to cart" : "أضف \(p.name) للسلة")
+        } else if p.outOfStock {
+            Image(systemName: "plus").font(.subheadline.weight(.bold)).foregroundStyle(KitTheme.textSecondary.opacity(0.5))
+                .frame(width: 36, height: 36).background(Circle().fill(KitTheme.surfaceRaised)).accessibilityHidden(true)
         } else {
             Image(systemName: "slider.horizontal.3").font(.subheadline).foregroundStyle(KitTheme.textSecondary).frame(width: 36, height: 36).accessibilityHidden(true)
         }
@@ -307,13 +380,16 @@ struct ProductSheet: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(verbatim: OText.isolate(product.displayName(english: en))).font(.system(.title3, design: .serif).weight(.bold)).foregroundStyle(KitTheme.textPrimary)
                         Spacer(minLength: 8)
-                        Text(verbatim: OMoney.format(v.unit, english: en)).font(.headline.monospacedDigit()).foregroundStyle(OTheme.gold)
+                        Text(verbatim: product.marketPrice && !(v.unit > 0) ? product.priceLabel(english: en) : OMoney.format(v.unit, english: en))
+                            .font(.headline.monospacedDigit()).foregroundStyle(OTheme.gold)
                     }
                     if !product.prep.isEmpty {
                         Label { Text(verbatim: OText.isolate(product.prep)).font(.footnote) } icon: { Image(systemName: "info.circle") }
                             .foregroundStyle(KitTheme.textSecondary)
                     }
-                    if !storeOpen {
+                    if product.outOfStock {
+                        OProblemBanner(message: en ? "Sold out. This dish cannot be added right now." : "نفذت الكمية، ما نقدر نضيف هذا الطبق حالياً.")
+                    } else if !storeOpen {
                         OProblemBanner(message: en ? "The kitchen is closed right now, so this cannot be added yet." : "المطبخ مغلق حالياً، ما نقدر نضيف الطبق للسلة.")
                     }
                     if let sheetError { OProblemBanner(message: sheetError) }
@@ -428,9 +504,9 @@ struct ProductSheet: View {
     }
 
     private func footer(_ v: OSelectionView) -> some View {
-        let canAdd = v.canAdd && storeOpen
+        let canAdd = v.canAdd && storeOpen && !product.outOfStock
         return VStack(spacing: 8) {
-            if !v.canAdd, storeOpen {
+            if !v.canAdd, storeOpen, !product.outOfStock {
                 Text(en ? "Complete the required choices to add this dish." : "كمّل الاختيارات المطلوبة عشان تضيف الطبق.")
                     .font(.footnote).foregroundStyle(KitTheme.warning).multilineTextAlignment(.center)
             }
@@ -440,7 +516,7 @@ struct ProductSheet: View {
                     Text(verbatim: "\(v.state.quantity)").font(.headline.monospacedDigit()).frame(minWidth: 28)
                     stepperButton("plus", enabled: v.state.quantity < 99) { act(["type": "quantity", "value": v.state.quantity + 1]) }
                 }
-                OPrimaryButton(title: (en ? "Add · " : "أضف · ") + OMoney.format(v.total, english: en), symbol: "bag.badge.plus", busy: adding, enabled: canAdd) { add(v) }
+                OPrimaryButton(title: v.total > 0 ? (en ? "Add · " : "أضف · ") + OMoney.format(v.total, english: en) : (en ? "Add" : "أضف"), symbol: "bag.badge.plus", busy: adding, enabled: canAdd) { add(v) }
             }
         }
         .padding(.horizontal, KitTheme.Space.l).padding(.vertical, KitTheme.Space.m)
