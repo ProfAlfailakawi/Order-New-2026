@@ -37,7 +37,7 @@ import {
   findLiveRecord,
   isUsableOrdersRead,
   liveActivityRegistrationFailure,
-  orderLiveClientKey,
+  orderLiveClientKeys,
   otherActiveOrders,
   planOrderLivePush,
   readShardArrayStrict,
@@ -1648,8 +1648,11 @@ async function findOrderForLiveActivity(orderId: string) {
 // Failed ownership checks per caller + phone and per caller, and accepted registrations per order (all in memory, per
 // instance). Both failure budgets are looked at only once the ownership check has FAILED, so a valid phone + order pair
 // is never refused because of what anyone else (same phone, same CGNAT address, same Hosting edge) sent.
+// Keys: `caller.address` (unforgeable last public hop) for the per-caller limit, `caller.pair` only as a finer extra
+// bucket, and the order id so guessing phones against one known order is capped whatever the address.
 const orderLiveFailedChecks = new WindowBudget(10);
 const orderLiveFailedCallers = new WindowBudget(60);
+const orderLiveFailedOrders = new WindowBudget(30);
 const orderLiveOrderWrites = new WindowBudget(MAX_LIVE_ACTIVITIES_PER_ORDER * 3);
 
 const orderLivePhoneHashes = new Map<string, string>();
@@ -1663,7 +1666,7 @@ function orderLivePhoneHash(phone: string) {
   return hash;
 }
 
-async function registerOrderLiveActivity(input: { phone: string; orderId: string; activityId: string; token: string; language?: string; caller: string }) {
+async function registerOrderLiveActivity(input: { phone: string; orderId: string; activityId: string; token: string; language?: string; caller: { address: string; pair: string } }) {
   if (!adminDb) throw new Error("LIVE_ACTIVITY_STORAGE_UNAVAILABLE");
   const phone = cleanPhone(input.phone);
   const orderId = String(input.orderId || "").trim();
@@ -1673,10 +1676,12 @@ async function registerOrderLiveActivity(input: { phone: string; orderId: string
   const order = await findOrderForLiveActivity(orderId);
   // One answer for an unknown order, another person's order and a deleted one.
   if (!order || !orderBelongsToPhone(order, phone) || order?.isDeleted === true || order?.deleted === true) {
-    const failures = `${input.caller}|${orderLivePhoneHash(phone)}`;
-    if (orderLiveFailedChecks.exhausted(failures) || orderLiveFailedCallers.exhausted(input.caller)) throw new Error("TOO_MANY_ATTEMPTS");
+    const failures = `${input.caller.pair}|${orderLivePhoneHash(phone)}`;
+    if (orderLiveFailedCallers.exhausted(input.caller.address) || orderLiveFailedOrders.exhausted(orderId)
+      || orderLiveFailedChecks.exhausted(failures)) throw new Error("TOO_MANY_ATTEMPTS");
+    orderLiveFailedCallers.spend(input.caller.address);
+    orderLiveFailedOrders.spend(orderId);
     orderLiveFailedChecks.spend(failures);
-    orderLiveFailedCallers.spend(input.caller);
     throw new Error("ORDER_NOT_FOUND");
   }
   // Writes for one order are bounded whatever address they come from.
@@ -2001,22 +2006,24 @@ const tempCodeLimiter = rateLimit({
 });
 
 // The Live Activity token endpoints are public (phone + order id, like /api/track-orders), so they are throttled.
-// The key is the caller's real address (see orderLiveClientKey: right on a direct call and behind the Hosting rewrite),
-// never the phone: nobody can spend another person's budget by sending their number. This is only a flood backstop,
-// set far above what devices behind one CGNAT address need (one call per activity token). Registering and
-// unregistering have separate buckets. Failed ownership checks and writes per order are bounded inside
-// registerOrderLiveActivity.
-const orderLiveCallerKey = (req: any) => orderLiveClientKey(
+// Keyed on the caller's last public hop (see orderLiveClientKeys), never the phone and never a caller-written hop:
+// nobody can spend another person's budget by sending their number, and nobody can mint fresh buckets with a random
+// X-Forwarded-For. Behind the Hosting rewrite that hop is a Hosting edge shared by many customers, so this is only a
+// flood backstop set far above real use (one call per activity token). Registering and unregistering have separate
+// buckets. Failed ownership checks (per address, per order, per address pair + phone) and writes per order are bounded
+// inside registerOrderLiveActivity, and only failures are counted there.
+const orderLiveCaller = (req: any) => orderLiveClientKeys(
   String(req.socket?.remoteAddress || req.ip || ""),
   req.headers?.["x-forwarded-for"],
   (ip) => ipKeyGenerator(ip),
 );
 const orderLiveLimiter = () => rateLimit({
   windowMs: LIVE_ACTIVITY_WINDOW_MS,
-  max: 600,
+  max: 1200,
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: orderLiveCallerKey,
+  // The unforgeable last public hop only: a caller-written X-Forwarded-For can never mint a fresh bucket.
+  keyGenerator: (req) => orderLiveCaller(req).address,
   message: { ok: false, error: "Too many requests" },
 });
 const orderLiveRegisterLimiter = orderLiveLimiter();
@@ -2194,7 +2201,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
         phone: String(req.body?.phone || ""), orderId: String(req.body?.orderId || ""),
         activityId: String(req.body?.activityId || ""), token: String(req.body?.token || ""),
         language: req.body?.language === "en" ? "en" : "ar",
-        caller: orderLiveCallerKey(req),
+        caller: orderLiveCaller(req),
       });
       res.json({ ok: true });
     } catch (error: any) {

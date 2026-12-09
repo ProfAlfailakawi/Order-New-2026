@@ -117,26 +117,27 @@ export function liveActivityRegistrationFailure(reason: string): { status: numbe
 export const LIVE_ACTIVITY_WINDOW_MS = 10 * 60 * 1000;
 
 /**
- * Rate-limit key for a caller: the real client address, derived the same way on both paths into the service.
+ * Rate-limit keys for a caller, derived the same way whether or not a proxy sidecar sits in front of Node.
  * The chain is X-Forwarded-For followed by the socket peer. Hops added inside Google's network after the front end
- * (the nginx sidecar in front of Node, which may append 127.0.0.1 / a private address) are private, so trailing
- * private/loopback hops are dropped. What is left ends with the hop Cloud Run's front end appended: it cannot be forged.
- * - Direct call: `[...anything the caller sent], client` -> the last hop is the client itself.
- * - Through the Firebase Hosting rewrite (`/api/**`, how the app and the site call it): Hosting appends the address it
- *   saw, so `[...anything the caller sent], client, hosting-edge` -> the last hop is a shared edge, the one before it
- *   is the real client.
- * The key pairs that one preceding hop (normalised by `normalize`, e.g. an IPv6 /56) with the last public hop. Behind
- * Hosting the preceding hop was written by Hosting, so a caller cannot choose it; on a direct call the caller can write
- * it, but their own address stays in the key, so a forged header can never reach another caller's bucket.
+ * (a sidecar appending 127.0.0.1 / a private address, or a private socket peer) are dropped from the end. What is left
+ * ends with the hop Cloud Run's front end appended, which a caller cannot forge:
+ * - direct call to the run.app URL: `[...anything the caller sent], client`;
+ * - through the Firebase Hosting rewrite (`/api/**`): `[...anything the caller sent], client, hosting-edge`.
+ *
+ * `address` is that last public hop alone. It is the ONLY key the caller-level limits may use: on a direct call the
+ * hop before it is caller-written, so a key that includes it could be refreshed per request with a random header.
+ * `pair` adds the hop before it (the real client behind Hosting) and is only ever used as an extra, finer bucket on top
+ * of an `address` limit, never instead of one. Neither key can be pointed at another caller's bucket.
  */
-export function orderLiveClientKey(socketAddress: string, forwardedFor: unknown, normalize: (ip: string) => string = (ip) => ip): string {
+export function orderLiveClientKeys(socketAddress: string, forwardedFor: unknown, normalize: (ip: string) => string = (ip) => ip): { address: string; pair: string } {
   const hops = String(Array.isArray(forwardedFor) ? forwardedFor.join(',') : forwardedFor || '')
     .split(',').map(cleanHop).filter(Boolean);
   const chain = [...hops, cleanHop(socketAddress)].filter(Boolean);
   while (chain.length > 1 && isInternalAddress(chain[chain.length - 1])) chain.pop();
-  const last = chain[chain.length - 1] || '-';
-  const client = chain.length >= 2 ? chain[chain.length - 2] : '';
-  return `${isIpAddress(client) ? normalize(client) : '-'}|${isIpAddress(last) ? normalize(last) : last}`;
+  const lastHop = chain[chain.length - 1] || '-';
+  const previous = chain.length >= 2 ? chain[chain.length - 2] : '';
+  const address = isIpAddress(lastHop) ? normalize(lastHop) : lastHop;
+  return { address, pair: `${isIpAddress(previous) ? normalize(previous) : '-'}|${address}` };
 }
 
 const cleanHop = (hop: unknown) => String(hop || '').trim().toLowerCase().replace(/^::ffff:(?=\d+\.)/, '');
@@ -166,7 +167,11 @@ export class WindowBudget {
     if (found) { found.count += 1; return; }
     if (this.hits.size >= this.maxKeys) {
       for (const [k, v] of this.hits) if (v.resetAt <= now) this.hits.delete(k);
-      if (this.hits.size >= this.maxKeys) this.hits.clear();
+      // Still full: forget the oldest windows only (a Map iterates in insertion order), never every counter at once.
+      for (const k of this.hits.keys()) {
+        if (this.hits.size < this.maxKeys) break;
+        this.hits.delete(k);
+      }
     }
     this.hits.set(key, { count: 1, resetAt: now + this.windowMs });
   }

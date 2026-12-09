@@ -10,7 +10,7 @@ import {
   MISSING_READ_SPACING_MS,
   WindowBudget,
   findLiveRecord,
-  orderLiveClientKey,
+  orderLiveClientKeys,
   removedOrderPush,
   trackMissingOrder,
   activeOrderIdsByOwner,
@@ -214,7 +214,10 @@ describe('order Live Activity: others and registration answers', () => {
     expect(server).toContain('const orderLiveRegisterLimiter = orderLiveLimiter();');
     expect(server).toContain('const orderLiveUnregisterLimiter = orderLiveLimiter();');
     // No limiter key is derived from the caller-supplied phone.
-    const limiter = server.slice(server.indexOf('const orderLiveCallerKey'), server.indexOf('const orderLiveUnregisterLimiter'));
+    const start = server.indexOf('const orderLiveCaller = ');
+    expect(start).toBeGreaterThan(-1);
+    const limiter = server.slice(start, server.indexOf('const orderLiveUnregisterLimiter'));
+    expect(limiter).toContain('keyGenerator');
     expect(limiter).not.toMatch(/body\??\.phone/);
     expect(server).toContain('dispatchOrderLiveActivities(readShardArrayStrict("orders", snapshot.data()))');
     expect(server).not.toContain('"الطلب غير متاح"');
@@ -222,28 +225,53 @@ describe('order Live Activity: others and registration answers', () => {
 });
 
 describe('order Live Activity: throttling cannot be turned against another caller', () => {
-  it('keys on the real client on a direct call and behind the Hosting rewrite', () => {
-    // Direct to Cloud Run: the front end appended the client itself; the nginx sidecar may add a loopback hop.
-    expect(orderLiveClientKey('203.0.113.9', undefined)).toBe('-|203.0.113.9');
-    expect(orderLiveClientKey('127.0.0.1', '203.0.113.9')).toBe('-|203.0.113.9');
-    expect(orderLiveClientKey('::ffff:127.0.0.1', '203.0.113.9, 127.0.0.1')).toBe('-|203.0.113.9');
-    expect(orderLiveClientKey('169.254.1.1', '203.0.113.9, 10.8.0.2')).toBe('-|203.0.113.9');
-    // Behind the Hosting rewrite the last public hop is a shared edge; the hop Hosting appended before it is the client.
-    const a = orderLiveClientKey('127.0.0.1', '198.51.100.7, 151.101.1.1, 127.0.0.1');
-    const b = orderLiveClientKey('127.0.0.1', '198.51.100.8, 151.101.1.1, 127.0.0.1');
-    expect(a).toBe('198.51.100.7|151.101.1.1');
-    expect(a).not.toBe(b);
-    expect(orderLiveClientKey('127.0.0.1', ['198.51.100.7', ' 151.101.1.1'])).toBe(a);
-    // Hops the caller wrote before Hosting's own one change nothing: no fresh buckets by forging the header.
-    expect(orderLiveClientKey('127.0.0.1', '10.0.0.1, 1.2.3.4, 198.51.100.7, 151.101.1.1')).toBe(a);
-    // A direct caller forging the victim's address never reaches the victim's bucket: their own hop stays in the key.
-    const forged = orderLiveClientKey('127.0.0.1', '198.51.100.7, 151.101.1.1, 203.0.113.66');
-    expect(forged).not.toBe(a);
-    expect(forged.endsWith('|203.0.113.66')).toBe(true);
-    // Junk is not an address.
-    expect(orderLiveClientKey('203.0.113.9', 'evil<script>')).toBe('-|203.0.113.9');
-    // IPv6 clients are grouped by the normaliser (the server passes express-rate-limit's /56 ipKeyGenerator).
-    expect(orderLiveClientKey('::1', '2001:db8::1, 151.101.1.1', (ip) => `n(${ip})`)).toBe('n(2001:db8::1)|n(151.101.1.1)');
+  const keys = orderLiveClientKeys;
+  it('derives the caller address with and without a proxy sidecar, behind Hosting or not', () => {
+    // Direct to Cloud Run, no sidecar: the socket peer is the front end (private) or the client.
+    expect(keys('169.254.1.1', '203.0.113.9')).toEqual({ address: '203.0.113.9', pair: '-|203.0.113.9' });
+    expect(keys('203.0.113.9', undefined)).toEqual({ address: '203.0.113.9', pair: '-|203.0.113.9' });
+    // Sidecar that appends its own loopback/private hop.
+    expect(keys('127.0.0.1', '203.0.113.9, 127.0.0.1').address).toBe('203.0.113.9');
+    expect(keys('::ffff:127.0.0.1', '203.0.113.9, 10.8.0.2').address).toBe('203.0.113.9');
+    // Behind the Hosting rewrite: the last public hop is the edge; the pair adds the client Hosting saw.
+    const a = keys('127.0.0.1', '198.51.100.7, 151.101.1.1, 127.0.0.1');
+    expect(a).toEqual({ address: '151.101.1.1', pair: '198.51.100.7|151.101.1.1' });
+    expect(keys('169.254.8.1', ['198.51.100.7', ' 151.101.1.1'])).toEqual(a);
+    expect(keys('127.0.0.1', '198.51.100.8, 151.101.1.1').pair).not.toBe(a.pair);
+    // Different callers never collapse into one key.
+    expect(keys('127.0.0.1', '203.0.113.9').address).not.toBe(keys('127.0.0.1', '203.0.113.10').address);
+    // Junk is not an address; IPv6 is grouped by the normaliser (express-rate-limit's /56 ipKeyGenerator on the server).
+    expect(keys('203.0.113.9', 'evil<script>').pair).toBe('-|203.0.113.9');
+    expect(keys('::1', '2001:db8::1, 2001:db8:ffff::2', (ip) => `n(${ip})`)).toEqual({ address: 'n(2001:db8:ffff::2)', pair: 'n(2001:db8::1)|n(2001:db8:ffff::2)' });
+  });
+
+  it('a spoofed X-Forwarded-For on a direct call cannot mint fresh buckets for the caller-level limits', () => {
+    // Every request from 203.0.113.66 sends a different random header: the address key never changes.
+    const addresses = new Set<string>();
+    for (let i = 0; i < 50; i += 1) addresses.add(keys('169.254.1.1', `10.0.${i}.1, 198.51.${i}.7, 203.0.113.66`).address);
+    expect([...addresses]).toEqual(['203.0.113.66']);
+    // So the per-caller failure budget runs out after its max, however the header is varied.
+    const failed = new WindowBudget(60);
+    let refused = 0;
+    for (let i = 0; i < 100; i += 1) {
+      const caller = keys('169.254.1.1', `198.51.${i}.7, 203.0.113.66`).address;
+      if (failed.exhausted(caller, 0)) { refused += 1; continue; }
+      failed.spend(caller, 0);
+    }
+    expect(refused).toBe(40);
+    // A forged victim address never lands in the victim's bucket.
+    const victim = keys('169.254.1.1', '198.51.100.7');
+    const forged = keys('169.254.1.1', '198.51.100.7, 203.0.113.66');
+    expect(forged.address).not.toBe(victim.address);
+    expect(forged.pair).not.toBe(victim.pair);
+  });
+
+  it('the server keys the express limiter and the per-caller failure budget on the address only', () => {
+    const server = fs.readFileSync('server.ts', 'utf8');
+    expect(server).toContain('keyGenerator: (req) => orderLiveCaller(req).address,');
+    expect(server).toContain('orderLiveFailedCallers.spend(input.caller.address);');
+    expect(server).toContain('orderLiveFailedOrders.spend(orderId);');
+    expect(server).not.toMatch(/orderLiveFailedCallers\.\w+\(input\.caller\.pair/);
   });
 
   it('WindowBudget counts within a window and forgets after it', () => {
@@ -255,6 +283,14 @@ describe('order Live Activity: throttling cannot be turned against another calle
     expect(budget.exhausted('k', 1001)).toBe(false);
     for (const key of ['a', 'b', 'c', 'd']) budget.spend(key, 2000);
     expect(budget.exhausted('d', 2001)).toBe(false);
+    // Overflow forgets only the oldest windows, never every counter.
+    const full = new WindowBudget(1, 10_000, 3);
+    for (const key of ['x', 'y', 'z']) full.spend(key, 0);
+    full.spend('w', 1);
+    expect(full.exhausted('x', 2)).toBe(false);
+    expect(full.exhausted('y', 2)).toBe(true);
+    expect(full.exhausted('z', 2)).toBe(true);
+    expect(full.exhausted('w', 2)).toBe(true);
   });
 
   it('only failed ownership checks are counted against a phone, after the check', () => {
@@ -269,6 +305,7 @@ describe('order Live Activity: throttling cannot be turned against another calle
     // Past the failure branch nothing is keyed by the phone or the caller.
     expect(register.slice(notFound)).not.toContain('orderLiveFailedChecks');
     expect(register.slice(notFound)).not.toContain('orderLiveFailedCallers');
+    expect(register.slice(notFound)).not.toContain('orderLiveFailedOrders');
     expect(register.indexOf('orderLiveFailedCallers.spend')).toBeGreaterThan(check);
   });
 
@@ -280,6 +317,13 @@ describe('order Live Activity: throttling cannot be turned against another calle
 });
 
 describe('order Live Activity: an order that has really left the data', () => {
+  it('an invoice is followed like an order: paid keeps updating, a delivered/completed invoice ends', () => {
+    expect(planOrderLivePush({ id: 'INV-1', invoiceId: 'INV-1', status: 'تم الدفع بنجاح', paymentStatus: 'paid' }, 'ar', 0)!.event).toBe('update');
+    for (const status of ['تم التوصيل', 'delivered', 'completed']) {
+      expect(planOrderLivePush({ id: 'INV-1', invoiceId: 'INV-1', status, paymentStatus: 'paid' }, 'ar', 0)!.event, status).toBe('end');
+    }
+  });
+
   it('looks for a paid order among the invoices before calling it gone', () => {
     const invoices = [{ id: 'INV-1', invoiceId: 'INV-1' }, { id: 'x', invoiceId: 'ORD-9' }];
     expect(findLiveRecord(invoices, 'INV-1')).toBe(invoices[0]);
