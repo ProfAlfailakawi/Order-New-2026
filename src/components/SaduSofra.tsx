@@ -1,5 +1,30 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { dishesLabel, landedKeys, sofraPlates, type SofraSource } from "../lib/saduSofra";
+import {
+  SOFRA_MAX_PLATES,
+  SOFRA_MAX_PLATES_NARROW,
+  SOFRA_NARROW_QUERY,
+  dishesLabel,
+  landedKeys,
+  sofraPlates,
+  type SofraSource,
+} from "../lib/saduSofra";
+
+const narrowQuery = () =>
+  typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(SOFRA_NARROW_QUERY) : null;
+
+/** الهاتف الضيّق: خمسة أطباق بدل سبعة، فلا يُقصّ طبق «+N». */
+function useNarrowSofra(): boolean {
+  const [narrow, setNarrow] = useState(() => Boolean(narrowQuery()?.matches));
+  useEffect(() => {
+    const mq = narrowQuery();
+    if (!mq) return;
+    const on = () => setNarrow(mq.matches);
+    on();
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  }, []);
+  return narrow;
+}
 
 /**
  * سفرة السدو: ما في السلة أطباقٌ على سفرةٍ منسوجة، وكلّ طبقٍ جديد ينزل في مكانه بنابضٍ هادئ.
@@ -7,7 +32,11 @@ import { dishesLabel, landedKeys, sofraPlates, type SofraSource } from "../lib/s
  * تقليل الحركة: الأطباق تظهر في أماكنها بلا نزول.
  */
 export const SaduSofra: React.FC<{ items: readonly SofraSource[] }> = ({ items }) => {
-  const { plates, more, dishes } = useMemo(() => sofraPlates(items), [items]);
+  const narrow = useNarrowSofra();
+  const { plates, more, dishes } = useMemo(
+    () => sofraPlates(items, narrow ? SOFRA_MAX_PLATES_NARROW : SOFRA_MAX_PLATES),
+    [items, narrow],
+  );
   const seen = useRef<Set<string> | null>(null);
   const [landing, setLanding] = useState<Set<string>>(new Set());
 
@@ -42,7 +71,7 @@ export const SaduSofra: React.FC<{ items: readonly SofraSource[] }> = ({ items }
               {p.quantity > 1 ? <em dir="ltr">×{p.quantity}</em> : null}
             </li>
           ))}
-          {more ? <li className="sadu-plate sadu-plate--more"><span className="sadu-plate-dish"><b>+{more}</b></span></li> : null}
+          {more ? <li className="sadu-plate sadu-plate--more"><span className="sadu-plate-dish"><b dir="ltr">+{more}</b></span></li> : null}
         </ul>
         <i className="sadu-sofra-band sadu-sofra-band--foot" />
       </div>

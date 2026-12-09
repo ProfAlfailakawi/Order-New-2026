@@ -4,7 +4,7 @@ import { COMMERCIAL_REGISTRATION_NUMBER, LEGAL_TRADE_NAME_AR } from "../lib/lega
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { publishOrderNav } from "../native/orderNav";
+import { publishOrderNav, trackedOrderPath } from "../native/orderNav";
 import { useMenuNativeBridge } from "../native/OrderNativeBridge";
 import { hydrateCartImages, persistCart, readPersistedCart } from "../native/cartPersist";
 import { isAppleNativeShell } from "../lib/appleNativeShell";
@@ -1782,6 +1782,11 @@ export default function CustomerSite() {
         input?.scrollIntoView({ block: "center", behavior: "smooth" });
         input?.focus({ preventScroll: true });
       },
+      // طلبٌ من ودجت أو Siri: لا يُفتح والسلة أو الإتمام أو الدفع مفتوح، فلا ينقطع دفعٌ ولا تُفقد سلة.
+      (id) => {
+        const path = trackedOrderPath(id, { pathname: window.location.pathname, search: window.location.search, inCheckout: isCheckout });
+        if (path) navigate(path);
+      },
     );
   }, [isCheckout, cart.length, navigate]);
   useEffect(() => {
@@ -1829,18 +1834,6 @@ export default function CustomerSite() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [moodQuery, setMoodQuery] = useState("");
-  // تطبيق Apple (المنيو من الويب): بحثٌ من Siri أو Spotlight أو رابط يصل إلى حقل البحث نفسه، مرةً واحدة.
-  useEffect(() => {
-    const take = () => {
-      const w = window as any;
-      const seed = typeof w.__orderSearchSeed === "string" ? w.__orderSearchSeed.trim().slice(0, 60) : "";
-      w.__orderSearchSeed = undefined;
-      if (seed) setMoodQuery(normalizeDigits(seed));
-    };
-    take();
-    window.addEventListener("order-search-seed", take);
-    return () => window.removeEventListener("order-search-seed", take);
-  }, []);
   const [moodMessage, setMoodMessage] = useState<string | null>(null);
   const [moodFilter, setMoodFilter] = useState("الكل");
   const [aiSearchLoading, setAiSearchLoading] = useState(false);
@@ -2965,6 +2958,19 @@ export default function CustomerSite() {
   // undefined = nothing chosen yet (the first category opens so the menu is never an empty page); null = the customer closed it.
   const [chosenProductCategory, setActiveProductCategory] = useState<string | null | undefined>(undefined);
   const [quickProductSearch, setQuickProductSearch] = useState("");
+  // تطبيق Apple (المنيو من الويب): بحثٌ من Siri أو Spotlight أو رابط يُكتب في حقل تصفية المنيو المحلي مرةً واحدة،
+  // لا في البحث الذكي الذي يطلب /api/smart-search.
+  useEffect(() => {
+    const take = () => {
+      const w = window as any;
+      const seed = typeof w.__orderSearchSeed === "string" ? w.__orderSearchSeed.trim().slice(0, 60) : "";
+      w.__orderSearchSeed = undefined;
+      if (seed) setQuickProductSearch(normalizeDigits(seed));
+    };
+    take();
+    window.addEventListener("order-search-seed", take);
+    return () => window.removeEventListener("order-search-seed", take);
+  }, []);
   const [smartSearchLearningTick, setSmartSearchLearningTick] = useState(0);
   const [showFlashSale, setShowFlashSale] = useState(false);
   const [smartPick, setSmartPick] = useState<any>(null); // Re-adding smartPick

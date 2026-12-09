@@ -25,6 +25,9 @@ export interface SofraPlate {
 }
 
 export const SOFRA_MAX_PLATES = 7;
+/** الهاتف (420px فما دون): خمسة أطباق، فيبقى طبق «+N» كاملاً في عرض 375. */
+export const SOFRA_MAX_PLATES_NARROW = 5;
+export const SOFRA_NARROW_QUERY = "(max-width: 420px)";
 
 /** الصورة كما يحفظها المنيو: imageUrl أولاً (منتجات المتجر)، ثم image ثم photo — من الطبق ثم من منتجه. */
 const imageOf = (item: SofraSource): string => {
@@ -35,8 +38,12 @@ const imageOf = (item: SofraSource): string => {
   return pick(p) || (Array.isArray(p?.images) && p!.images!.length ? String(p!.images![0] || "") : "");
 };
 
-/** الأطباق المعروضة (حتى سبعة) وعدد ما بقي خارج السفرة. */
-export function sofraPlates(items: readonly SofraSource[]): { plates: SofraPlate[]; more: number; dishes: number } {
+/** الأطباق المعروضة (حتى سبعة، أو خمسة على الهاتف) وعدد ما بقي خارج السفرة. */
+export function sofraPlates(
+  items: readonly SofraSource[],
+  max: number = SOFRA_MAX_PLATES,
+): { plates: SofraPlate[]; more: number; dishes: number } {
+  const cap = Math.max(1, Math.floor(max));
   const plates = (items || []).filter(Boolean).map((item) => {
     const name = String(item.name || item.productName || "طبق").trim() || "طبق";
     return {
@@ -48,7 +55,7 @@ export function sofraPlates(items: readonly SofraSource[]): { plates: SofraPlate
     };
   });
   const dishes = plates.reduce((sum, p) => sum + p.quantity, 0);
-  return { plates: plates.slice(0, SOFRA_MAX_PLATES), more: Math.max(0, plates.length - SOFRA_MAX_PLATES), dishes };
+  return { plates: plates.slice(0, cap), more: Math.max(0, plates.length - cap), dishes };
 }
 
 /** المفاتيح التي لم تكن على السفرة في القراءة السابقة: هي التي «تنزل» الآن. */

@@ -28,7 +28,7 @@ import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { cn, normalizePhone, normalizeDigits, formatKuwaitiDate } from "../utils";
 import { redirectToPayment } from "../utils/redirect";
 import { isNativeApp } from "../lib/nativeShell";
-import { openOrderTab, publishOrderNav } from "../native/orderNav";
+import { openOrderTab, publishOrderNav, trackedOrderPath } from "../native/orderNav";
 import { useTrackNativeBridge } from "../native/OrderNativeBridge";
 import { persistedCartCount } from "../native/cartPersist";
 import OrderFormation from "../components/OrderFormation";
@@ -152,7 +152,11 @@ const isDiwaniyaQatyaOrder = (order: any): boolean => {
 export default function OrderPage() {
   const navigate = useNavigate();
   useEffect(() => {
-    publishOrderNav("track", persistedCartCount(), (id) => openOrderTab(navigate, id));
+    publishOrderNav("track", persistedCartCount(), (id) => openOrderTab(navigate, id), undefined, (id) => {
+      // الصفحة تقرأ رقم الطلب عند فتحها؛ ولا شيء ما دامت نتيجة دفعٍ معروضة (?payment=).
+      const path = trackedOrderPath(id, { pathname: window.location.pathname, search: window.location.search });
+      if (path) window.location.assign(path);
+    });
   }, [navigate]);
   const [searchParams, setSearchParams] = useSearchParams();
   const initialPhone = searchParams.get("phone") || "";

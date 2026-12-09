@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
-import { SOFRA_MAX_PLATES, dishesLabel, landedKeys, sofraPlates } from "../lib/saduSofra";
+import { SOFRA_MAX_PLATES, SOFRA_MAX_PLATES_NARROW, dishesLabel, landedKeys, sofraPlates } from "../lib/saduSofra";
 
 describe("السفرة: الأطباق على سفرة السدو", () => {
   it("يرتّب الأطباق، ويعدّ الكمية، ويأخذ الصورة من الطبق أو من المنتج", () => {
@@ -24,6 +24,15 @@ describe("السفرة: الأطباق على سفرة السدو", () => {
     const { plates, more } = sofraPlates(many);
     expect(plates).toHaveLength(SOFRA_MAX_PLATES);
     expect(more).toBe(3);
+  });
+
+  it("على الهاتف خمسة أطباق و«+N» كاملة، والسفرة لا تُقصّ", () => {
+    const many = Array.from({ length: 10 }, (_, i) => ({ id: String(i), name: `طبق ${i}`, quantity: 1 }));
+    const { plates, more } = sofraPlates(many, SOFRA_MAX_PLATES_NARROW);
+    expect(plates).toHaveLength(5);
+    expect(more).toBe(5);
+    expect(fs.readFileSync("src/components/SaduSofra.tsx", "utf8")).toMatch(/narrow \? SOFRA_MAX_PLATES_NARROW : SOFRA_MAX_PLATES/);
+    expect(fs.readFileSync("src/identity.css", "utf8")).toMatch(/@media \(max-width: 420px\) \{[^}]*\.sadu-sofra-rug \{ padding-inline: 10px; \}\s*\.sadu-sofra-plates \{ flex-wrap: wrap;/);
   });
 
   it("الطبق الجديد وحده ينزل", () => {

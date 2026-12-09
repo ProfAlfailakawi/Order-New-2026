@@ -28,6 +28,8 @@ export type NativeNavActions = {
   search?: () => void;
   /** منتقي المظهر الأصلي (تلقائي/نهاري/ليلي): يضبط تفضيل الصفحة نفسه. */
   theme?: (pref: "light" | "dark" | "auto") => void;
+  /** طلبٌ من ودجت أو Siri أو Spotlight أو Live Activity يفتح أحد طلبات الشخص (تتحقّق منه الصفحة نفسها). */
+  track?: (id: string) => void;
 };
 
 export type ThemePref = "light" | "dark" | "auto";
