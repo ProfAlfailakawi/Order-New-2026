@@ -25,9 +25,11 @@ final class OrderLive {
         guard #available(iOS 16.2, *) else { return }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { endAll(final: nil); return }
         let running = Activity<OrderLiveAttributes>.activities.filter { $0.activityState == .active }
-        for gone in Activity<OrderLiveAttributes>.activities where gone.activityState != .active {
-            Task { await gone.end(nil, dismissalPolicy: .immediate) }
-        }
+        // Ended by the server or the system: let it go, and its kept token with it (the server is told too).
+        for gone in Activity<OrderLiveAttributes>.activities where gone.activityState != .active { end(gone, final: nil) }
+        // A kept token whose activity no longer exists at all (dismissed, or gone across a relaunch).
+        let known = Set(Activity<OrderLiveAttributes>.activities.map(\.id))
+        for id in OrderLiveTokens.load().activityIDs where !known.contains(id) { unregister(activityID: id) }
         guard let phone = OrderNative.shared.phone, phone.count == 8,
               let now = OrderLiveBuild.active(orders, english: english) else {
             // Nothing on its way any more: say how the followed order ended, then let it go.
