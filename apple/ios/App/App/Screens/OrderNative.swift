@@ -179,9 +179,11 @@ final class OrderNative: ObservableObject {
         if pagePath != data.path { pagePath = data.path }
         if let r = requested, r == data.path { requested = nil }
         if phone != data.account {
+            let previous = phone
             phone = data.account
             // Another number is another person: the previous person's Live Activity goes at once, not when the new orders arrive (or never, offline).
-            OrderLive.shared.forget()
+            // The first reading after a launch (nothing known yet) is not a change of person: the kept tokens and «إخفاء» stay.
+            if previous != nil { OrderLive.shared.forget() }
             if let p = data.account, p.count == 8 { Task { await OrderData.shared.loadTrack(phone: p) } }
             else { OrderCompanion.shared.forgetOrders() }
         }
