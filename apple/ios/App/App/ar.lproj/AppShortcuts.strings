@@ -1,0 +1,8 @@
+/* Arabic phrases for Siri and Shortcuts (OrderShortcuts in OrderShortcuts.swift). */
+"Track my order in ${applicationName}" = "تتبّع طلبي في ${applicationName}";
+"Where is my order in ${applicationName}" = "وين طلبي في ${applicationName}";
+"Order status in ${applicationName}" = "حالة طلبي في ${applicationName}";
+"Open the menu in ${applicationName}" = "افتح المنيو في ${applicationName}";
+"Order from ${applicationName}" = "اطلب من ${applicationName}";
+"Search the ${applicationName} menu" = "ابحث في منيو ${applicationName}";
+"Open my cart in ${applicationName}" = "افتح السلة في ${applicationName}";
