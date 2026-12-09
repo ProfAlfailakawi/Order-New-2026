@@ -58,19 +58,19 @@ struct OrderStatusSnippet: View {
 struct OrderShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: TrackOrderIntent(),
-                    phrases: ["تتبّع طلبي في \(.applicationName)", "وين طلبي في \(.applicationName)", "Track my order in \(.applicationName)"],
+                    phrases: ["Track my order in \(.applicationName)", "Where is my order in \(.applicationName)"],
                     shortTitle: "تتبّع طلبي", systemImageName: "shippingbox")
         AppShortcut(intent: OrderStatusIntent(),
-                    phrases: ["حالة طلبي في \(.applicationName)", "Order status in \(.applicationName)"],
+                    phrases: ["Order status in \(.applicationName)"],
                     shortTitle: "حالة طلبي", systemImageName: "clock.badge.checkmark")
         AppShortcut(intent: OpenMenuIntent(),
-                    phrases: ["افتح المنيو في \(.applicationName)", "اطلب من \(.applicationName)", "Open the menu in \(.applicationName)"],
+                    phrases: ["Open the menu in \(.applicationName)", "Order from \(.applicationName)"],
                     shortTitle: "المنيو", systemImageName: "menucard")
         AppShortcut(intent: SearchMenuIntent(),
-                    phrases: ["ابحث في منيو \(.applicationName)", "Search the \(.applicationName) menu"],
+                    phrases: ["Search the \(.applicationName) menu"],
                     shortTitle: "ابحث في المنيو", systemImageName: "magnifyingglass")
         AppShortcut(intent: OpenCartIntent(),
-                    phrases: ["افتح السلة في \(.applicationName)", "Open my cart in \(.applicationName)"],
+                    phrases: ["Open my cart in \(.applicationName)"],
                     shortTitle: "السلة", systemImageName: "bag")
     }
 }
