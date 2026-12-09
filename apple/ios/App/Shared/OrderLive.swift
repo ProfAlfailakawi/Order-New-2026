@@ -38,6 +38,31 @@ enum OrderLiveHide {
     static func isHidden(ref: String, stored: String?) -> Bool { !ref.isEmpty && ref == stored }
 }
 
+/// The push tokens the server took, by order number, kept across launches: «إخفاء» pressed after a cold background
+/// launch (or an end, or a sign-out) can still tell the server to stop pushing to that activity.
+struct OrderLiveTokens: Codable, Equatable {
+    struct Entry: Codable, Equatable { var activityID: String; var token: String }
+    static let defaultsKey = "order.live.tokens"
+    var byRef: [String: Entry] = [:]
+
+    mutating func record(ref: String, activityID: String, token: String) {
+        guard !ref.isEmpty, !activityID.isEmpty, !token.isEmpty else { return }
+        byRef[ref] = Entry(activityID: activityID, token: token)
+    }
+    func token(activityID: String) -> String? { byRef.values.first { $0.activityID == activityID }?.token }
+    mutating func remove(activityID: String) { byRef = byRef.filter { $0.value.activityID != activityID } }
+    var activityIDs: [String] { byRef.values.map(\.activityID) }
+
+    static func load(_ defaults: UserDefaults = .standard) -> OrderLiveTokens {
+        guard let data = defaults.data(forKey: defaultsKey) else { return OrderLiveTokens() }
+        return (try? JSONDecoder().decode(OrderLiveTokens.self, from: data)) ?? OrderLiveTokens()
+    }
+    func save(_ defaults: UserDefaults = .standard) {
+        if byRef.isEmpty { defaults.removeObject(forKey: Self.defaultsKey); return }
+        if let data = try? JSONEncoder().encode(self) { defaults.set(data, forKey: Self.defaultsKey) }
+    }
+}
+
 /// The attributes' fixed part (the order's number); a different number is a different activity.
 struct OrderLiveIdentity: Codable, Hashable {
     var ref: String

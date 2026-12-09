@@ -43,7 +43,9 @@ final class OrderLive {
             return
         }
         if followedPhone != phone {
-            unregisterAll()
+            // Only a real change of person drops the tokens. The first sync after a launch (nothing followed yet) keeps
+            // the ones kept on disk: the activity still running for this person goes on receiving pushes.
+            if followedPhone != nil { unregisterAll() }
             followedPhone = phone
         }
         let content = ActivityContent(state: now.state, staleDate: Date().addingTimeInterval(Self.staleAfter))
@@ -71,6 +73,8 @@ final class OrderLive {
         unregisterAll()
         followedPhone = nil
         endAll(final: nil)
+        // A «إخفاء» belongs to the person who pressed it: the next person starts with a clean slate.
+        UserDefaults.standard.removeObject(forKey: OrderLiveHide.defaultsKey)
         #endif
     }
 
@@ -113,16 +117,17 @@ final class OrderLive {
         guard tokenTasks[id] == nil else { return }
         if refused.contains(id) { return }
         if let wait = retryNotBefore[id], wait > Date() { return }
+        let ref = activity.attributes.identity.ref
         tokenTasks[id] = Task { [weak self] in
             guard let self else { return }
             if let token = activity.pushToken,
-               !(await self.registerUntilSuccessful(token, activityID: id, orderID: orderID, phone: phone, english: english)) {
+               !(await self.registerUntilSuccessful(token, activityID: id, ref: ref, orderID: orderID, phone: phone, english: english)) {
                 self.tokenTasks[id] = nil
                 return
             }
             for await token in activity.pushTokenUpdates {
                 if Task.isCancelled { break }
-                guard await self.registerUntilSuccessful(token, activityID: id, orderID: orderID, phone: phone, english: english) else {
+                guard await self.registerUntilSuccessful(token, activityID: id, ref: ref, orderID: orderID, phone: phone, english: english) else {
                     self.tokenTasks[id] = nil
                     return
                 }
@@ -131,7 +136,7 @@ final class OrderLive {
         }
     }
 
-    private func registerUntilSuccessful(_ tokenData: Data, activityID: String, orderID: String, phone: String, english: Bool) async -> Bool {
+    private func registerUntilSuccessful(_ tokenData: Data, activityID: String, ref: String, orderID: String, phone: String, english: Bool) async -> Bool {
         let token = tokenData.map { String(format: "%02x", $0) }.joined()
         guard !token.isEmpty else { return false }
         var attempt = 0
@@ -146,6 +151,9 @@ final class OrderLive {
                     return false
                 }
                 registeredTokens[activityID] = token
+                var kept = OrderLiveTokens.load()
+                kept.record(ref: ref, activityID: activityID, token: token)
+                kept.save()
                 retryNotBefore[activityID] = nil
                 return true
             } catch {
@@ -193,14 +201,19 @@ final class OrderLive {
     }
 
     private func unregisterAll() {
-        let ids = Set(registeredTokens.keys).union(tokenTasks.keys)
+        let ids = Set(registeredTokens.keys).union(tokenTasks.keys).union(OrderLiveTokens.load().activityIDs)
         for activityID in ids { unregister(activityID: activityID) }
     }
 
     private func unregister(activityID: String) {
         tokenTasks.removeValue(forKey: activityID)?.cancel()
         retryNotBefore[activityID] = nil
-        guard let token = registeredTokens.removeValue(forKey: activityID) else { return }
+        // After a cold launch the in-memory list is empty: the token kept on disk still names the activity.
+        var kept = OrderLiveTokens.load()
+        let token = registeredTokens.removeValue(forKey: activityID) ?? kept.token(activityID: activityID)
+        kept.remove(activityID: activityID)
+        kept.save()
+        guard let token else { return }
         Task { await unregister(activityID: activityID, token: token) }
     }
 

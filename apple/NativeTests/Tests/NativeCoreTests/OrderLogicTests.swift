@@ -379,6 +379,25 @@ final class OrderLogicTests: XCTestCase {
         for secret in ["سارة", "السالمية", "9.75", "دقوس", "total\":9", "phone", "address"] { XCTAssertFalse(json.contains(secret), secret) }
     }
 
+    func testLiveTokensAreKeptByOrderAndSurviveARelaunch() {
+        let defaults = UserDefaults(suiteName: "order.tests.tokens")!
+        defaults.removePersistentDomain(forName: "order.tests.tokens")
+        var t = OrderLiveTokens()
+        t.record(ref: "7", activityID: "A", token: "aa")
+        t.record(ref: "8", activityID: "B", token: "bb")
+        t.record(ref: "7", activityID: "C", token: "cc")   // a new activity for the same order replaces the old one
+        t.record(ref: "", activityID: "D", token: "dd")    // incomplete entries are ignored
+        t.save(defaults)
+        var back = OrderLiveTokens.load(defaults)
+        XCTAssertEqual(back, t)
+        XCTAssertEqual(back.token(activityID: "C"), "cc")
+        XCTAssertNil(back.token(activityID: "A"))
+        XCTAssertEqual(Set(back.activityIDs), ["B", "C"])
+        back.remove(activityID: "C"); back.remove(activityID: "B"); back.save(defaults)
+        XCTAssertNil(defaults.data(forKey: OrderLiveTokens.defaultsKey))
+        XCTAssertEqual(OrderLiveTokens.load(defaults), OrderLiveTokens())
+    }
+
     func testLiveHideCoversOnlyTheHiddenOrder() {
         XCTAssertTrue(OrderLiveHide.isHidden(ref: "7", stored: "7"))
         XCTAssertFalse(OrderLiveHide.isHidden(ref: "8", stored: "7"))
