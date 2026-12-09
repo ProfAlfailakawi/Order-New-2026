@@ -553,3 +553,17 @@ enum TabsSide {
               : "document.documentElement.removeAttribute('data-duo-rail')"
     }
 }
+
+/// A request from outside the page (widget, Siri, Spotlight, Live Activity, a universal link) that the page accepted is
+/// shown natively too: the tab it lands on is selected, even while «المزيد» is. Refused = nothing changes.
+enum OrderReveal {
+    /// The page's guarded action answered `true` (`act` in the page script); anything else is a refusal.
+    static func accepted(_ result: Any?) -> Bool { (result as? Bool) == true }
+    /// The tab a link's path lands on: «/track» → «طلباتي», «/» → the menu; anything else shows no tab.
+    static func tab(forSitePath path: String) -> String? {
+        let p = path.split(separator: "?", maxSplits: 1).first.map(String.init) ?? path
+        if p == "/track" { return "track" }
+        if p == "/" { return "menu" }
+        return nil
+    }
+}

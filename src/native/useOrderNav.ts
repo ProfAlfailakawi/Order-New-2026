@@ -9,12 +9,15 @@ export function useOrderNavNoActive() {
     publishOrderNav(null, 0, (id) => openOrderTab(navigate, id), undefined, undefined, {
       go: (path) => {
         const safe = guardedSitePath(path, { pathname: window.location.pathname, search: window.location.search });
-        if (safe) window.location.assign(safe);
+        if (!safe) return false;
+        window.location.assign(safe);
+        return true;
       },
       intent: (id) => {
         // صفحة الدفع المقسوم: لا تُترك من وجهةٍ لم ينقرها الشخص.
-        if (/^\/split\//.test(window.location.pathname)) return;
+        if (/^\/split\//.test(window.location.pathname)) return false;
         openOrderTab(navigate, id);
+        return true;
       },
     });
   }, [navigate]);

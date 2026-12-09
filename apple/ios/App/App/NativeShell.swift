@@ -197,7 +197,8 @@ final class ShellModel: ObservableObject {
     /// A Home Screen quick action: opens its destination once the page is signed in.
     static func handle(shortcut: UIApplicationShortcutItem) -> Bool {
         guard shortcut.type == "shell.open", let id = shortcut.userInfo?["id"] as? String else { return false }
-        shared.open(id)
+        // A web tab is asked of the page (it refuses while a checkout or payment is open); a native one is selected.
+        if OScreen.screen(for: id)?.isNativeContent == false { shared.openFromIntent(id) } else { shared.open(id) }
         return true
     }
 
@@ -255,7 +256,7 @@ final class ShellModel: ObservableObject {
     /// page's own `track` action (src/native/orderNav.ts). Nothing navigates from here: the page script refuses any
     /// origin but the store's own and the payment pages, and the page refuses while its cart or checkout is open.
     func openTrackedOrder(_ id: String) {
-        whenSignedIn { self.run("window.__nativeShell && window.__nativeShell.track(\(Self.quote(id)))") }
+        whenSignedIn { self.ask("window.__nativeShell && window.__nativeShell.track(\(Self.quote(id)))", thenShow: "track") }
     }
 
     /// A universal link or Handoff to one of the store's own pages. Handed to the page's guarded `go` action: the page
@@ -266,13 +267,26 @@ final class ShellModel: ObservableObject {
         guard url.host == base.host else { return }
         var path = url.path.isEmpty ? "/" : url.path
         if let q = url.query, !q.isEmpty { path += "?" + q }
-        whenSignedIn { self.run("window.__nativeShell && window.__nativeShell.go(\(Self.quote(path)))") }
+        let tab = OrderReveal.tab(forSitePath: path)
+        whenSignedIn { self.ask("window.__nativeShell && window.__nativeShell.go(\(Self.quote(path)))", thenShow: tab) }
     }
 
     /// A destination asked for by Siri, Spotlight or a widget (not a tap): the page opens it only when no checkout
-    /// or payment is open (`intent` in src/native/orderNav.ts); the tab bar then follows the page's own `active`.
+    /// or payment is open (`intent` in src/native/orderNav.ts); once it accepts, the tab is shown natively too.
     func openFromIntent(_ id: String) {
-        whenSignedIn { self.run("window.__nativeShell && window.__nativeShell.intent(\(Self.quote(id)))") }
+        whenSignedIn { self.ask("window.__nativeShell && window.__nativeShell.intent(\(Self.quote(id)))", thenShow: id) }
+    }
+
+    /// A tab to show natively because the page accepted a request from outside (widget, Siri, Spotlight, Live Activity,
+    /// a link). Unlike `request` it never asks the page to navigate again, and it is honoured while «المزيد» is selected.
+    @Published var reveal: ShellRequest?
+
+    /// Runs a guarded page action; only when the page answers `true` (accepted) is the target tab shown.
+    private func ask(_ js: String, thenShow tab: String?) {
+        bridge.webView?.evaluateJavaScript(js) { result, _ in
+            guard OrderReveal.accepted(result), let tab else { return }
+            Task { @MainActor in ShellModel.shared.reveal = ShellRequest(id: tab) }
+        }
     }
 
     /// A destination asked for from outside the page (menu bar, ⌘ shortcut). Selected as a tap would be.
@@ -404,7 +418,8 @@ enum ShellScript {
           if (++tries < 300) setTimeout(look, 100); else post({ kind: 'ready' });
         })();
       }
-      function act(name, arg) { var a = window.__nativeNavActions; if (a && typeof a[name] === 'function') { a[name](arg); schedule(); } }
+      // true when the page has the action and accepted it (track/go/intent return true; the others nothing).
+      function act(name, arg) { var a = window.__nativeNavActions; if (a && typeof a[name] === 'function') { var r = a[name](arg); schedule(); return r === true; } return false; }
       window.__nativeShell = {
         place: place,
         dock: function (id) { act('open', id); },
@@ -415,23 +430,23 @@ enum ShellScript {
         // pages and never on a payment page (the split-payment page, or a return that still carries ?payment=):
         // the page's own action then refuses while the cart or checkout is open (src/native/orderNav.ts).
         track: function (id) {
-          if (!APP_ORIGIN || location.origin !== APP_ORIGIN) return;
-          if (/^\/split\//.test(location.pathname) || /[?&]payment=/.test(location.search)) return;
-          act('track', String(id || '').slice(0, 64));
+          if (!APP_ORIGIN || location.origin !== APP_ORIGIN) return false;
+          if (/^\/split\//.test(location.pathname) || /[?&]payment=/.test(location.search)) return false;
+          return act('track', String(id || '').slice(0, 64));
         },
         // A universal link or Handoff: the same guards, and only a path on this store.
         go: function (path) {
           path = String(path || '');
-          if (path.charAt(0) !== '/' || path.charAt(1) === '/') return;
-          if (!APP_ORIGIN || location.origin !== APP_ORIGIN) return;
-          if (/^\/split\//.test(location.pathname) || /[?&]payment=/.test(location.search)) return;
-          act('go', path.slice(0, 512));
+          if (path.charAt(0) !== '/' || path.charAt(1) === '/') return false;
+          if (!APP_ORIGIN || location.origin !== APP_ORIGIN) return false;
+          if (/^\/split\//.test(location.pathname) || /[?&]payment=/.test(location.search)) return false;
+          return act('go', path.slice(0, 512));
         },
         // Siri, Spotlight or a widget asking for a tab: the same guards; the page refuses during checkout.
         intent: function (id) {
-          if (!APP_ORIGIN || location.origin !== APP_ORIGIN) return;
-          if (/^\/split\//.test(location.pathname) || /[?&]payment=/.test(location.search)) return;
-          act('intent', String(id || '').slice(0, 64));
+          if (!APP_ORIGIN || location.origin !== APP_ORIGIN) return false;
+          if (/^\/split\//.test(location.pathname) || /[?&]payment=/.test(location.search)) return false;
+          return act('intent', String(id || '').slice(0, 64));
         },
         refresh: function () { last = ''; schedule(); }
       };
@@ -765,6 +780,12 @@ struct TabsShell: View {
         }
         .onAppear { if selection.isEmpty { selection = model.tabs.first?.id ?? "" }; follow(model.active) }
         .onReceive(model.$active) { follow($0) }
+        // The page accepted a request from outside: show its tab, even from «المزيد», without navigating again.
+        .onReceive(model.$reveal) { r in
+            guard let r, model.tabs.contains(where: { $0.id == r.id }) else { return }
+            if selection == ShellScript.moreID { morePath = [] }
+            if selection != r.id { selection = r.id }
+        }
         .onReceive(model.$request) { r in
             guard let r else { return }
             if model.tabs.contains(where: { $0.id == r.id }) {

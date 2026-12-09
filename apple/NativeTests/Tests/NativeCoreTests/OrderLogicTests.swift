@@ -27,6 +27,18 @@ final class OrderLogicTests: XCTestCase {
         XCTAssertEqual(TabsSide.railScript(false), "document.documentElement.removeAttribute('data-duo-rail')")
     }
 
+    /// An accepted outside request shows its tab natively; a refusal changes nothing.
+    func testAcceptedOutsideRequestShowsItsTab() {
+        XCTAssertTrue(OrderReveal.accepted(true))
+        XCTAssertTrue(OrderReveal.accepted(NSNumber(value: true)))
+        XCTAssertFalse(OrderReveal.accepted(false))
+        XCTAssertFalse(OrderReveal.accepted(nil), "no page or no action")
+        XCTAssertFalse(OrderReveal.accepted("true"))
+        XCTAssertEqual(OrderReveal.tab(forSitePath: "/track?order_id=ORD-1"), "track")
+        XCTAssertEqual(OrderReveal.tab(forSitePath: "/?code=AB12"), "menu")
+        XCTAssertNil(OrderReveal.tab(forSitePath: "/split/abc"))
+    }
+
     /// `data-duo-rail` has one owner: bar shown + web view in a top-level web tab + signed in, nothing less.
     func testDuoRailAttributeHasOneRule() {
         XCTAssertTrue(TabsSide.railAttribute(barShown: true, webInRailedTab: true, signedIn: true))

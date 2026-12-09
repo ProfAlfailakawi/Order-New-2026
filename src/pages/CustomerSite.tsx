@@ -1765,6 +1765,9 @@ export default function CustomerSite() {
   useEffect(() => { persistCart(cart); }, [cart]);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [isCheckout, setIsCheckout] = useState(false);
+  // ما بين «تأكيد الطلب» والانتقال إلى الدفع (إرسالٌ جارٍ أو نجاحٌ ينتظر التحويل): لا يقطعه شيءٌ من الغلاف.
+  // يُقرأ عبر مرجع لأن حالتي الإرسال تُعرَّفان بعد هذا السطر.
+  const submitBusyRef = useRef(false);
   const routeLocation = useLocation();
   // Native Apple shell: «المنيو / السلة / طلباتي» call the same actions as the header buttons.
   useEffect(() => {
@@ -1785,19 +1788,26 @@ export default function CustomerSite() {
       },
       // طلبٌ من ودجت أو Siri: لا يُفتح والسلة أو الإتمام أو الدفع مفتوح، فلا ينقطع دفعٌ ولا تُفقد سلة.
       (id) => {
-        const path = trackedOrderPath(id, { pathname: window.location.pathname, search: window.location.search, inCheckout: isCheckout });
-        if (path) navigate(path);
+        const busy = isCheckout || submitBusyRef.current;
+        const path = trackedOrderPath(id, { pathname: window.location.pathname, search: window.location.search, inCheckout: busy });
+        if (!path) return false;
+        navigate(path);
+        return true;
       },
       {
-        // رابطٌ عام أو Handoff: لا شيء والسلة أو الإتمام مفتوح.
+        // رابطٌ عام أو Handoff: لا شيء والسلة أو الإتمام مفتوح، أو والطلب يُرسل إلى الدفع.
         go: (path) => {
-          const safe = guardedSitePath(path, { pathname: window.location.pathname, search: window.location.search, busy: isCheckout });
-          if (safe) window.location.assign(safe);
+          const busy = isCheckout || submitBusyRef.current;
+          const safe = guardedSitePath(path, { pathname: window.location.pathname, search: window.location.search, busy });
+          if (!safe) return false;
+          window.location.assign(safe);
+          return true;
         },
         // وجهةٌ من Siri أو Spotlight أو ودجت: لا تُغلق إتماماً مفتوحاً.
         intent: (id) => {
-          if (isCheckout) return;
+          if (isCheckout || submitBusyRef.current) return false;
           openTab(id);
+          return true;
         },
       },
     );
@@ -1845,6 +1855,9 @@ export default function CustomerSite() {
   const [isLocked, setIsLocked] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  useEffect(() => {
+    submitBusyRef.current = isSubmitting || orderSuccess;
+  }, [isSubmitting, orderSuccess]);
 
   const [moodQuery, setMoodQuery] = useState("");
   const [moodMessage, setMoodMessage] = useState<string | null>(null);

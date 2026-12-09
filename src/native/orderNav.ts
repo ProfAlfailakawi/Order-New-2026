@@ -10,8 +10,8 @@ export function publishOrderNav(
   cartCount: number,
   open: (id: string) => void,
   search?: () => void,
-  track?: (id: string) => void,
-  extra?: { go?: (path: string) => void; intent?: (id: string) => void },
+  track?: (id: string) => boolean | void,
+  extra?: { go?: (path: string) => boolean | void; intent?: (id: string) => boolean | void },
 ) {
   publishNativeNav(
     {
@@ -54,12 +54,18 @@ export function openOrderTab(navigate: (to: string, opts?: { state?: unknown }) 
  * التنقّل الآن. لا يقطع دفعاً أبداً: لا شيء والسلة أو الإتمام مفتوح، ولا في صفحة الدفع المقسوم، ولا في عودةٍ من
  * بوابة الدفع ما زالت تحمل ?payment=، ولا لرقمٍ غير سليم (حروف لاتينية وأرقام و«-» و«_»، حتى 64).
  */
+/** رقم طلبٍ سليم بعد التشذيب (حروف لاتينية وأرقام و«-» و«_»، حتى 64)، أو null. */
+export function safeOrderId(id: unknown): string | null {
+  const safe = typeof id === "string" ? id.trim() : "";
+  return /^[A-Za-z0-9_-]{1,64}$/.test(safe) ? safe : null;
+}
+
 export function trackedOrderPath(
   id: unknown,
   page: { pathname: string; search: string; inCheckout?: boolean },
 ): string | null {
-  const safe = typeof id === "string" ? id.trim() : "";
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(safe)) return null;
+  const safe = safeOrderId(id);
+  if (!safe) return null;
   if (page.inCheckout) return null;
   if (/^\/split\//.test(page.pathname)) return null;
   if (new URLSearchParams(page.search).has("payment")) return null;
