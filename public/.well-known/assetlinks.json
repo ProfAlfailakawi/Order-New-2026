@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "kw.edu.alturath.order",
+      "sha256_cert_fingerprints": [
+        "B2:BF:95:2B:B5:31:01:64:D4:28:B6:B1:9B:E8:A0:12:2E:E8:AF:AC:B2:A4:50:6D:3D:ED:BC:BE:0E:A4:E3:0B"
+      ]
+    }
+  }
+]
