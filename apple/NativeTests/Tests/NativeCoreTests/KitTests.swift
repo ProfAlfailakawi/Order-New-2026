@@ -437,6 +437,40 @@ final class KitContinuityTests: XCTestCase {
         XCTAssertNotNil(KitContinuity.safeURL(URL(string: "https://shop.example.test/track"), base: base, deny: deny))
     }
 
+    private let routes: [String: Set<String>] = ["/": ["code", "squadId", "showSquads"], "/track": ["order_id"]]
+
+    private func link(_ s: String) -> String? {
+        KitContinuity.universalLink(URL(string: s), base: base, routes: routes)?.absoluteString
+    }
+
+    func testUniversalLinksOpenOnlyTheListedPaths() {
+        XCTAssertEqual(link("https://shop.example.test/track"), "https://shop.example.test/track")
+        XCTAssertEqual(link("https://www.shop.example.test"), "https://shop.example.test/")
+        XCTAssertNil(link("https://shop.example.test/split/ORD-1"))
+        XCTAssertNil(link("https://shop.example.test/api/payment-return/A1/success"))
+        XCTAssertNil(link("http://shop.example.test/track"))
+        XCTAssertNil(link("https://evil.test/track"))
+        let handoff = NSUserActivity(activityType: "com.example.browsing")
+        handoff.webpageURL = URL(string: "https://shop.example.test/track")
+        XCTAssertNil(KitContinuity.universalLink(handoff, base: base, routes: routes))
+    }
+
+    /// The diwaniya QR join (`/?code=`) and an order lookup (`/track?order_id=`) keep their parameter.
+    func testUniversalLinksCarryOnlyTheAllowedQuery() {
+        XCTAssertEqual(link("https://shop.example.test/?code=4821"), "https://shop.example.test/?code=4821")
+        XCTAssertEqual(link("https://shop.example.test/?squadId=abc_1&showSquads=1&utm_source=x"), "https://shop.example.test/?squadId=abc_1&showSquads=1")
+        XCTAssertEqual(link("https://shop.example.test/track?order_id=A1B2"), "https://shop.example.test/track?order_id=A1B2")
+        // A parameter allowed on one path is not carried on another.
+        XCTAssertEqual(link("https://shop.example.test/track?code=4821"), "https://shop.example.test/track")
+        XCTAssertEqual(link("https://shop.example.test/?order_id=A1"), "https://shop.example.test/")
+        // `payment` is never carried (the site file also keeps such links in the browser).
+        XCTAssertEqual(link("https://shop.example.test/track?order_id=A1&payment=success"), "https://shop.example.test/track?order_id=A1")
+        // Odd values are dropped, not escaped through.
+        XCTAssertEqual(link("https://shop.example.test/?code=%3Cscript%3E"), "https://shop.example.test/")
+        XCTAssertEqual(link("https://shop.example.test/?code=12&code=34"), "https://shop.example.test/?code=12")
+        XCTAssertEqual(link("https://shop.example.test/track?order_id=A1#x"), "https://shop.example.test/track?order_id=A1")
+    }
+
     func testSpotlightIDsRoundTrip() {
         XCTAssertEqual(KitSpotlight.routeID(fromUniqueIdentifier: "shell:track#ORD-1"), "track#ORD-1")
         XCTAssertNil(KitSpotlight.routeID(fromUniqueIdentifier: "other:track"))

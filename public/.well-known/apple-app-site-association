@@ -1,0 +1,46 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "55V8UB9X3H.com.dralfailakawi.alturath"
+        ],
+        "components": [
+          {
+            "/": "/api/*",
+            "exclude": true,
+            "comment": "الخادم وعودة الدفع تبقى في المتصفح"
+          },
+          {
+            "/": "/split/*",
+            "exclude": true,
+            "comment": "صفحات القطيّة (دفع) تبقى في المتصفح"
+          },
+          {
+            "/": "/admin*",
+            "exclude": true
+          },
+          {
+            "/": "/*",
+            "?": { "payment": "*" },
+            "exclude": true,
+            "comment": "أي صفحة عائدة من الدفع تبقى في المتصفح"
+          },
+          {
+            "/": "/*.*",
+            "exclude": true,
+            "comment": "الملفات (html، xml، txt، صور) تُفتح كما هي"
+          },
+          {
+            "/": "/",
+            "comment": "المنيو"
+          },
+          {
+            "/": "/track",
+            "comment": "تتبع الطلبات"
+          }
+        ]
+      }
+    ]
+  }
+}

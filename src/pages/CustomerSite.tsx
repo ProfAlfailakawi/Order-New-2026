@@ -2001,12 +2001,11 @@ export default function CustomerSite() {
   const [radarStatus, setRadarStatus] = useState<"idle" | "checking" | "ready" | "denied" | "weak" | "unsupported" | "empty">("idle");
   // Location is only watched after the customer turns the radar on (or already granted it before):
   // opening the menu must never trigger the system location prompt (App Store 5.1.1).
-  const [radarOptIn, setRadarOptInState] = useState(() => {
-    try { return localStorage.getItem("order.radarOptIn") === "1"; } catch { return false; }
-  });
+  // Per session: an opt-in remembered from an earlier visit would start watching (and, inside the app's web view,
+  // prompt) at launch. The radar starts after a tap in this session, or when the permission is already granted.
+  const [radarOptIn, setRadarOptInState] = useState(false);
   const enableRadarOptIn = useCallback(() => {
     setRadarOptInState(true);
-    try { localStorage.setItem("order.radarOptIn", "1"); } catch { /* private mode */ }
   }, []);
   useEffect(() => {
     if (radarOptIn) return;
@@ -2027,8 +2026,6 @@ export default function CustomerSite() {
   const [radarStatusMsg, setRadarStatusMsg] = useState("خدمة الموقع اختيارية للرادار فقط. تقدر تستخدم الموقع طبيعي بدونها.");
   const [radarAccuracy, setRadarAccuracy] = useState<number | null>(null);
   const radarStatusRef = useRef<typeof radarStatus>("idle");
-  const locationPromptAttemptsRef = useRef(0);
-  const locationPromptTimerRef = useRef<number | null>(null);
   const [radarDismissedList, setRadarDismissedList] = useState<string[]>(() => {
      try {
        return JSON.parse(localStorage.getItem("radar_dismissed_squads") || "[]");
@@ -2168,69 +2165,16 @@ export default function CustomerSite() {
      }
      if (mockLocation || !navigator.geolocation) return;
 
-     const clearPromptTimer = () => {
-       if (locationPromptTimerRef.current !== null) {
-         window.clearTimeout(locationPromptTimerRef.current);
-         locationPromptTimerRef.current = null;
-       }
-     };
+     // The system location prompt appears only after the customer taps a location action (the radar button,
+     // the map pin). Opening the app or the menu never asks. At launch the radar refreshes by itself only when
+     // the browser already reports the permission as granted, which shows no prompt.
+     let cancelled = false;
+     const perms = (navigator as any).permissions;
+     perms?.query?.({ name: "geolocation" as PermissionName }).then((permission: PermissionStatus) => {
+       if (!cancelled && permission.state === "granted" && radarStatusRef.current === "idle") refreshRadarOnce();
+     }).catch(() => {});
 
-     const shouldTryAgain = async () => {
-       if (locationPromptAttemptsRef.current >= 3) return false;
-       if (["ready", "denied", "unsupported"].includes(radarStatusRef.current)) return false;
-       try {
-         if (navigator.permissions && (navigator as any).permissions?.query) {
-           const permission = await (navigator as any).permissions.query({ name: "geolocation" as PermissionName });
-           if (permission.state === "denied") {
-             setRadarStatus("denied");
-             setRadarStatusMsg("خدمة اللوكيشن مقفلة من المتصفح. الموقع يعمل طبيعي، والرادار فقط يحتاج تفعيلها.");
-             setShowRadarInstructionModal(false);
-             return false;
-           }
-         }
-       } catch(e) {}
-       return true;
-     };
-
-     const askForDiwaniyaLocation = async () => {
-       clearPromptTimer();
-       if (!(await shouldTryAgain())) return;
-
-       locationPromptAttemptsRef.current += 1;
-       const attempt = locationPromptAttemptsRef.current;
-       setRadarStatusMsg(
-         attempt === 1
-           ? "نحتاج موقعك الآن حتى نربطك بالديوانية القريبة."
-           : attempt === 2
-             ? "نذكّرك مرة ثانية: فعّل اللوكيشن حتى تظهر لك ديوانيتك."
-             : "آخر تذكير للّوكيشن؛ الديوانية تعتمد على الموقع."
-       );
-       refreshRadarOnce();
-
-       if (attempt < 3) {
-         locationPromptTimerRef.current = window.setTimeout(async () => {
-           if (["ready", "denied", "unsupported"].includes(radarStatusRef.current)) return;
-           await askForDiwaniyaLocation();
-         }, 17000);
-       }
-     };
-
-     askForDiwaniyaLocation();
-
-     const onVisibleOrFocus = () => {
-       if (document.visibilityState !== "hidden" && !["ready", "checking", "denied", "unsupported"].includes(radarStatusRef.current)) {
-         askForDiwaniyaLocation();
-       }
-     };
-
-     window.addEventListener("focus", onVisibleOrFocus);
-     document.addEventListener("visibilitychange", onVisibleOrFocus);
-
-     return () => {
-       clearPromptTimer();
-       window.removeEventListener("focus", onVisibleOrFocus);
-       document.removeEventListener("visibilitychange", onVisibleOrFocus);
-     };
+     return () => { cancelled = true; };
   }, [mockLocation, refreshRadarOnce, isDirectDiwaniyaEntry, hasInitialDiwaniyaQrEntry, initialSquadCode]);
 
   useEffect(() => {
@@ -5549,6 +5493,10 @@ export default function CustomerSite() {
                 <span>الاسم التجاري: {LEGAL_TRADE_NAME_AR}</span>
                 <span className="text-stone-500">•</span>
                 <span>رقم السجل التجاري: {COMMERCIAL_REGISTRATION_NUMBER}</span>
+                <span className="text-stone-500">•</span>
+                <a href="/terms.html" className="underline underline-offset-2">الشروط</a>
+                <span className="text-stone-500">•</span>
+                <a href="/privacy-policy.html" className="underline underline-offset-2">الخصوصية</a>
               </div>
             </div>
           </div>

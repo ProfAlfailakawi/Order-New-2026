@@ -48,6 +48,34 @@ enum KitContinuity {
         return a
     }
 
+    /// A universal link (the site's address tapped in Messages, Mail, Notes…): the page to open in the app's web view.
+    /// Only `https` on the app's own host (or its `www.`), only a path that `routes` lists (the ones the site's
+    /// apple-app-site-association sends to the app), and of the query only the names that path allows, each with a
+    /// short simple value (letters, digits, `_`, `-`). Fragment, credentials, port and every other parameter are dropped.
+    static func universalLink(_ activity: NSUserActivity, base: URL, routes: [String: Set<String>]) -> URL? {
+        guard activity.activityType == NSUserActivityTypeBrowsingWeb else { return nil }
+        return universalLink(activity.webpageURL, base: base, routes: routes)
+    }
+
+    static func universalLink(_ url: URL?, base: URL, routes: [String: Set<String>]) -> URL? {
+        guard let url, let c = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              c.scheme?.lowercased() == "https", let host = c.host?.lowercased(), let own = base.host?.lowercased(),
+              host == own || host == "www." + own else { return nil }
+        let path = c.path.isEmpty ? "/" : c.path
+        guard let allowed = routes[path] else { return nil }
+        var seen = Set<String>()
+        let kept = (c.queryItems ?? []).filter { item in
+            guard allowed.contains(item.name), !seen.contains(item.name), let v = item.value,
+                  (1...64).contains(v.count), v.range(of: #"^[A-Za-z0-9_\-]+$"#, options: .regularExpression) != nil else { return false }
+            seen.insert(item.name)
+            return true
+        }
+        var out = URLComponents()
+        out.scheme = "https"; out.host = own; out.path = path
+        if !kept.isEmpty { out.queryItems = kept }
+        return out.url
+    }
+
     /// The address a continued activity asks to open: only this app's own type, only a safe address.
     static func incoming(_ activity: NSUserActivity, bundleID: String, base: URL, deny: [String]? = nil, keepQuery: [String] = []) -> URL? {
         guard activity.activityType == activityType(bundleID: bundleID) else { return nil }

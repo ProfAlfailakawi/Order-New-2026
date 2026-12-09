@@ -11,8 +11,6 @@ final class OrderLive {
     static let shared = OrderLive()
     /// An order's status only refreshes when the app loads it; past this the system marks the activity as possibly out of date.
     private static let staleAfter: TimeInterval = 45 * 60
-    /// A delivered order's last word stays on the Lock Screen this long.
-    private static let lingerAfterDelivery: TimeInterval = 15 * 60
     private var tokenTasks: [String: Task<Void, Never>] = [:]
     private var registeredTokens: [String: String] = [:]
     private var followedPhone: String?
@@ -82,8 +80,10 @@ final class OrderLive {
         unregister(activityID: a.id)
         Task {
             if let final {
-                let linger: ActivityUIDismissalPolicy = final.kind == "delivered" ? .after(Date().addingTimeInterval(Self.lingerAfterDelivery)) : .default
-                await a.end(ActivityContent(state: final, staleDate: nil), dismissalPolicy: linger)
+                // Same as the server's end push: 15 minutes after delivery, at once after a cancel or a failure.
+                let linger = final.lingerAfterEnd
+                let policy: ActivityUIDismissalPolicy = linger > 0 ? .after(Date().addingTimeInterval(linger)) : .immediate
+                await a.end(ActivityContent(state: final, staleDate: nil), dismissalPolicy: policy)
             } else {
                 await a.end(nil, dismissalPolicy: .immediate)
             }

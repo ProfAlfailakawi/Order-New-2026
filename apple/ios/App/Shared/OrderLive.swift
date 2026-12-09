@@ -26,6 +26,10 @@ struct OrderLiveState: Codable, Hashable {
         return min(1, max(0, Double(done) / Double(total)))
     }
     var isFinished: Bool { ["delivered", "cancelled", "failed"].contains(kind) }
+    /// Seconds a finished card stays on the Lock Screen: 15 minutes after delivery, none after a cancel or a failure.
+    /// The server's end push uses the same numbers (server.ts sendActivityKitPush, "dismissal-date"), so the card
+    /// leaves at the same moment whether the app or the server ends it.
+    var lingerAfterEnd: TimeInterval { kind == "delivered" ? 15 * 60 : 0 }
 }
 
 /// The attributes' fixed part (the order's number); a different number is a different activity.
