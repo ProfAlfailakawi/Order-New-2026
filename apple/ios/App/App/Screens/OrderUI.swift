@@ -49,8 +49,9 @@ struct OrderContent: View {
     var body: some View {
         let screen = native.showsNative(for: id)
         ZStack {
-            WebSlot(placement: placement, stopsAtBottomBar: stopsAtBottomBar)
-                .ignoresSafeArea(edges: ignoredEdges)
+            // A top-level web tab with the page on screen (not under a native screen): the only place for the rail hook.
+            WebSlot(placement: placement, stopsAtBottomBar: stopsAtBottomBar, railed: placement == .tabs && screen == nil)
+                .modifier(WebSlotEdges(edges: ignoredEdges))
                 .accessibilityHidden(screen != nil)
                 .allowsHitTesting(screen == nil)
                 // A web destination has no navigation bar of its own in the split view (the sidebar button is the shell's);
@@ -73,6 +74,10 @@ struct OrderContent: View {
                 OReturnButton(id: id).padding(14).transition(.scale.combined(with: .opacity))
             }
         }
+        // Web-first tab roots (menu, tracking): the Duo-closed rail keeps its capsule (search, alerts), as the native
+        // screens had it. The cart keeps its native screen and its own toolbar, so it is not wrapped.
+        .modifier(WebTabRail(active: placement == .tabs && OScreen.screen(for: id)?.isNativeContent != true,
+                                   hasButtons: { ShellRailButtons.drawsAny() }) { ShellRailButtons() })
     }
 }
 

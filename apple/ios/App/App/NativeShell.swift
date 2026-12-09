@@ -67,6 +67,35 @@ final class ShellModel: ObservableObject {
     /// The web dock offers quick search (admin teachers).
     @Published private(set) var canSearch = false
     @Published var pageReady = false
+    /// iPhone Duo closed: the system sets the tabs down the side (set by the web slot from the real tab bar).
+    /// Web-first tab roots read it to keep the rail's top capsule there, and only there.
+    @Published var tabsOnSide = false
+    /// The Duo-closed rail bar is on screen above the selected web tab (set by `WebTabRail`).
+    @Published private(set) var duoRailShown = false
+    /// The web view is hosted by a top-level web tab's slot and is the page on screen (set by `WebSlotController`).
+    @Published private(set) var webInRailedTab = false
+    private var railApplied = false
+    /// The single owner of `html[data-duo-rail]` (`TabsSide.railAttribute`); the slot's top edge follows it too.
+    var duoRailActive: Bool { TabsSide.railAttribute(barShown: duoRailShown, webInRailedTab: webInRailedTab, signedIn: signedIn) }
+    func setDuoRail(_ on: Bool) {
+        if duoRailShown != on { duoRailShown = on }
+        syncDuoRail()
+    }
+    func noteWebHost(railed: Bool) {
+        if webInRailedTab != railed { webInRailedTab = railed }
+        syncDuoRail()
+    }
+    /// The tabs went away (split, signed out): the hook never outlives them.
+    func clearDuoRail() {
+        if duoRailShown { duoRailShown = false }
+        syncDuoRail()
+    }
+    private func syncDuoRail() {
+        let on = duoRailActive
+        guard on != railApplied else { return }
+        railApplied = on
+        run(TabsSide.railScript(on))
+    }
     /// The page's theme choice ("auto" | "light" | "dark"), mirrored so the native picker shows the truth.
     @Published private(set) var themePref = "auto"
     @Published var request: ShellRequest?
@@ -105,6 +134,8 @@ final class ShellModel: ObservableObject {
         guard let dict = body as? [String: Any] else { return }
         if (dict["kind"] as? String) == "ready" {
             if !pageReady { pageReady = true }
+            // A loaded page starts without the hook: give it again, under the same rule.
+            if duoRailActive { run(TabsSide.railScript(true)) }
             #if DEBUG
             ShellDebug.readyHook(signedIn: signedIn)
             #endif
@@ -129,6 +160,7 @@ final class ShellModel: ObservableObject {
         if list != destinations { destinations = list; publishSystemEntries(list) }
         let a = dict["active"] as? String
         if a != active { active = a }
+        if wasSignedIn && !signedIn { clearDuoRail() }  // signed out: the bare root never keeps the hook
         if !wasSignedIn && signedIn {
             pageReady = true
             let queue = pending
@@ -165,7 +197,8 @@ final class ShellModel: ObservableObject {
     /// A Home Screen quick action: opens its destination once the page is signed in.
     static func handle(shortcut: UIApplicationShortcutItem) -> Bool {
         guard shortcut.type == "shell.open", let id = shortcut.userInfo?["id"] as? String else { return false }
-        shared.open(id)
+        // A web tab is asked of the page (it refuses while a checkout or payment is open); a native one is selected.
+        if OScreen.screen(for: id)?.isNativeContent == false { shared.openFromIntent(id) } else { shared.open(id) }
         return true
     }
 
@@ -213,6 +246,49 @@ final class ShellModel: ObservableObject {
         run("window.__nativeShell && window.__nativeShell.search()")
     }
 
+    /// Web-first menu: a search from Siri, Spotlight or a link is handed to the page's own search field
+    /// (`order-search-seed` in src/pages/CustomerSite.tsx). Set before the tab opens, so a menu that mounts reads it too.
+    func seedMenuSearch(_ term: String) {
+        whenSignedIn { self.run("window.__orderSearchSeed=\(Self.quote(term));window.dispatchEvent(new Event('order-search-seed'))") }
+    }
+
+    /// Web-first «طلباتي»: one of the person's own orders (widget, Siri, Spotlight, Live Activity) is handed to the
+    /// page's own `track` action (src/native/orderNav.ts). Nothing navigates from here: the page script refuses any
+    /// origin but the store's own and the payment pages, and the page refuses while its cart or checkout is open.
+    func openTrackedOrder(_ id: String) {
+        whenSignedIn { self.ask("window.__nativeShell && window.__nativeShell.track(\(Self.quote(id)))", thenShow: "track") }
+    }
+
+    /// A universal link or Handoff to one of the store's own pages. Handed to the page's guarded `go` action: the page
+    /// script refuses another origin (a payment gateway), `/split/` and `?payment=`, and the page refuses while its
+    /// cart, checkout or payment is open. Never a navigation from here.
+    func openSitePath(_ url: URL) {
+        let base = KitConfig.current.baseURL
+        guard url.host == base.host else { return }
+        var path = url.path.isEmpty ? "/" : url.path
+        if let q = url.query, !q.isEmpty { path += "?" + q }
+        let tab = OrderReveal.tab(forSitePath: path)
+        whenSignedIn { self.ask("window.__nativeShell && window.__nativeShell.go(\(Self.quote(path)))", thenShow: tab) }
+    }
+
+    /// A destination asked for by Siri, Spotlight or a widget (not a tap): the page opens it only when no checkout
+    /// or payment is open (`intent` in src/native/orderNav.ts); once it accepts, the tab is shown natively too.
+    func openFromIntent(_ id: String) {
+        whenSignedIn { self.ask("window.__nativeShell && window.__nativeShell.intent(\(Self.quote(id)))", thenShow: id) }
+    }
+
+    /// A tab to show natively because the page accepted a request from outside (widget, Siri, Spotlight, Live Activity,
+    /// a link). Unlike `request` it never asks the page to navigate again, and it is honoured while «المزيد» is selected.
+    @Published var reveal: ShellRequest?
+
+    /// Runs a guarded page action; only when the page answers `true` (accepted) is the target tab shown.
+    private func ask(_ js: String, thenShow tab: String?) {
+        bridge.webView?.evaluateJavaScript(js) { result, _ in
+            guard OrderReveal.accepted(result), let tab else { return }
+            Task { @MainActor in ShellModel.shared.reveal = ShellRequest(id: tab) }
+        }
+    }
+
     /// A destination asked for from outside the page (menu bar, ⌘ shortcut). Selected as a tap would be.
     func open(_ id: String) { whenSignedIn { self.request = ShellRequest(id: id) } }
 
@@ -248,6 +324,21 @@ enum ShellScript {
     static var placement: ShellPlacement = .bare
     private static var handler: Handler?
 
+    /// The store's own origin (server.url in the bundled capacitor.config.json). Empty when unknown, and then the
+    /// page script opens no order at all: an action from outside never runs on a page that is not the store's.
+    static let appOrigin: String = {
+        guard let path = Bundle.main.path(forResource: "capacitor.config", ofType: "json"),
+              let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let server = obj["server"] as? [String: Any], let raw = server["url"] as? String,
+              let url = URL(string: raw), let scheme = url.scheme, let host = url.host else { return "" }
+        return "\(scheme)://\(host)" + (url.port.map { ":\($0)" } ?? "")
+    }()
+    private static func jsString(_ s: String) -> String {
+        let data = (try? JSONSerialization.data(withJSONObject: [s])) ?? Data("[\"\"]".utf8)
+        return String(String(decoding: data, as: UTF8.self).dropFirst().dropLast())
+    }
+
     static func install(on webView: WKWebView) {
         let controller = webView.configuration.userContentController
         controller.removeScriptMessageHandler(forName: handlerName)
@@ -255,6 +346,7 @@ enum ShellScript {
         handler = h
         controller.add(h, name: handlerName)
         let js = source.replacingOccurrences(of: "__PLACEMENT__", with: placement.rawValue)
+            .replacingOccurrences(of: "__APP_ORIGIN__", with: jsString(appOrigin))
         controller.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         // The first document may already be loading: run once now as well (idempotent).
         webView.evaluateJavaScript(js, completionHandler: nil)
@@ -276,6 +368,7 @@ enum ShellScript {
       var MH = window.webkit && window.webkit.messageHandlers;
       if (!MH || !MH.nativeShell) return;
       var root = document.documentElement;
+      var APP_ORIGIN = __APP_ORIGIN__;
       // The web app publishes its own destinations (src/native/nativeNav.ts):
       //   window.__nativeNav = { items:[{id,label,badge,symbol,tab,group}], active, themePref, search }
       //   window.__nativeNavActions = { open(id), account(), search() }
@@ -325,13 +418,36 @@ enum ShellScript {
           if (++tries < 300) setTimeout(look, 100); else post({ kind: 'ready' });
         })();
       }
-      function act(name, arg) { var a = window.__nativeNavActions; if (a && typeof a[name] === 'function') { a[name](arg); schedule(); } }
+      // true when the page has the action and accepted it (track/go/intent return true; the others nothing).
+      function act(name, arg) { var a = window.__nativeNavActions; if (a && typeof a[name] === 'function') { var r = a[name](arg); schedule(); return r === true; } return false; }
       window.__nativeShell = {
         place: place,
         dock: function (id) { act('open', id); },
         search: function () { act('search'); },
         account: function () { act('account'); },
         theme: function (p) { act('theme', p); },
+        // One of the person's orders, from a widget, Siri, Spotlight or a Live Activity. Only on the store's own
+        // pages and never on a payment page (the split-payment page, or a return that still carries ?payment=):
+        // the page's own action then refuses while the cart or checkout is open (src/native/orderNav.ts).
+        track: function (id) {
+          if (!APP_ORIGIN || location.origin !== APP_ORIGIN) return false;
+          if (/^\/split\//.test(location.pathname) || /[?&]payment=/.test(location.search)) return false;
+          return act('track', String(id || '').slice(0, 64));
+        },
+        // A universal link or Handoff: the same guards, and only a path on this store.
+        go: function (path) {
+          path = String(path || '');
+          if (path.charAt(0) !== '/' || path.charAt(1) === '/') return false;
+          if (!APP_ORIGIN || location.origin !== APP_ORIGIN) return false;
+          if (/^\/split\//.test(location.pathname) || /[?&]payment=/.test(location.search)) return false;
+          return act('go', path.slice(0, 512));
+        },
+        // Siri, Spotlight or a widget asking for a tab: the same guards; the page refuses during checkout.
+        intent: function (id) {
+          if (!APP_ORIGIN || location.origin !== APP_ORIGIN) return false;
+          if (/^\/split\//.test(location.pathname) || /[?&]payment=/.test(location.search)) return false;
+          return act('intent', String(id || '').slice(0, 64));
+        },
         refresh: function () { last = ''; schedule(); }
       };
       function start() {
@@ -352,6 +468,7 @@ enum ShellScript {
 /// A container that takes the shared web view when it appears on screen.
 final class WebSlotController: UIViewController {
     var placement: ShellPlacement = .bare
+    var railed = false
     /// iPhone tabs: the page ends above the glass tab bar, so no web control sits under it.
     var stopsAtBottomBar = false
     private var bottom: NSLayoutConstraint?
@@ -374,6 +491,7 @@ final class WebSlotController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        noteTabsSide()
         // Safety net: a slot that is on screen while the web view is nowhere takes it.
         let web = ShellModel.shared.bridge
         if view.window != nil, web.viewIfLoaded?.window == nil { adopt() }
@@ -390,6 +508,19 @@ final class WebSlotController: UIViewController {
         }
     }
     private var lastWebSize: CGSize = .zero
+
+    /// Where the tabs are right now: down the side (iPhone Duo closed) only on positive evidence
+    /// (`TabsSide.onSide`); no bar, a hidden one or one not laid out yet is not "side".
+    private func noteTabsSide() {
+        guard stopsAtBottomBar, view.window != nil else { return }
+        var side = false
+        if let bar = tabBarController?.tabBar {
+            let frame = bar.convert(bar.bounds, to: view)
+            side = TabsSide.onSide(visible: !bar.isHidden && bar.alpha > 0.01, inWindow: bar.window != nil,
+                                   width: Double(frame.width), height: Double(frame.height))
+        }
+        if ShellModel.shared.tabsOnSide != side { DispatchQueue.main.async { ShellModel.shared.tabsOnSide = side } }
+    }
 
     /// The page stops above the tab bar only while that bar runs along the bottom. When the
     /// system sets the tabs down the side (iPhone Duo closed), the page reaches the bottom edge.
@@ -415,6 +546,9 @@ final class WebSlotController: UIViewController {
         let model = ShellModel.shared
         let web = model.bridge
         model.placement = placement
+        // Wherever the web view goes, the rail hook follows (cleared in «المزيد», split, bare, under a native screen).
+        let railed = self.railed
+        DispatchQueue.main.async { model.noteWebHost(railed: railed) }
         #if DEBUG
         NSLog("[NativeShell] adopt placement=%@ already=%d", placement.rawValue, web.parent === self ? 1 : 0)
         #endif
@@ -464,15 +598,25 @@ final class WebSlotController: UIViewController {
 struct WebSlot: UIViewControllerRepresentable {
     var placement: ShellPlacement
     var stopsAtBottomBar = false
+    /// A top-level web tab's slot with the page on screen (the only place `data-duo-rail` may be set).
+    var railed = false
 
     func makeUIViewController(context: Context) -> WebSlotController {
         let c = WebSlotController()
         c.placement = placement
         c.stopsAtBottomBar = stopsAtBottomBar
+        c.railed = railed
         return c
     }
 
     func updateUIViewController(_ c: WebSlotController, context: Context) {
+        if c.railed != railed {
+            c.railed = railed
+            if ShellModel.shared.bridge.parent === c {
+                let on = railed
+                DispatchQueue.main.async { ShellModel.shared.noteWebHost(railed: on) }
+            }
+        }
         if c.placement != placement || c.stopsAtBottomBar != stopsAtBottomBar {
             c.placement = placement
             c.stopsAtBottomBar = stopsAtBottomBar
@@ -522,6 +666,7 @@ struct ShellRoot: View {
                     SplitShell(model: model)
                 } else {
                     TabsShell(model: model)
+                        .onDisappear { model.clearDuoRail() }
                 }
             }
             if curtain {
@@ -568,7 +713,53 @@ private func selectionHaptic() {
     UISelectionFeedbackGenerator().selectionChanged()
 }
 
+/// The web slot's safe-area edges. While the Duo-closed rail bar is shown the page never runs under the top edge,
+/// so it starts below the bar (`TabsSide.ignoresTop`); otherwise the slot keeps the edges it asked for.
+struct WebSlotEdges: ViewModifier {
+    let edges: Edge.Set
+    @ObservedObject private var shell = ShellModel.shared
+    func body(content: Content) -> some View {
+        var e = edges
+        if !TabsSide.ignoresTop(requested: e.contains(.top), railShown: shell.duoRailActive) { e.remove(.top) }
+        return content.ignoresSafeArea(edges: e)
+    }
+}
+
 /// iPhone (and Duo closed): the system tab bar.
+/// Web-first tab roots (owner, Dec 9 2026): the page fills the tab. On iPhone Duo closed (tabs down the side) the rail's
+/// top capsule stays, exactly where a native screen's toolbar used to put it; everywhere else the bar stays hidden, so
+/// nothing native sits over the page and there is no second header.
+struct WebTabRail<Buttons: View>: ViewModifier {
+    let active: Bool
+    /// Read again on every change of the shell: the bar shows only when at least one button will be drawn,
+    /// so a person with nothing for the capsule (no search, the bell already a tab) gets no empty band.
+    let hasButtons: @MainActor () -> Bool
+    let buttons: () -> Buttons
+    @ObservedObject private var shell = ShellModel.shared
+    init(active: Bool = true, hasButtons: @escaping @MainActor () -> Bool = { true }, @ViewBuilder buttons: @escaping () -> Buttons) {
+        self.active = active; self.hasButtons = hasButtons; self.buttons = buttons
+    }
+
+    func body(content: Content) -> some View {
+        if active {
+            let show = shell.tabsOnSide && hasButtons()
+            NavigationStack {
+                content
+                    .toolbar {
+                        if show { ToolbarItemGroup(placement: .primaryAction) { buttons() } }
+                    }
+                    .toolbar(show ? .visible : .hidden, for: .navigationBar)
+                    .toolbarBackground(.hidden, for: .navigationBar)
+            }
+            .onAppear { shell.setDuoRail(show) }
+            .onChange(of: show) { on in shell.setDuoRail(on) }
+        } else {
+            content
+                .onAppear { shell.setDuoRail(false) }
+        }
+    }
+}
+
 struct TabsShell: View {
     @ObservedObject var model: ShellModel
     @State private var selection = ""
@@ -589,6 +780,12 @@ struct TabsShell: View {
         }
         .onAppear { if selection.isEmpty { selection = model.tabs.first?.id ?? "" }; follow(model.active) }
         .onReceive(model.$active) { follow($0) }
+        // The page accepted a request from outside: show its tab, even from «المزيد», without navigating again.
+        .onReceive(model.$reveal) { r in
+            guard let r, model.tabs.contains(where: { $0.id == r.id }) else { return }
+            if selection == ShellScript.moreID { morePath = [] }
+            if selection != r.id { selection = r.id }
+        }
         .onReceive(model.$request) { r in
             guard let r else { return }
             if model.tabs.contains(where: { $0.id == r.id }) {
@@ -1005,12 +1202,21 @@ struct ShellRailButtons: View {
     var bell = true
     @ObservedObject private var shell = ShellModel.shared
 
-    private var alerts: ShellNavItem? {
+    private var alerts: ShellNavItem? { Self.alerts(in: shell) }
+
+    /// The alerts destination for the bell, unless it is already a tab of its own.
+    static func alerts(in shell: ShellModel) -> ShellNavItem? {
         let keys = ["notification", "alert", "inbox", "bell", "إشعار", "تنبيه"]
         return shell.destinations.first { item in
             !shell.tabs.contains(where: { $0.id == item.id })
                 && keys.contains { item.id.lowercased().contains($0) || item.label.contains($0) }
         }
+    }
+
+    /// True when `body` draws at least one button (search, or a bell that is not already a tab).
+    @MainActor static func drawsAny(bell: Bool = true) -> Bool {
+        let shell = ShellModel.shared
+        return shell.canSearch || (bell && alerts(in: shell) != nil)
     }
 
     var body: some View {

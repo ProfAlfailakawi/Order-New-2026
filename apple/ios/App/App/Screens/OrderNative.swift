@@ -189,7 +189,12 @@ final class OrderNative: ObservableObject {
         }
         if cartCount != data.cartCount { cartCount = data.cartCount }
         if cartRev != data.cartRev { cartRev = data.cartRev }
-        if !settled { settled = true }
+        if !settled {
+            settled = true
+            // Web-first menu: the native menu screen no longer loads the menu, so Spotlight's dishes (and a dish chosen
+            // there) are read here, once the page has spoken, from the model rather than from a screen.
+            if !OScreen.menu.isNativeContent { Task { await OrderData.shared.loadMenu() } }
+        }
     }
 
     func pageIsAt(_ id: String) -> Bool { OScreen.isAtRoot(pagePath: requested ?? pagePath, destination: id) }
@@ -197,14 +202,14 @@ final class OrderNative: ObservableObject {
     /// The native layer is shown for this destination: a supported language, a destination that owns a native screen,
     /// the page sitting on that root, and no «افتح في الويب» in force.
     func showsNative(for id: String?) -> OScreen? {
-        guard settled, supported, let id, let screen = OScreen.screen(for: id), pageIsAt(id),
+        guard settled, supported, let id, let screen = OScreen.screen(for: id), screen.isNativeContent, pageIsAt(id),
               !webForced.contains(OPageData.normalize(id)) else { return nil }
         return screen
     }
 
     /// The page is on a web screen of this destination (or the person chose the web one): a capsule offers the way back.
     func offersReturn(to id: String?) -> Bool {
-        guard settled, supported, let id, OScreen.screen(for: id) != nil, !pagePath.isEmpty else { return false }
+        guard settled, supported, let id, OScreen.screen(for: id)?.isNativeContent == true, !pagePath.isEmpty else { return false }
         return webForced.contains(OPageData.normalize(id)) || !pageIsAt(id)
     }
 

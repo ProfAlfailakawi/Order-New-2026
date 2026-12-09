@@ -77,10 +77,8 @@ final class OrderCompanion {
     func route(spotlightID id: String) -> Bool {
         let parts = id.split(separator: "#", maxSplits: 1).map(String.init)
         guard let dest = parts.first, Self.destinations.contains(dest) else { return false }
-        if dest == "menu", parts.count == 2, let name = OrderData.shared.menu.value?.products.first(where: { $0.id == parts[1] })?.name {
-            OrderNative.shared.searchSeed = name
-        }
-        open(dest, order: dest == "track" && parts.count == 2 ? parts[1] : nil)
+        let dish = dest == "menu" && parts.count == 2 ? OrderData.shared.menu.value?.products.first(where: { $0.id == parts[1] })?.name : nil
+        open(dest, order: dest == "track" && parts.count == 2 ? parts[1] : nil, search: dish)
         return true
     }
 
@@ -88,11 +86,19 @@ final class OrderCompanion {
     /// It only navigates: it never adds to the cart, submits, pays for or changes an order.
     func open(_ destination: String, order: String? = nil, search: String? = nil) {
         guard Self.destinations.contains(destination) else { return }
-        if destination == "track", let order, let safe = OrderLink.safeItem(order) { OrderNative.shared.trackOrderSeed = safe }
-        if destination == "menu", let term = search?.trimmingCharacters(in: .whitespacesAndNewlines), !term.isEmpty {
-            OrderNative.shared.searchSeed = String(term.prefix(60))
+        // Web-first (menu, tracking): the seed goes to the page itself; a native screen reads it as before.
+        if destination == "track", let order, let safe = OrderLink.safeItem(order) {
+            if OScreen.track.isNativeContent { OrderNative.shared.trackOrderSeed = safe }
+            else { ShellModel.shared.openTrackedOrder(safe); return }
         }
-        ShellModel.shared.open(destination)
+        if destination == "menu", let term = search?.trimmingCharacters(in: .whitespacesAndNewlines), !term.isEmpty {
+            if OScreen.menu.isNativeContent { OrderNative.shared.searchSeed = String(term.prefix(60)) }
+            else { ShellModel.shared.seedMenuSearch(String(term.prefix(60))) }
+        }
+        // A web tab is asked of the page, which refuses while a checkout or payment is open (a malformed order id or a
+        // bare «طلباتي» lands here too); a native screen is selected as before.
+        if OScreen.screen(for: destination)?.isNativeContent == true { ShellModel.shared.open(destination) }
+        else { ShellModel.shared.openFromIntent(destination) }
     }
 
     // MARK: Links

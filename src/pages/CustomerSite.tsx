@@ -1,9 +1,10 @@
+import { SaduSofra } from "../components/SaduSofra";
 import { DEFAULT_GLOBAL_LOGO } from "../constants";
 import { COMMERCIAL_REGISTRATION_NUMBER, LEGAL_TRADE_NAME_AR } from "../lib/legalIdentity";
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { publishOrderNav } from "../native/orderNav";
+import { guardedSitePath, publishOrderNav, trackedOrderPath } from "../native/orderNav";
 import { useMenuNativeBridge } from "../native/OrderNativeBridge";
 import { hydrateCartImages, persistCart, readPersistedCart } from "../native/cartPersist";
 import { isAppleNativeShell } from "../lib/appleNativeShell";
@@ -1764,22 +1765,50 @@ export default function CustomerSite() {
   useEffect(() => { persistCart(cart); }, [cart]);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [isCheckout, setIsCheckout] = useState(false);
+  // ما بين «تأكيد الطلب» والانتقال إلى الدفع (إرسالٌ جارٍ أو نجاحٌ ينتظر التحويل): لا يقطعه شيءٌ من الغلاف.
+  // يُقرأ عبر مرجع لأن حالتي الإرسال تُعرَّفان بعد هذا السطر.
+  const submitBusyRef = useRef(false);
   const routeLocation = useLocation();
   // Native Apple shell: «المنيو / السلة / طلباتي» call the same actions as the header buttons.
   useEffect(() => {
+    const openTab = (id: string) => {
+      if (id === "cart") setIsCheckout(true);
+      else if (id === "menu") setIsCheckout(false);
+      else if (id === "track") navigate("/track");
+    };
     publishOrderNav(
       isCheckout ? "cart" : "menu",
       cart.length,
-      (id) => {
-        if (id === "cart") setIsCheckout(true);
-        else if (id === "menu") setIsCheckout(false);
-        else if (id === "track") navigate("/track");
-      },
+      openTab,
       () => {
         setIsCheckout(false);
         const input = document.querySelector<HTMLInputElement>('input[aria-label="ابحث عن طبق أو مناسبة"]');
         input?.scrollIntoView({ block: "center", behavior: "smooth" });
         input?.focus({ preventScroll: true });
+      },
+      // طلبٌ من ودجت أو Siri: لا يُفتح والسلة أو الإتمام أو الدفع مفتوح، فلا ينقطع دفعٌ ولا تُفقد سلة.
+      (id) => {
+        const busy = isCheckout || submitBusyRef.current;
+        const path = trackedOrderPath(id, { pathname: window.location.pathname, search: window.location.search, inCheckout: busy });
+        if (!path) return false;
+        navigate(path);
+        return true;
+      },
+      {
+        // رابطٌ عام أو Handoff: لا شيء والسلة أو الإتمام مفتوح، أو والطلب يُرسل إلى الدفع.
+        go: (path) => {
+          const busy = isCheckout || submitBusyRef.current;
+          const safe = guardedSitePath(path, { pathname: window.location.pathname, search: window.location.search, busy });
+          if (!safe) return false;
+          window.location.assign(safe);
+          return true;
+        },
+        // وجهةٌ من Siri أو Spotlight أو ودجت: لا تُغلق إتماماً مفتوحاً.
+        intent: (id) => {
+          if (isCheckout || submitBusyRef.current) return false;
+          openTab(id);
+          return true;
+        },
       },
     );
   }, [isCheckout, cart.length, navigate]);
@@ -1826,6 +1855,9 @@ export default function CustomerSite() {
   const [isLocked, setIsLocked] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  useEffect(() => {
+    submitBusyRef.current = isSubmitting || orderSuccess;
+  }, [isSubmitting, orderSuccess]);
 
   const [moodQuery, setMoodQuery] = useState("");
   const [moodMessage, setMoodMessage] = useState<string | null>(null);
@@ -2952,6 +2984,19 @@ export default function CustomerSite() {
   // undefined = nothing chosen yet (the first category opens so the menu is never an empty page); null = the customer closed it.
   const [chosenProductCategory, setActiveProductCategory] = useState<string | null | undefined>(undefined);
   const [quickProductSearch, setQuickProductSearch] = useState("");
+  // تطبيق Apple (المنيو من الويب): بحثٌ من Siri أو Spotlight أو رابط يُكتب في حقل تصفية المنيو المحلي مرةً واحدة،
+  // لا في البحث الذكي الذي يطلب /api/smart-search.
+  useEffect(() => {
+    const take = () => {
+      const w = window as any;
+      const seed = typeof w.__orderSearchSeed === "string" ? w.__orderSearchSeed.trim().slice(0, 60) : "";
+      w.__orderSearchSeed = undefined;
+      if (seed) setQuickProductSearch(normalizeDigits(seed));
+    };
+    take();
+    window.addEventListener("order-search-seed", take);
+    return () => window.removeEventListener("order-search-seed", take);
+  }, []);
   const [smartSearchLearningTick, setSmartSearchLearningTick] = useState(0);
   const [showFlashSale, setShowFlashSale] = useState(false);
   const [smartPick, setSmartPick] = useState<any>(null); // Re-adding smartPick
@@ -5706,6 +5751,9 @@ export default function CustomerSite() {
           })()}
 
 
+
+          {/* «السفرة» (التوقيع): ما في السلة أطباقٌ على سفرة سدو، للقراءة فقط — لا يمسّ السلة ولا الدفع. */}
+          {cart.length > 0 && !isCheckout && <SaduSofra items={cart as any} />}
 
           {cart.length > 0 && (() => {
             const liveSignal = getKuwaitiLiveMenuSignal(products, cart, squadInfo);

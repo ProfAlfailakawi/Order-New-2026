@@ -721,6 +721,9 @@ html:not([data-device='duo']) { --duo-cutout-w: 0px; --duo-cutout-h: 0px; }
   --duo-glass: color-mix(in srgb, #fbf7ee 72%, transparent);
   --duo-glass-line: rgba(24, 51, 38, 0.12);
 }
+/* Apple app, Duo closed: the native shell puts the page below the rail's capsule bar and sets
+   data-duo-rail="1" (TabsSide.railScript in NativeShell.swift), so the page keeps no second top gap. */
+html[data-device='duo'][data-duo-rail='1'] { --duo-cutout-h: 0px; }
 /* The corner rules above pad the physical right; when iOS puts the widget column on the
    left, mirror them so the left edge is the one kept clear. */
 html[data-device='duo'][data-widget-side='left'] body :is(

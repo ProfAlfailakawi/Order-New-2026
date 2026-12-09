@@ -28,7 +28,7 @@ import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { cn, normalizePhone, normalizeDigits, formatKuwaitiDate } from "../utils";
 import { redirectToPayment } from "../utils/redirect";
 import { isNativeApp } from "../lib/nativeShell";
-import { openOrderTab, publishOrderNav } from "../native/orderNav";
+import { guardedSitePath, openOrderTab, publishOrderNav, safeOrderId, trackedOrderPath } from "../native/orderNav";
 import { useTrackNativeBridge } from "../native/OrderNativeBridge";
 import { persistedCartCount } from "../native/cartPersist";
 import OrderFormation from "../components/OrderFormation";
@@ -151,8 +151,52 @@ const isDiwaniyaQatyaOrder = (order: any): boolean => {
 
 export default function OrderPage() {
   const navigate = useNavigate();
+  // ما يأتي من الغلاف (ودجت، Siri، رابط) لا يقطع دفعاً: يُرفض ما دام رابط الدفع يُجهَّز، أو جاهزاً في ورقة الطلب
+  // المفتوحة، أو الصفحة تغادر إلى البوابة. يُقرأ عبر مرجع لأن الإجراءات تُنشر مرةً واحدة.
+  const nativeBusyRef = useRef(false);
+  const leavingRef = useRef(false);
+  const openTrackedRef = useRef<(id: string) => void>(() => {});
   useEffect(() => {
-    publishOrderNav("track", persistedCartCount(), (id) => openOrderTab(navigate, id));
+    let timer = 0;
+    const leaving = () => {
+      leavingRef.current = true;
+      // ما زالت الصفحة حيّة بعد ثوانٍ (أُلغي الانتقال): لم تغادر.
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => { leavingRef.current = false; }, 4000);
+    };
+    // رجوعٌ بالسحب من البوابة يعيد الصفحة من ذاكرة التصفّح: هي هنا من جديد.
+    const back = () => { window.clearTimeout(timer); leavingRef.current = false; };
+    window.addEventListener("beforeunload", leaving);
+    window.addEventListener("pagehide", leaving);
+    window.addEventListener("pageshow", back);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("beforeunload", leaving);
+      window.removeEventListener("pagehide", leaving);
+      window.removeEventListener("pageshow", back);
+    };
+  }, []);
+  useEffect(() => {
+    const busy = () => nativeBusyRef.current || leavingRef.current;
+    publishOrderNav("track", persistedCartCount(), (id) => openOrderTab(navigate, id), undefined, (id) => {
+      if (busy()) return false;
+      const safe = safeOrderId(id);
+      if (!safe || !trackedOrderPath(safe, { pathname: window.location.pathname, search: window.location.search })) return false;
+      openTrackedRef.current(safe);
+      return true;
+    }, {
+      go: (path) => {
+        const safe = guardedSitePath(path, { pathname: window.location.pathname, search: window.location.search, busy: busy() });
+        if (!safe) return false;
+        window.location.assign(safe);
+        return true;
+      },
+      intent: (id) => {
+        if (busy()) return false;
+        openOrderTab(navigate, id);
+        return true;
+      },
+    });
   }, [navigate]);
   const [searchParams, setSearchParams] = useSearchParams();
   const initialPhone = searchParams.get("phone") || "";
@@ -738,6 +782,17 @@ export default function OrderPage() {
 
   const [processingPayment, setProcessingPayment] = useState(false);
   const [newPaymentLink, setNewPaymentLink] = useState("");
+  useEffect(() => {
+    // الرابط الجاهز يُحسب ما دامت ورقة الطلب التي تعرضه مفتوحة فقط؛ إن أُغلقت ولم يُستعمل فلا شيء يُنتظر.
+    nativeBusyRef.current = processingPayment || (!!newPaymentLink && !!selectedOrder);
+  }, [processingPayment, newPaymentLink, selectedOrder]);
+  // طلبٌ من الغلاف وهذه الصفحة مفتوحة: يُبحث عنه في مكانه كما يفعل رابط التتبّع عند الفتح، بلا إعادة تحميل.
+  useEffect(() => {
+    openTrackedRef.current = (id: string) => {
+      setSearchOrderIdInput(id);
+      handleSearch(undefined, undefined, id);
+    };
+  });
 
   const handleRepay = async (order: TrackedOrder) => {
     if (

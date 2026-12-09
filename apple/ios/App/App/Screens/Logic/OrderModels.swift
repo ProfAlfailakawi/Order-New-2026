@@ -54,6 +54,12 @@ enum OScreen: String, Hashable {
     static func screen(for id: String) -> OScreen? { OScreen(rawValue: OPageData.normalize(id)) }
     var destination: String { rawValue }
 
+    /// Web-first (owner, Dec 9 2026): the menu and the tracking page are the site's own pages inside the app — richer and
+    /// more beautiful than their native copies (the web menu has «السفرة», the picks, the lazy susan). Only the cart keeps
+    /// its native screen: the cart/checkout flow is left exactly as it was.
+    static let webFirst: Set<OScreen> = [.menu, .track]
+    var isNativeContent: Bool { !OScreen.webFirst.contains(self) }
+
     /// The page is on the root of this destination, not on some other one.
     static func isAtRoot(pagePath: String, destination: String) -> Bool {
         OPageData.normalize(pagePath) == OPageData.normalize(destination)
@@ -517,4 +523,47 @@ struct OProfile: Codable, Equatable {
         tiers = c.lenient(.tiers, []); squad = try? c.decode(OSquad.self, forKey: .squad)
     }
     enum K: String, CodingKey { case points, tiers, squad }
+}
+
+
+/// iPhone Duo closed: the system sets the tab bar down the side, and the selected web tab then shows its
+/// top capsule (`WebTabRail` in NativeShell.swift). Only positive evidence counts: a bar that is shown,
+/// in a window, with a real size, and taller than it is wide. A hidden, detached, zero-sized or wide bar
+/// is never "on the side", so an unknown state keeps the ordinary iPhone page (no extra band).
+enum TabsSide {
+    static func onSide(visible: Bool, inWindow: Bool, width: Double, height: Double) -> Bool {
+        visible && inWindow && width > 0 && height > 0 && height > width
+    }
+
+    /// While the rail bar is shown the web view starts below it, never under it: a transparent bar still takes
+    /// every tap across its frame. Hidden bar = the slot keeps the edges it asked for (unchanged).
+    static func ignoresTop(requested: Bool, railShown: Bool) -> Bool { requested && !railShown }
+
+    /// The one rule for `html[data-duo-rail]`: set only while the rail bar is shown, the web view sits in a
+    /// top-level web tab (not «المزيد», split, the bare signed-out root or a native screen's web layer), and the
+    /// person is signed in. Anything else clears it.
+    static func railAttribute(barShown: Bool, webInRailedTab: Bool, signedIn: Bool) -> Bool {
+        barShown && webInRailedTab && signedIn
+    }
+
+    /// The page's own hook (`html[data-duo-rail="1"]`): its CSS drops the Duo top-safe padding under it,
+    /// so the gap below the bar is not doubled.
+    static func railScript(_ shown: Bool) -> String {
+        shown ? "document.documentElement.setAttribute('data-duo-rail','1')"
+              : "document.documentElement.removeAttribute('data-duo-rail')"
+    }
+}
+
+/// A request from outside the page (widget, Siri, Spotlight, Live Activity, a universal link) that the page accepted is
+/// shown natively too: the tab it lands on is selected, even while «المزيد» is. Refused = nothing changes.
+enum OrderReveal {
+    /// The page's guarded action answered `true` (`act` in the page script); anything else is a refusal.
+    static func accepted(_ result: Any?) -> Bool { (result as? Bool) == true }
+    /// The tab a link's path lands on: «/track» → «طلباتي», «/» → the menu; anything else shows no tab.
+    static func tab(forSitePath path: String) -> String? {
+        let p = path.split(separator: "?", maxSplits: 1).first.map(String.init) ?? path
+        if p == "/track" { return "track" }
+        if p == "/" { return "menu" }
+        return nil
+    }
 }
