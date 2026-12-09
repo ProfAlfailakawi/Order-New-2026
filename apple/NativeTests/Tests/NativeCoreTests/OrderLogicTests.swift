@@ -27,6 +27,14 @@ final class OrderLogicTests: XCTestCase {
         XCTAssertEqual(TabsSide.railScript(false), "document.documentElement.removeAttribute('data-duo-rail')")
     }
 
+    /// `data-duo-rail` has one owner: bar shown + web view in a top-level web tab + signed in, nothing less.
+    func testDuoRailAttributeHasOneRule() {
+        XCTAssertTrue(TabsSide.railAttribute(barShown: true, webInRailedTab: true, signedIn: true))
+        XCTAssertFalse(TabsSide.railAttribute(barShown: false, webInRailedTab: true, signedIn: true), "bar hidden")
+        XCTAssertFalse(TabsSide.railAttribute(barShown: true, webInRailedTab: false, signedIn: true), "«المزيد», split, bare or a native screen")
+        XCTAssertFalse(TabsSide.railAttribute(barShown: true, webInRailedTab: true, signedIn: false), "signed out")
+    }
+
     // MARK: Money, digits, text
 
     func testMoneyIsThreeDecimalsWesternDigits() {

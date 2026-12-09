@@ -54,6 +54,13 @@ export function sofraPlates(
       initial: name.replace(/^ال/, "").charAt(0) || "•",
     };
   });
+  // مفتاحٌ فريد لكل طبق: سطران للمنتج نفسه (أو بلا معرّف) لا يتصادمان، ويبقى المفتاح ثابتاً لترتيب ظهوره.
+  const seen = new Map<string, number>();
+  for (const p of plates) {
+    const n = (seen.get(p.key) || 0) + 1;
+    seen.set(p.key, n);
+    if (n > 1) p.key = `${p.key}#${n}`;
+  }
   const dishes = plates.reduce((sum, p) => sum + p.quantity, 0);
   return { plates: plates.slice(0, cap), more: Math.max(0, plates.length - cap), dishes };
 }

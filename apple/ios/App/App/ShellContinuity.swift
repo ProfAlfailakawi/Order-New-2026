@@ -58,9 +58,9 @@ final class ShellContinuity {
         let base = KitConfig.current.baseURL
         guard let url = KitContinuity.incoming(activity, bundleID: bundleID, base: base, deny: Self.deny)
                 ?? KitContinuity.universalLink(activity, base: base, routes: Self.universalLinkRoutes) else { return false }
-        ShellModel.shared.whenSignedIn {
-            ShellModel.shared.runPage("window.location.assign(\(ShellModel.quote(url.absoluteString)))")
-        }
+        // Through the page's guarded `go` action, never a raw navigation: a payment gateway loads in this same web
+        // view, and a link must not take the person away from it or from an open checkout.
+        ShellModel.shared.openSitePath(url)
         return true
     }
 }

@@ -28,7 +28,7 @@ import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { cn, normalizePhone, normalizeDigits, formatKuwaitiDate } from "../utils";
 import { redirectToPayment } from "../utils/redirect";
 import { isNativeApp } from "../lib/nativeShell";
-import { openOrderTab, publishOrderNav, trackedOrderPath } from "../native/orderNav";
+import { guardedSitePath, openOrderTab, publishOrderNav, trackedOrderPath } from "../native/orderNav";
 import { useTrackNativeBridge } from "../native/OrderNativeBridge";
 import { persistedCartCount } from "../native/cartPersist";
 import OrderFormation from "../components/OrderFormation";
@@ -151,11 +151,35 @@ const isDiwaniyaQatyaOrder = (order: any): boolean => {
 
 export default function OrderPage() {
   const navigate = useNavigate();
+  // ما يأتي من الغلاف (ودجت، Siri، رابط) لا يقطع دفعاً: يُرفض ما دام رابط الدفع يُجهَّز أو جاهزاً أو الصفحة تغادر
+  // إلى البوابة، أو نتيجة دفعٍ معروضة. يُقرأ عبر مرجع لأن الإجراءات تُنشر مرةً واحدة.
+  const nativeBusyRef = useRef(false);
+  const leavingRef = useRef(false);
+  const openTrackedRef = useRef<(id: string) => void>(() => {});
   useEffect(() => {
+    const leaving = () => { leavingRef.current = true; };
+    window.addEventListener("beforeunload", leaving);
+    window.addEventListener("pagehide", leaving);
+    return () => {
+      window.removeEventListener("beforeunload", leaving);
+      window.removeEventListener("pagehide", leaving);
+    };
+  }, []);
+  useEffect(() => {
+    const busy = () => nativeBusyRef.current || leavingRef.current;
     publishOrderNav("track", persistedCartCount(), (id) => openOrderTab(navigate, id), undefined, (id) => {
-      // الصفحة تقرأ رقم الطلب عند فتحها؛ ولا شيء ما دامت نتيجة دفعٍ معروضة (?payment=).
+      if (busy()) return;
       const path = trackedOrderPath(id, { pathname: window.location.pathname, search: window.location.search });
-      if (path) window.location.assign(path);
+      if (path) openTrackedRef.current(id);
+    }, {
+      go: (path) => {
+        const safe = guardedSitePath(path, { pathname: window.location.pathname, search: window.location.search, busy: busy() });
+        if (safe) window.location.assign(safe);
+      },
+      intent: (id) => {
+        if (busy()) return;
+        openOrderTab(navigate, id);
+      },
     });
   }, [navigate]);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -742,6 +766,16 @@ export default function OrderPage() {
 
   const [processingPayment, setProcessingPayment] = useState(false);
   const [newPaymentLink, setNewPaymentLink] = useState("");
+  useEffect(() => {
+    nativeBusyRef.current = processingPayment || !!newPaymentLink || !!urlPayment;
+  }, [processingPayment, newPaymentLink, urlPayment]);
+  // طلبٌ من الغلاف وهذه الصفحة مفتوحة: يُبحث عنه في مكانه كما يفعل رابط التتبّع عند الفتح، بلا إعادة تحميل.
+  useEffect(() => {
+    openTrackedRef.current = (id: string) => {
+      setSearchOrderIdInput(id);
+      handleSearch(undefined, undefined, id);
+    };
+  });
 
   const handleRepay = async (order: TrackedOrder) => {
     if (

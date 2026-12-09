@@ -95,7 +95,10 @@ final class OrderCompanion {
             if OScreen.menu.isNativeContent { OrderNative.shared.searchSeed = String(term.prefix(60)) }
             else { ShellModel.shared.seedMenuSearch(String(term.prefix(60))) }
         }
-        ShellModel.shared.open(destination)
+        // A web tab is asked of the page, which refuses while a checkout or payment is open (a malformed order id or a
+        // bare «طلباتي» lands here too); a native screen is selected as before.
+        if OScreen.screen(for: destination)?.isNativeContent == true { ShellModel.shared.open(destination) }
+        else { ShellModel.shared.openFromIntent(destination) }
     }
 
     // MARK: Links

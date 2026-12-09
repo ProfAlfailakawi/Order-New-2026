@@ -1,11 +1,21 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { openOrderTab, publishOrderNav } from "./orderNav";
+import { guardedSitePath, openOrderTab, publishOrderNav } from "./orderNav";
 
 /** الصفحات التي لا تملك تبويباً خاصاً بها (القطيّة، 404) تنشر الوجهات نفسها بلا تبويب نشط. */
 export function useOrderNavNoActive() {
   const navigate = useNavigate();
   useEffect(() => {
-    publishOrderNav(null, 0, (id) => openOrderTab(navigate, id));
+    publishOrderNav(null, 0, (id) => openOrderTab(navigate, id), undefined, undefined, {
+      go: (path) => {
+        const safe = guardedSitePath(path, { pathname: window.location.pathname, search: window.location.search });
+        if (safe) window.location.assign(safe);
+      },
+      intent: (id) => {
+        // صفحة الدفع المقسوم: لا تُترك من وجهةٍ لم ينقرها الشخص.
+        if (/^\/split\//.test(window.location.pathname)) return;
+        openOrderTab(navigate, id);
+      },
+    });
   }, [navigate]);
 }

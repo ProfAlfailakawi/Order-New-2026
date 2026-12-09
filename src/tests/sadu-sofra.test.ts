@@ -26,6 +26,17 @@ describe("السفرة: الأطباق على سفرة السدو", () => {
     expect(more).toBe(3);
   });
 
+  it("مفاتيح الأطباق لا تتصادم: المنتج نفسه مرتين أو بلا معرّف", () => {
+    const { plates } = sofraPlates([
+      { id: "x", name: "هريس" },
+      { id: "x", name: "هريس" },
+      { id: "", name: "طبق" },
+      { id: "", name: "طبق" },
+    ]);
+    expect(new Set(plates.map((p) => p.key)).size).toBe(4);
+    expect(plates.map((p) => p.key)).toEqual(["x", "x#2", "طبق", "طبق#2"]);
+  });
+
   it("على الهاتف خمسة أطباق و«+N» كاملة، والسفرة لا تُقصّ", () => {
     const many = Array.from({ length: 10 }, (_, i) => ({ id: String(i), name: `طبق ${i}`, quantity: 1 }));
     const { plates, more } = sofraPlates(many, SOFRA_MAX_PLATES_NARROW);

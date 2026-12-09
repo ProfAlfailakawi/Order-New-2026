@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
-import { trackedOrderPath } from "../native/orderNav";
+import { guardedSitePath, trackedOrderPath } from "../native/orderNav";
 
 const read = (p: string) => fs.readFileSync(p, "utf8");
 const app = "apple/ios/App/App/";
@@ -43,6 +43,46 @@ describe("تطبيق Apple: المنيو والتتبّع من الويب، وم
     const site = read("src/pages/CustomerSite.tsx");
     expect(site).toMatch(/trackedOrderPath\(id, \{ pathname: window\.location\.pathname, search: window\.location\.search, inCheckout: isCheckout \}\)/);
     expect(read("src/pages/OrderPage.tsx")).toMatch(/trackedOrderPath\(id, \{ pathname: window\.location\.pathname, search: window\.location\.search \}\)/);
+  });
+
+  it("في «طلباتي» لا يقطع طلبٌ من الغلاف دفعاً جارياً ولا يعيد تحميل الصفحة", () => {
+    const page = read("src/pages/OrderPage.tsx");
+    expect(page).toContain("nativeBusyRef.current = processingPayment || !!newPaymentLink || !!urlPayment;");
+    expect(page).toMatch(/window\.addEventListener\("beforeunload", leaving\)/);
+    expect(page).toMatch(/if \(busy\(\)\) return;\s*const path = trackedOrderPath/);
+    expect(page).toContain("if (path) openTrackedRef.current(id);");
+    expect(page).not.toMatch(/if \(path\) window\.location\.assign\(path\)/);
+    // لم يُمسّ الدفع نفسه.
+    expect(page).toContain("redirectToPayment(newPaymentLink);");
+  });
+
+  it("الروابط العامة وHandoff تمرّ بالإجراء المحروس لا بتنقّلٍ خام", () => {
+    const continuity = read(app + "ShellContinuity.swift");
+    expect(continuity).toContain("ShellModel.shared.openSitePath(url)");
+    expect(continuity).not.toContain("window.location.assign");
+    const shell = read(app + "NativeShell.swift");
+    expect(shell).toContain('self.run("window.__nativeShell && window.__nativeShell.go(');
+    expect(shell).toMatch(/go: function \(path\) \{[\s\S]*?if \(!APP_ORIGIN \|\| location\.origin !== APP_ORIGIN\) return;[\s\S]*?act\('go'/);
+
+    const menu = { pathname: "/", search: "" };
+    expect(guardedSitePath("/track?order_id=ORD-1", menu)).toBe("/track?order_id=ORD-1");
+    expect(guardedSitePath("/?code=AB12", menu)).toBe("/?code=AB12");
+    expect(guardedSitePath("/track", { ...menu, busy: true })).toBeNull();
+    expect(guardedSitePath("/track", { pathname: "/split/abc", search: "" })).toBeNull();
+    expect(guardedSitePath("/track", { pathname: "/track", search: "?payment=success" })).toBeNull();
+    expect(guardedSitePath("/track?payment=success", menu)).toBeNull();
+    expect(guardedSitePath("/api/payment/callback", menu)).toBeNull();
+    expect(guardedSitePath("//evil.example/track", menu)).toBeNull();
+    expect(guardedSitePath("https://evil.example/", menu)).toBeNull();
+  });
+
+  it("وجهةٌ من Siri أو Spotlight أو ودجت لا تُغلق إتماماً مفتوحاً", () => {
+    const companion = read(app + "Screens/OrderCompanion.swift");
+    expect(companion).toMatch(/if OScreen\.screen\(for: destination\)\?\.isNativeContent == true \{ ShellModel\.shared\.open\(destination\) \}\s*else \{ ShellModel\.shared\.openFromIntent\(destination\) \}/);
+    expect(read(app + "NativeShell.swift")).toContain('self.run("window.__nativeShell && window.__nativeShell.intent(');
+    const site = read("src/pages/CustomerSite.tsx");
+    expect(site).toMatch(/intent: \(id\) => \{\s*if \(isCheckout\) return;\s*openTab\(id\);/);
+    expect(site).toMatch(/busy: isCheckout \}\);\s*if \(safe\) window\.location\.assign\(safe\);/);
   });
 
   it("بحث Siri/Spotlight يصفّي المنيو محلياً ولا يطلب البحث الذكي", () => {

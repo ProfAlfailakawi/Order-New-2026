@@ -11,6 +11,7 @@ export function publishOrderNav(
   open: (id: string) => void,
   search?: () => void,
   track?: (id: string) => void,
+  extra?: { go?: (path: string) => void; intent?: (id: string) => void },
 ) {
   publishNativeNav(
     {
@@ -26,6 +27,8 @@ export function publishOrderNav(
       open,
       search,
       track,
+      go: extra?.go,
+      intent: extra?.intent,
       theme: (pref) => {
         if (pref === "auto" || pref === "light" || pref === "dark") setThemePref(pref);
       },
@@ -61,4 +64,26 @@ export function trackedOrderPath(
   if (/^\/split\//.test(page.pathname)) return null;
   if (new URLSearchParams(page.search).has("payment")) return null;
   return `/track?tracked_order=${encodeURIComponent(safe)}`;
+}
+
+/** الصفحات التي يفتحها رابطٌ عام أو Handoff (public/.well-known/apple-app-site-association). */
+const SITE_LINK_PATHS = new Set(["/", "/track"]);
+
+/**
+ * رابطٌ عام أو Handoff: المسار الآمن للانتقال، أو null. لا ينتقل والصفحة في دفعٍ أو إتمامٍ أو سلة (busy)، ولا في صفحة الدفع
+ * المقسوم، ولا في عودةٍ من البوابة تحمل ?payment=؛ والوجهة مسارٌ من المتجر نفسه («/» أو «/track») بلا payment.
+ */
+export function guardedSitePath(
+  path: unknown,
+  page: { pathname: string; search: string; busy?: boolean },
+): string | null {
+  if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//") || path.includes("\\") || path.length > 512) return null;
+  if (page.busy) return null;
+  if (/^\/split\//.test(page.pathname)) return null;
+  if (new URLSearchParams(page.search).has("payment")) return null;
+  let target: URL;
+  try { target = new URL(path, "https://store.invalid"); } catch { return null; }
+  if (target.origin !== "https://store.invalid" || !SITE_LINK_PATHS.has(target.pathname)) return null;
+  if (target.searchParams.has("payment")) return null;
+  return target.pathname + target.search + target.hash;
 }

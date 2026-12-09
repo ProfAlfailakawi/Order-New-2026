@@ -30,6 +30,10 @@ export type NativeNavActions = {
   theme?: (pref: "light" | "dark" | "auto") => void;
   /** طلبٌ من ودجت أو Siri أو Spotlight أو Live Activity يفتح أحد طلبات الشخص (تتحقّق منه الصفحة نفسها). */
   track?: (id: string) => void;
+  /** رابطٌ عام أو Handoff لصفحةٍ من المتجر نفسه: تتحقّق الصفحة أنّ لا دفع ولا إتمام مفتوح قبل الانتقال. */
+  go?: (path: string) => void;
+  /** وجهةٌ من Siri أو Spotlight أو ودجت (لا من نقرة): لا تُغلق إتماماً مفتوحاً ولا تقطع دفعاً. */
+  intent?: (id: string) => void;
 };
 
 export type ThemePref = "light" | "dark" | "auto";

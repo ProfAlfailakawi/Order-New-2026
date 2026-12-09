@@ -4,7 +4,7 @@ import { COMMERCIAL_REGISTRATION_NUMBER, LEGAL_TRADE_NAME_AR } from "../lib/lega
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { publishOrderNav, trackedOrderPath } from "../native/orderNav";
+import { guardedSitePath, publishOrderNav, trackedOrderPath } from "../native/orderNav";
 import { useMenuNativeBridge } from "../native/OrderNativeBridge";
 import { hydrateCartImages, persistCart, readPersistedCart } from "../native/cartPersist";
 import { isAppleNativeShell } from "../lib/appleNativeShell";
@@ -1768,14 +1768,15 @@ export default function CustomerSite() {
   const routeLocation = useLocation();
   // Native Apple shell: «المنيو / السلة / طلباتي» call the same actions as the header buttons.
   useEffect(() => {
+    const openTab = (id: string) => {
+      if (id === "cart") setIsCheckout(true);
+      else if (id === "menu") setIsCheckout(false);
+      else if (id === "track") navigate("/track");
+    };
     publishOrderNav(
       isCheckout ? "cart" : "menu",
       cart.length,
-      (id) => {
-        if (id === "cart") setIsCheckout(true);
-        else if (id === "menu") setIsCheckout(false);
-        else if (id === "track") navigate("/track");
-      },
+      openTab,
       () => {
         setIsCheckout(false);
         const input = document.querySelector<HTMLInputElement>('input[aria-label="ابحث عن طبق أو مناسبة"]');
@@ -1786,6 +1787,18 @@ export default function CustomerSite() {
       (id) => {
         const path = trackedOrderPath(id, { pathname: window.location.pathname, search: window.location.search, inCheckout: isCheckout });
         if (path) navigate(path);
+      },
+      {
+        // رابطٌ عام أو Handoff: لا شيء والسلة أو الإتمام مفتوح.
+        go: (path) => {
+          const safe = guardedSitePath(path, { pathname: window.location.pathname, search: window.location.search, busy: isCheckout });
+          if (safe) window.location.assign(safe);
+        },
+        // وجهةٌ من Siri أو Spotlight أو ودجت: لا تُغلق إتماماً مفتوحاً.
+        intent: (id) => {
+          if (isCheckout) return;
+          openTab(id);
+        },
       },
     );
   }, [isCheckout, cart.length, navigate]);
