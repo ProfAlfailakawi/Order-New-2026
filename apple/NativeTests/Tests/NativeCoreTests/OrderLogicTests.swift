@@ -428,3 +428,16 @@ final class OrderLogicTests: XCTestCase {
         XCTAssertLessThanOrEqual(OrderLiveRetry.maxDelay, 60)
     }
 }
+
+final class OrderLiveDismissalTests: XCTestCase {
+    private func state(_ kind: String) -> OrderLiveState {
+        OrderLiveState(headline: "", kind: kind, stepLabel: "", done: 0, total: 0, others: 0, english: false)
+    }
+
+    /// Matches the server's end push ("dismissal-date": 15 minutes after delivery, at once otherwise).
+    func testCancelAndFailureLeaveAtOnceDeliveryLingers() {
+        XCTAssertEqual(state("delivered").lingerAfterEnd, 15 * 60)
+        XCTAssertEqual(state("cancelled").lingerAfterEnd, 0)
+        XCTAssertEqual(state("failed").lingerAfterEnd, 0)
+    }
+}

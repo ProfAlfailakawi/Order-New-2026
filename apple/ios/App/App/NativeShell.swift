@@ -665,6 +665,15 @@ struct MoreView: View {
                 } footer: {
                     Text("السمة والحساب وتسجيل الخروج — كما في قائمة الحساب في الموقع.")
                 }
+                // The site's legal pages (static files on the same host), opened in Safari.
+                Section {
+                    Link(destination: KitConfig.current.baseURL.appendingPathComponent("terms.html")) {
+                        Label("شروط الاستخدام", systemImage: "doc.text")
+                    }
+                    Link(destination: KitConfig.current.baseURL.appendingPathComponent("privacy-policy.html")) {
+                        Label("سياسة الخصوصية", systemImage: "hand.raised")
+                    }
+                }
             }
             .navigationTitle("المزيد")
             // Shown once (MaxDisplayCount 1), and done for good once the list has been seen. onAppear also
@@ -1022,12 +1031,3 @@ struct ShellRailButtons: View {
     }
 }
 
-/// On iOS 26 and later: the options button stands in its own glass circle at the top of the side
-/// bar, with search and alerts in a capsule beneath it, then the tabs. Earlier systems keep one group.
-struct ShellRailSpacer: ToolbarContent {
-    var body: some ToolbarContent {
-        if #available(iOS 26.0, *) {
-            ToolbarSpacer(.fixed, placement: .primaryAction)
-        }
-    }
-}

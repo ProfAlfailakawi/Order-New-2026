@@ -51,7 +51,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>يُستخدم موقعك لتحديد عنوان التوصيل عند اختيارك ذلك فقط.</string>
+	<string>يُستخدم موقعك لتحديد عنوان التوصيل أو تشغيل رادار الديوانية، وذلك عند ضغطك على زر الموقع فقط.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>يُستخدم عند اختيارك التقاط صورة أو مسح رمز داخل التطبيق فقط.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

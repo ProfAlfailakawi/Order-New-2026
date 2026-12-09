@@ -437,6 +437,21 @@ final class KitContinuityTests: XCTestCase {
         XCTAssertNotNil(KitContinuity.safeURL(URL(string: "https://shop.example.test/track"), base: base, deny: deny))
     }
 
+    func testUniversalLinksOpenOnlyTheListedPathsWithoutQuery() {
+        let paths: Set<String> = ["/", "/track"]
+        XCTAssertEqual(KitContinuity.universalLink(URL(string: "https://shop.example.test/track"), base: base, paths: paths)?.absoluteString, "https://shop.example.test/track")
+        XCTAssertEqual(KitContinuity.universalLink(URL(string: "https://www.shop.example.test"), base: base, paths: paths)?.absoluteString, "https://shop.example.test/")
+        // The site file excludes payment returns; should one still arrive, its query (order, payment state) never travels.
+        XCTAssertEqual(KitContinuity.universalLink(URL(string: "https://shop.example.test/track?order_id=A1&payment=success"), base: base, paths: paths)?.absoluteString, "https://shop.example.test/track")
+        XCTAssertNil(KitContinuity.universalLink(URL(string: "https://shop.example.test/split/ORD-1"), base: base, paths: paths))
+        XCTAssertNil(KitContinuity.universalLink(URL(string: "https://shop.example.test/api/payment-return/A1/success"), base: base, paths: paths))
+        XCTAssertNil(KitContinuity.universalLink(URL(string: "http://shop.example.test/track"), base: base, paths: paths))
+        XCTAssertNil(KitContinuity.universalLink(URL(string: "https://evil.test/track"), base: base, paths: paths))
+        let handoff = NSUserActivity(activityType: "com.example.browsing")
+        handoff.webpageURL = URL(string: "https://shop.example.test/track")
+        XCTAssertNil(KitContinuity.universalLink(handoff, base: base, paths: paths))
+    }
+
     func testSpotlightIDsRoundTrip() {
         XCTAssertEqual(KitSpotlight.routeID(fromUniqueIdentifier: "shell:track#ORD-1"), "track#ORD-1")
         XCTAssertNil(KitSpotlight.routeID(fromUniqueIdentifier: "other:track"))

@@ -1,0 +1,13 @@
+# مطبخ التراث الكويتي (alturathkw.shop)
+
+> موقع طلب الأكلات الكويتية من شركة مطعم التراث الكويتي في الكويت: تصفّح المنيو، أضف الأطباق إلى السلة، اختر منطقة التوصيل، ادفع عبر بوابة UPayments، ثم تابع حالة الطلب برقم الجوال.
+> Online ordering for Kuwaiti dishes from Alturath Kuwaiti Kitchen (Kuwait): menu, cart, delivery area, payment through UPayments, and order tracking by mobile number.
+
+## الصفحات
+- [المنيو والطلب](https://alturathkw.shop/): الأطباق والأسعار بالدينار الكويتي، والطلب والتوصيل.
+- [تتبع الطلبات](https://alturathkw.shop/track): حالة الطلب برقم الجوال.
+- [سياسة الخصوصية](https://alturathkw.shop/privacy-policy.html)
+- [شروط الاستخدام](https://alturathkw.shop/terms.html)
+
+## تطبيق iPhone
+- App Store: https://apps.apple.com/app/id6834582539

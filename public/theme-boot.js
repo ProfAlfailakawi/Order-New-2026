@@ -15,11 +15,9 @@
     var dark = p === 'dark' || (p === 'auto' && !!(mq && mq.matches));
     root.setAttribute('data-theme', dark ? 'dark' : 'light');
     root.setAttribute('data-theme-pref', p);
-    var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
-      if (!meta.getAttribute('data-light')) meta.setAttribute('data-light', meta.getAttribute('content') || '#183326');
-      meta.setAttribute('content', dark ? '#0f1813' : meta.getAttribute('data-light'));
-    }
+    // Both tags (light and dark media) carry the chosen colour, so a «نهاري» or «ليلي» choice wins over the device.
+    var metas = document.querySelectorAll('meta[name="theme-color"]');
+    for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', dark ? '#0f1813' : '#183326');
   }
   window.__applyThemePref = apply;
   apply();
