@@ -32,6 +32,12 @@ struct OrderLiveState: Codable, Hashable {
     var lingerAfterEnd: TimeInterval { kind == "delivered" ? 15 * 60 : 0 }
 }
 
+/// «إخفاء» on the Live Activity: the person hides the card for THIS order number only; another order shows again.
+enum OrderLiveHide {
+    static let defaultsKey = "order.live.hiddenRef"
+    static func isHidden(ref: String, stored: String?) -> Bool { !ref.isEmpty && ref == stored }
+}
+
 /// The attributes' fixed part (the order's number); a different number is a different activity.
 struct OrderLiveIdentity: Codable, Hashable {
     var ref: String

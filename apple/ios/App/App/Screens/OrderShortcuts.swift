@@ -11,6 +11,9 @@ struct OrderStatusIntent: AppIntent {
     static let title: LocalizedStringResource = "حالة طلبي"
     static let description = IntentDescription("يعرض حالة طلبك الجاري (أو آخر طلب) بلا فتح التطبيق.")
     static let openAppWhenRun: Bool = false
+    /// iOS 26+: runs without opening the app.
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .background }
 
     func perform() async throws -> some IntentResult & ShowsSnippetView {
         .result(view: OrderStatusSnippet(briefing: OrderShared.readBriefing()))

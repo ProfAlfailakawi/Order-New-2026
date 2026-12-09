@@ -34,8 +34,11 @@ struct OrderLiveActivity: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    OrderTrack(state: s, compact: true)
-                        .environment(\.layoutDirection, s.english ? .leftToRight : .rightToLeft)
+                    VStack(spacing: 8) {
+                        OrderTrack(state: s, compact: true)
+                        OrderLiveButtons(ref: ref, english: s.english)
+                    }
+                    .environment(\.layoutDirection, s.english ? .leftToRight : .rightToLeft)
                 }
             } compactLeading: {
                 OrderGlyph(kind: s.kind)
@@ -135,6 +138,7 @@ private struct OrderLockScreen: View {
                 Spacer(minLength: 0)
             }
             OrderTrack(state: state)
+            OrderLiveButtons(ref: ref, english: state.english)
             if state.others > 0 {
                 Text(verbatim: state.english ? "+\(state.others) more on their way" : "+\(state.others) طلبات أخرى بالطريق")
                     .font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.75))
@@ -146,6 +150,31 @@ private struct OrderLockScreen: View {
         }
         .padding(16)
         .environment(\.layoutDirection, state.english ? .leftToRight : .rightToLeft)
+    }
+}
+
+/// iOS 17+: «تتبّع» (the order's tracking screen) and «إخفاء» (this order's card only). Neither touches the order,
+/// the cart or a payment.
+@available(iOS 16.2, *)
+private struct OrderLiveButtons: View {
+    let ref: String
+    let english: Bool
+
+    var body: some View {
+        if #available(iOS 17.0, *) {
+            HStack(spacing: 8) {
+                Link(destination: OrderLink.url("track", item: ref)) {
+                    Label(english ? "Track" : "تتبّع", systemImage: "location.viewfinder").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).tint(OrderPalette.gold)
+                Button(intent: HideOrderLiveActivityIntent()) {
+                    Label(english ? "Hide" : "إخفاء", systemImage: "eye.slash").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered).tint(.white)
+            }
+            .font(.caption.weight(.semibold))
+            .labelStyle(.titleAndIcon)
+        }
     }
 }
 #endif

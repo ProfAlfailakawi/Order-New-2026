@@ -379,6 +379,13 @@ final class OrderLogicTests: XCTestCase {
         for secret in ["سارة", "السالمية", "9.75", "دقوس", "total\":9", "phone", "address"] { XCTAssertFalse(json.contains(secret), secret) }
     }
 
+    func testLiveHideCoversOnlyTheHiddenOrder() {
+        XCTAssertTrue(OrderLiveHide.isHidden(ref: "7", stored: "7"))
+        XCTAssertFalse(OrderLiveHide.isHidden(ref: "8", stored: "7"))
+        XCTAssertFalse(OrderLiveHide.isHidden(ref: "7", stored: nil))
+        XCTAssertFalse(OrderLiveHide.isHidden(ref: "", stored: ""))
+    }
+
     func testLiveActivityEndsWithTheOrdersLastWordAndNeverStartsForAnOldOne() throws {
         let t = try decode(OTrackPayload.self, #"""
         {"orders":[{"id":"A","ref":"7","status":{"text":"","kind":"delivered"}},{"id":"B","ref":"8","status":{"kind":"cancelled"}}]}

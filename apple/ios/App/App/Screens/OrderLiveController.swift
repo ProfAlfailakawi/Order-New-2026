@@ -37,6 +37,11 @@ final class OrderLive {
             }
             return
         }
+        // The person pressed «إخفاء» for this order: no card, and no more server pushes for it, until another order.
+        if OrderLiveHide.isHidden(ref: now.ref, stored: UserDefaults.standard.string(forKey: OrderLiveHide.defaultsKey)) {
+            endAll(final: nil)
+            return
+        }
         if followedPhone != phone {
             unregisterAll()
             followedPhone = phone
@@ -65,6 +70,18 @@ final class OrderLive {
         guard #available(iOS 16.2, *) else { return }
         unregisterAll()
         followedPhone = nil
+        endAll(final: nil)
+        #endif
+    }
+
+    /// The Live Activity's «إخفاء» button (HideOrderLiveActivityIntent): ends the card on this device and unregisters its
+    /// push token, for the order it shows. Nothing about the order itself changes.
+    func hideForNow() {
+        #if canImport(ActivityKit)
+        guard #available(iOS 16.2, *) else { return }
+        if let ref = Activity<OrderLiveAttributes>.activities.first(where: { $0.activityState == .active })?.attributes.identity.ref {
+            UserDefaults.standard.set(ref, forKey: OrderLiveHide.defaultsKey)
+        }
         endAll(final: nil)
         #endif
     }

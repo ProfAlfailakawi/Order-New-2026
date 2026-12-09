@@ -47,6 +47,9 @@ struct TrackOrderIntent: AppIntent {
     static let title: LocalizedStringResource = "تتبّع طلبي"
     static let description = IntentDescription("يفتح صفحة تتبّع طلبك الجاري، أو الطلب الذي تختاره من طلباتك.")
     static let openAppWhenRun: Bool = true
+    /// iOS 26+: the declaration the system reads (`openAppWhenRun` above serves earlier versions).
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
 
     @Parameter(title: "الطلب") var order: OrderEntity?
 
@@ -71,6 +74,9 @@ struct OpenMenuIntent: AppIntent {
     static let title: LocalizedStringResource = "افتح المنيو"
     static let description = IntentDescription("يفتح منيو التراث.")
     static let openAppWhenRun: Bool = true
+    /// iOS 26+: the declaration the system reads (`openAppWhenRun` above serves earlier versions).
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
 
     func perform() async throws -> some IntentResult {
         #if !ORDER_WIDGETS_EXTENSION
@@ -85,6 +91,9 @@ struct OpenCartIntent: AppIntent {
     static let title: LocalizedStringResource = "افتح السلة"
     static let description = IntentDescription("يفتح سلتك كما هي، بلا دفع ولا إرسال.")
     static let openAppWhenRun: Bool = true
+    /// iOS 26+: the declaration the system reads (`openAppWhenRun` above serves earlier versions).
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
 
     func perform() async throws -> some IntentResult {
         #if !ORDER_WIDGETS_EXTENSION
@@ -100,6 +109,9 @@ struct SearchMenuIntent: AppIntent {
     static let title: LocalizedStringResource = "ابحث في المنيو"
     static let description = IntentDescription("يفتح المنيو ويبحث عن طبق.")
     static let openAppWhenRun: Bool = true
+    /// iOS 26+: the declaration the system reads (`openAppWhenRun` above serves earlier versions).
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .foreground(.immediate) }
 
     @Parameter(title: "الطبق") var term: String?
 
