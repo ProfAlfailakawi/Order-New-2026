@@ -16,6 +16,7 @@ struct MenuScreen: View {
     @State private var chosen: OProduct?
     @State private var toast: String?
     @State private var problem: String?
+    @State private var showLegal = false
 
     var body: some View {
         OStack {
@@ -26,7 +27,8 @@ struct MenuScreen: View {
                         OSearchField(text: $query, prompt: en ? "Search the menu" : "ابحث في المنيو", focusTick: native.searchTick)
                         if !menu.store.isOpen { closedBanner(menu.store) }
                         if let problem { OProblemBanner(message: problem) }
-                        if query.trimmingCharacters(in: .whitespaces).isEmpty { categoryRow(menu) }
+                        if query.trimmingCharacters(in: .whitespaces).isEmpty { categoryRow(menu) } else { aiSearchLink }
+                        if query.trimmingCharacters(in: .whitespaces).isEmpty, category == nil { diwaniyaCard }
                         content(menu)
                     }
                     .padding(KitTheme.Space.l).oReadable(1000)
@@ -74,9 +76,61 @@ struct MenuScreen: View {
                 .padding(.horizontal, 10).padding(.vertical, 5)
                 .background(Capsule().fill(Color.white.opacity(0.14)))
                 .accessibilityElement(children: .combine)
+                if let legal = menu.legal {
+                    // The web header's «بيانات السجل التجاري» (i) button.
+                    Button { withAnimation(.easeOut(duration: 0.2)) { showLegal.toggle() } } label: {
+                        Label(en ? "Commercial registration" : "بيانات السجل التجاري", systemImage: "info.circle")
+                            .font(.caption.weight(.semibold)).foregroundStyle(Color.white.opacity(0.85))
+                            .frame(minHeight: 44, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(showLegal ? (en ? "shown" : "ظاهرة") : "")
+                    if showLegal {
+                        VStack(alignment: .leading, spacing: 2) {
+                            if !legal.tradeName.isEmpty { Text(verbatim: (en ? "Trade name: " : "الاسم التجاري: ") + legal.tradeName) }
+                            if !legal.registration.isEmpty { Text(verbatim: (en ? "Commercial registration no.: " : "رقم السجل التجاري: ") + legal.registration) }
+                        }
+                        .font(.caption).foregroundStyle(Color.white.opacity(0.85)).fixedSize(horizontal: false, vertical: true)
+                        .transition(.opacity)
+                    }
+                }
             }
         }
         .kitReveal()
+    }
+
+    // MARK: Web-only extras, opened inside the app
+
+    /// The web's AI mood search («شنو مزاجك اليوم؟»): offered beside the native search, it opens the web menu in place.
+    private var aiSearchLink: some View {
+        Button { native.openWebPage("menu") } label: {
+            Label(en ? "Ask the smart search on the website" : "جرّب البحث الذكي حسب مزاجك في الموقع", systemImage: "sparkles")
+                .font(.footnote.weight(.semibold)).foregroundStyle(OTheme.gold)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(en ? "Opens the website menu inside the app" : "يفتح منيو الموقع داخل التطبيق")
+    }
+
+    /// The web's diwaniya banner: your diwaniya, the leaderboard, join or start one. The hub itself stays on the web.
+    private var diwaniyaCard: some View {
+        Button { native.openWebPage("menu") } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "person.3.fill").font(.title3).foregroundStyle(OTheme.gold).frame(width: 46, height: 46)
+                    .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(OTheme.goldFill.opacity(0.16)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(en ? "The diwaniya" : "الديوانية").font(.system(.subheadline, design: .serif).weight(.bold)).foregroundStyle(KitTheme.textPrimary)
+                    Text(en ? "Your diwaniya, the leaderboard, or start one with your friends" : "ديوانيتك والترتيب، أو أسس ديوانية مع ربعك")
+                        .font(.caption).foregroundStyle(KitTheme.textSecondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 6)
+                Image(systemName: en ? "chevron.right" : "chevron.left").font(.footnote.weight(.bold)).foregroundStyle(KitTheme.textSecondary)
+            }
+            .contentShape(Rectangle())
+            .kitCard(padding: KitTheme.Space.m)
+        }
+        .buttonStyle(KitPress())
+        .accessibilityHint(en ? "Opens the diwaniya on the website inside the app" : "يفتح الديوانية من الموقع داخل التطبيق")
     }
 
     private func closedBanner(_ store: OStore) -> some View {

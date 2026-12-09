@@ -4516,6 +4516,7 @@ export default function CustomerSite() {
       setIsCheckout(true);
     },
     sameOrder: handleZeroClickOrder,
+    tierOf: getLoyaltyTier,
     blocked:
       showSplash || showAppetiteTheatre || orderSuccess || !!selectedProduct || showSquadModal || showFomo || showFlashSale || !!psychMessage || showRadarInstructionModal,
     isCheckout,

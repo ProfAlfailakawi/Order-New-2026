@@ -164,6 +164,29 @@ final class OrderLogicTests: XCTestCase {
         XCTAssertEqual(r.regions.map(\.fee), [1.5, 1.0])
     }
 
+    func testParityFieldsDecode() throws {
+        let s = try decode(OCheckoutState.self, #"{"points":600,"expectedPoints":"12","tier":"الذهبية","locked":true,"name":"سارة"}"#)
+        XCTAssertEqual(s.expectedPoints, 12)
+        XCTAssertEqual(s.tier, "الذهبية")
+        XCTAssertEqual(try decode(OCheckoutState.self, "{}").expectedPoints, 0)
+        let m = try decode(OMenuPayload.self, #"{"legal":{"tradeName":"شركة مطعم التراث الكويتي","registration":"528876"}}"#)
+        XCTAssertEqual(m.legal?.registration, "528876")
+        XCTAssertNil(try decode(OMenuPayload.self, #"{"legal":{}}"#).legal)
+        let o = try decode(OOrder.self, """
+        {"id":"A","ref":"ORD-A","name":"سارة","phone":"55512345","notes":"بدون بصل","paid":true,"total":7.5,"itemsTotal":6,"deliveryFee":1.5,
+         "address":{"region":"حولي","block":"3"},"addressExtra":"الباب الأخضر","items":[{"name":"مجبوس","qty":2,"total":6,"option":"حار"}]}
+        """)
+        XCTAssertEqual(o.notes, "بدون بصل")
+        XCTAssertEqual(o.phone, "55512345")
+        XCTAssertEqual(o.addressExtra, "الباب الأخضر")
+        let invoice = OOrders.invoiceText(o)
+        XCTAssertTrue(invoice.contains("ORD-A"))
+        XCTAssertTrue(invoice.contains("2× مجبوس (حار): 6.000 د.ك"))
+        XCTAssertTrue(invoice.contains("المجموع: 7.500 د.ك"))
+        XCTAssertTrue(invoice.contains("مدفوع"))
+        XCTAssertTrue(OOrders.invoiceText(o, english: true).contains("Total: 7.500 KWD"))
+    }
+
     func testOrderDecodingAndSummary() throws {
         let t = try decode(OTrackPayload.self, """
         {"orders":[{"id":"ORD-1","ref":"ORD-0001","createdAt":"2026-12-01T10:00:00.000Z","status":{"text":"بانتظار الدفع","kind":"waiting","needsPayment":true,
