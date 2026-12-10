@@ -980,9 +980,11 @@ struct SplitShell: View {
             }
             .navigationSplitViewColumnWidth(min: 240, ideal: hingeSidebarWidth ?? 280, max: max(340, hingeSidebarWidth ?? 0))
         } detail: {
-            // Top and bottom only: the sidebar reports itself as a side safe area, so the page
-            // stops at it rather than run underneath.
-            OrderContent(model: model, id: model.active ?? "", placement: .split, ignoredEdges: .vertical)
+            // Top and bottom, plus a thin screen-edge side: the sidebar reports itself as a wide side
+            // safe area, so the page still stops at it rather than run underneath (SplitDetailEdges).
+            GeometryReader { g in
+                OrderContent(model: model, id: model.active ?? "", placement: .split, ignoredEdges: SplitDetailEdges.ignored(g.safeAreaInsets))
+            }
                 .overlay(alignment: .bottom) {
                     if visibility == .detailOnly && OrderNative.shared.showsNative(for: model.active) == nil {
                         SidebarButton { withAnimation(.easeInOut(duration: 0.25)) { visibility = .all } }
@@ -1023,6 +1025,21 @@ struct SplitShell: View {
         selectionHaptic()
         model.openDestination(id)
         if overlaysPage { withAnimation(.easeInOut(duration: 0.25)) { visibility = .detailOnly } }
+    }
+}
+
+/// The split view's detail column carries a side safe area on both sides: the sidebar's side is a wide inset (240 pt
+/// or more), the other side is the screen's own edge. A half-open iPhone Duo reports about 20 pt there, and a page
+/// that stopped at it left a pure-black strip down that edge. The page runs to a thin screen-edge inset instead (the
+/// web view keeps its text inside the safe area itself); the sidebar's side still stops the page, and so does the
+/// open Duo's clock column (about 84 pt), which stays the page's own reserve.
+enum SplitDetailEdges {
+    static let screenEdgeMax: CGFloat = 32
+    static func ignored(_ insets: EdgeInsets) -> Edge.Set {
+        var edges: Edge.Set = .vertical
+        if insets.leading > 0 && insets.leading <= screenEdgeMax { edges.insert(.leading) }
+        if insets.trailing > 0 && insets.trailing <= screenEdgeMax { edges.insert(.trailing) }
+        return edges
     }
 }
 
