@@ -22,6 +22,23 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Android App Links: same paths as apple-app-site-association, verified by
+                 https://alturathkw.shop/.well-known/assetlinks.json.
+                 Only /track: the menu (/) is left out on purpose, because Android before 15 cannot
+                 keep its payment returns (/?payment=…) in the browser. Payment paths never open the app. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="alturathkw.shop" />
+                <data android:path="/track" />
+                <!-- Android 15+: payment returns (?payment) stay in the browser -->
+                <uri-relative-filter-group android:allow="false">
+                    <data android:queryPattern=".*payment=.*" />
+                </uri-relative-filter-group>
+            </intent-filter>
+
         </activity>
 
         <provider
