@@ -6,21 +6,34 @@
    No handler, price, cart, order or payment logic lives here.
    ========================================================================== */
 
-/* ---------- Phones: menu reaches the food faster ---------- */
-@media (max-width: 767px) {
-  /* Mood banner: shorter, two-line story, still the live Kuwait sky. */
-  html body .orser-context-hero { min-height: 128px !important; }
-  html body .orser-context-hero h2 { font-size: 20px !important; margin-bottom: 2px !important; }
+/* ---------- Phones (and the closed Duo): the weather banner is a slim strip, still the live Kuwait sky ----------
+   Stops at 720px so the Duo book spread (721px and up) keeps its full cover. */
+@media (max-width: 720px) {
+  html body [role='region'][aria-label='البحث والعروض'] { padding-block: 14px 8px !important; margin-bottom: 0 !important; }
+  html body .orser-context-hero { min-height: 0 !important; border-radius: 20px !important; }
+  html body .orser-context-hero > div:last-child { padding: 10px 16px !important; }
+  html body .orser-context-hero h2 { font-size: 16px !important; line-height: 1.6 !important; margin-bottom: 0 !important; }
   html body .orser-context-hero p {
     display: -webkit-box;
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: 1;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    font-size: 13px !important;
+    font-size: 12.5px !important;
     line-height: 1.7 !important;
   }
-  html body .orser-context-hero > div:last-child { padding: 16px 18px !important; }
+}
 
+@media (max-width: 720px) {
+  /* Tighter blocks above the dishes, so the first phone screen shows food and categories. */
+  html body main.customer-wow-menu { padding-top: 8px !important; }
+  html body main.customer-wow-menu > * { margin-block: 0 12px !important; }
+  html body main.customer-wow-menu section:has(> .duo-pick-grid) { padding: 12px 14px !important; border-radius: 22px !important; }
+  html body main.customer-wow-menu section:has(> .duo-pick-grid) > div.border-b { margin-bottom: 4px !important; padding-bottom: 6px !important; }
+  html body main.customer-wow-menu section:has(> .duo-pick-grid) > div.border-b > div > span { display: none !important; }
+}
+
+/* ---------- Phones: menu reaches the food faster ---------- */
+@media (max-width: 767px) {
   /* Categories: one horizontal strip that scrolls, edge to edge. */
   html body .dna-cat-grid {
     flex-wrap: nowrap !important;
@@ -100,7 +113,8 @@ html body .payment-wow-step::after { animation: none !important; }
   html[data-theme="dark"] body,
   html[data-theme="dark"] #root { background: #0f1813 !important; color: #efe6d2; }
 
-  /* Page grounds */
+  /* Page grounds. The menu shell paints a time-of-day cream of its own; without this it stays light. */
+  html[data-theme="dark"] body .customer-signature-shell { background: #0f1813 !important; }
   html[data-theme="dark"] body .bg-cream,
   html[data-theme="dark"] body .bg-background,
   html[data-theme="dark"] body .bg-stone-50,
