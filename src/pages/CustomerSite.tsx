@@ -5781,22 +5781,6 @@ export default function CustomerSite() {
           })()}
 
 
-          {/* Best Sellers */}
-          {topProducts.length > 0 && !moodQuery.trim() && (
-            <section className="mb-2">
-              <div className="best-seller-wow-head flex items-center justify-between mb-4">
-                <h3 className="text-lg font-bold text-brand flex items-center gap-2">
-                  <Flame className="w-5 h-5 text-brand" strokeWidth={1.6} aria-hidden="true" /> الأكثر طلباً
-                </h3>
-              </div>
-              <RoyalLazySusan
-                products={topProducts}
-                onSelect={setSelectedProduct}
-                settings={settings}
-              />
-            </section>
-          )}
-
           <section id="products-section">
             {false && (
               <div className="flex items-center justify-between mb-4">
@@ -5921,6 +5905,21 @@ export default function CustomerSite() {
                           );
                         })}
                       </ul>
+                      {/* Best Sellers: under the categories, same order as the native menu. */}
+                      {topProducts.length > 0 && !moodQuery.trim() && (
+                        <section>
+                          <div className="best-seller-wow-head flex items-center justify-between mb-4">
+                            <h3 className="text-lg font-bold text-brand flex items-center gap-2">
+                              <Flame className="w-5 h-5 text-brand" strokeWidth={1.6} aria-hidden="true" /> الأكثر طلباً
+                            </h3>
+                          </div>
+                          <RoyalLazySusan
+                            products={topProducts}
+                            onSelect={setSelectedProduct}
+                            settings={settings}
+                          />
+                        </section>
+                      )}
                       {groupedProducts.map((group) => {
                         const isOpen = activeProductCategory === group.category;
                         return (
