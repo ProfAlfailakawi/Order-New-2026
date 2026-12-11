@@ -9,7 +9,7 @@
 /* ---------- Phones (and the closed Duo): the weather banner is a slim strip, still the live Kuwait sky ----------
    Stops at 720px so the Duo book spread (721px and up) keeps its full cover. */
 @media (max-width: 720px) {
-  html body [role='region'][aria-label='البحث والعروض'] { padding-block: 8px 8px !important; margin-bottom: 0 !important; }
+  html body [role='region'][aria-label='البحث والعروض'] { padding-block: 14px 8px !important; margin-bottom: 0 !important; }
   html body .orser-context-hero { min-height: 0 !important; border-radius: 20px !important; }
   html body .orser-context-hero > div:last-child { padding: 10px 16px !important; }
   html body .orser-context-hero h2 { font-size: 16px !important; line-height: 1.6 !important; margin-bottom: 0 !important; }
