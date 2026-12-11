@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
+import express from 'express';
+import rateLimit from 'express-rate-limit';
+import type { AddressInfo } from 'node:net';
 import { orderLiveTriggerAuth, spacedRunner, startOncePerDevice, type TriggerClaims } from '../lib/orderLiveTrigger';
 import { orderLiveReading } from '../lib/orderLivePush';
 
@@ -34,8 +37,37 @@ describe('order Live Activity: who may wake the dispatch', () => {
     expect(await call('Bearer t', { ...good, email: '' }, '')).toEqual({ status: 403, passed: false });
   });
 
+  it('the setup script configures the container that runs the server', () => {
+    const script = fs.readFileSync('scripts/setup-live-activity-events.sh', 'utf8');
+    expect(script).toContain('--container=nginx-container');
+    expect(script).toContain('c["name"] == "nginx-container"');
+    expect(script).not.toContain('--container=app-container');
+  });
+
   it('both routes are behind it', () => {
-    expect(fs.readFileSync('server.ts', 'utf8')).toMatch(/"\/api\/order-live-activity\/heartbeat"\], orderLiveEventsLimiter, orderLiveTriggerOnly,/);
+    expect(fs.readFileSync('server.ts', 'utf8')).toMatch(/"\/api\/order-live-activity\/heartbeat"\], orderLiveTriggerOnly,/);
+  });
+});
+
+describe('order Live Activity: strangers on a shared address', () => {
+  it('are limited without the limit ever reaching a verified wake-up', async () => {
+    const limiter = rateLimit({ windowMs: 60_000, max: 2, keyGenerator: () => 'shared-edge', validate: false });
+    const app = express();
+    app.post('/heartbeat', orderLiveTriggerAuth({
+      serviceAccount: () => SA,
+      audienceHosts: () => 'order-x.a.run.app',
+      verify: async (token) => { if (token !== 'genuine') throw new Error('bad signature'); return good; },
+      refused: (req, res, status) => limiter(req, res, () => res.status(status).end()),
+    }), (_req, res) => { res.status(204).end(); });
+    const server = app.listen(0);
+    const post = async (token: string) => (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/heartbeat`,
+      { method: 'POST', headers: { authorization: `Bearer ${token}` } })).status;
+    try {
+      expect([await post('x'), await post('x'), await post('x')]).toEqual([401, 401, 429]);
+      expect(await post('genuine')).toBe(204);
+    } finally {
+      server.close();
+    }
   });
 });
 

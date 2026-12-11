@@ -12,6 +12,8 @@ export type TriggerAuthOptions = {
   audienceHosts: () => string;
   /** Checks signature, issuer and expiry; throws on a token Google did not sign. */
   verify: (idToken: string) => Promise<TriggerClaims | undefined>;
+  /** Answers a refused request: the place for a rate limit, which a verified call never meets. */
+  refused?: (req: any, res: any, status: 401 | 403) => unknown;
 };
 
 const audienceHost = (aud: string) => {
@@ -31,11 +33,12 @@ export function triggerClaimsAllowed(claims: TriggerClaims | undefined, serviceA
 
 export function orderLiveTriggerAuth(options: TriggerAuthOptions) {
   return async (req: { headers: { authorization?: string } }, res: { status: (code: number) => { end: () => unknown } }, next: () => void) => {
+    const refuse = (status: 401 | 403) => void (options.refused ? options.refused(req, res, status) : res.status(status).end());
     const token = /^Bearer (\S+)$/.exec(req.headers.authorization || '')?.[1];
-    if (!token) return void res.status(401).end();
+    if (!token) return refuse(401);
     let claims: TriggerClaims | undefined;
-    try { claims = await options.verify(token); } catch { return void res.status(401).end(); }
-    if (!triggerClaimsAllowed(claims, options.serviceAccount(), options.audienceHosts())) return void res.status(403).end();
+    try { claims = await options.verify(token); } catch { return refuse(401); }
+    if (!triggerClaimsAllowed(claims, options.serviceAccount(), options.audienceHosts())) return refuse(403);
     next();
   };
 }
