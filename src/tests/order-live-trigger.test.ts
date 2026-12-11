@@ -34,8 +34,33 @@ describe('order Live Activity: who may wake the dispatch', () => {
     expect(await call('Bearer t', { ...good, email: '' }, '')).toEqual({ status: 403, passed: false });
   });
 
+  it('the setup script configures the container that runs the server', () => {
+    const script = fs.readFileSync('scripts/setup-live-activity-events.sh', 'utf8');
+    expect(script).toContain('--container=nginx-container');
+    expect(script).toContain('c["name"] == "nginx-container"');
+    expect(script).not.toContain('--container=app-container');
+  });
+
   it('both routes are behind it', () => {
-    expect(fs.readFileSync('server.ts', 'utf8')).toMatch(/"\/api\/order-live-activity\/heartbeat"\], orderLiveEventsLimiter, orderLiveTriggerOnly,/);
+    expect(fs.readFileSync('server.ts', 'utf8')).toMatch(/"\/api\/order-live-activity\/heartbeat"\], orderLiveTriggerOnly,/);
+  });
+});
+
+describe('order Live Activity: strangers on a shared address', () => {
+  it('reach the refusal limiter only when refused, never on a verified wake-up', async () => {
+    const refused: number[] = [];
+    const auth = orderLiveTriggerAuth({
+      serviceAccount: () => SA,
+      audienceHosts: () => 'order-x.a.run.app',
+      verify: async (token) => { if (token !== 'genuine') throw new Error('bad signature'); return good; },
+      refused: (_req, _res, status) => { refused.push(status); },
+    });
+    let passed = 0;
+    const post = (token: string) => auth({ headers: { authorization: `Bearer ${token}` } },
+      { status: () => ({ end: () => {} }) }, () => { passed++; });
+    for (const token of ['x', 'x', 'x', 'genuine']) await post(token);
+    expect(refused).toEqual([401, 401, 401]);
+    expect(passed).toBe(1);
   });
 });
 

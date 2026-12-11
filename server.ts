@@ -2185,11 +2185,11 @@ const orderLiveLimiter = () => rateLimit({
 });
 const orderLiveRegisterLimiter = orderLiveLimiter();
 const orderLiveUnregisterLimiter = orderLiveLimiter();
-// Only failures count: Google's own wake-ups are never throttled, a stranger's attempts are.
+// Applied to refused calls only. Callers behind Hosting share an edge address, so a verified wake-up must never be
+// counted, or strangers' failures would answer it with 429.
 const orderLiveEventsLimiter = rateLimit({
   windowMs: LIVE_ACTIVITY_WINDOW_MS,
   max: 60,
-  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
   keyGenerator: (req) => orderLiveCaller(req).address,
@@ -2200,6 +2200,7 @@ const orderLiveTriggerOnly = orderLiveTriggerAuth({
   serviceAccount: () => process.env.LIVE_TRIGGER_SA || "",
   audienceHosts: () => process.env.LIVE_EVENTS_HOSTS || "",
   verify: async (idToken) => (await orderLiveTokenVerifier.verifyIdToken({ idToken })).getPayload(),
+  refused: (req, res, status) => orderLiveEventsLimiter(req, res, () => res.status(status).end()),
 });
 const orderLiveStateLimiter = orderLiveLimiter();
 
@@ -2422,7 +2423,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
 
   // Called by an Eventarc trigger on the orders and invoices documents, and by the heartbeat task, both signed as the
   // trigger service account. They only ask the server to read what is stored, so the body is ignored.
-  app.post(["/api/order-live-activity/events", "/api/order-live-activity/heartbeat"], orderLiveEventsLimiter, orderLiveTriggerOnly, async (_req, res) => {
+  app.post(["/api/order-live-activity/events", "/api/order-live-activity/heartbeat"], orderLiveTriggerOnly, async (_req, res) => {
     try {
       await runOrderLiveDispatch();
       res.status(204).end();

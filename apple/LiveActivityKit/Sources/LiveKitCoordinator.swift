@@ -150,11 +150,14 @@ final class LiveCoordinator<Host: LiveHost> where Host.Attributes.ContentState: 
     func update(_ activity: Activity<Attributes>, content: ActivityContent<Attributes.ContentState>) {
         watch(activity)
         observeToken(activity)
-        // The token is the same but the body may not be (the language): `register` sends it only when it changed.
-        if let token = activity.pushToken, !refused.contains(activity.id), (retryNotBefore[activity.id] ?? .distantPast) <= Date() {
-            Task { _ = await register(activity, token: liveHex(token)) }
+        Task {
+            // The card first: a server told the new language before the card has it could push over an older state.
+            await activity.update(content)
+            // The token is the same but the body may not be (the language): `register` sends it only when it changed.
+            if let token = activity.pushToken, !refused.contains(activity.id), (retryNotBefore[activity.id] ?? .distantPast) <= Date() {
+                _ = await register(activity, token: liveHex(token))
+            }
         }
-        Task { await activity.update(content) }
     }
 
     /// Ends a live card: with `final` it stays for `linger` seconds, otherwise it goes at once.
@@ -222,10 +225,11 @@ final class LiveCoordinator<Host: LiveHost> where Host.Attributes.ContentState: 
 
     private func register(_ activity: Activity<Attributes>, token: String) async -> Bool {
         let id = activity.id
-        guard !token.isEmpty, let host, let body = host.registration(activity, token: token) else { return false }
+        // A card the app has ended registers no more, even while the system still calls it live.
+        guard !endedByApp.contains(id), !token.isEmpty, let host, let body = host.registration(activity, token: token) else { return false }
         if registered[id] == body { return true }
         guard await post(paths.register, body, id: id) else { return false }
-        guard !Task.isCancelled, phase(activity.activityState).isLive else {
+        guard !Task.isCancelled, !endedByApp.contains(id), phase(activity.activityState).isLive else {
             // Ended while the registration was on its way: take it back.
             await outbox.enqueue(paths.unregister, ["activityId": id, "token": token])
             await outbox.flush()
@@ -289,8 +293,9 @@ final class LiveCoordinator<Host: LiveHost> where Host.Attributes.ContentState: 
             await removingStart?.value
             guard let self else { return }
             if await self.post(path, body, id: "start") == false { self.startRegisteredBody = nil; return }
-            // A removal still waiting for a connection is for the person before: it must not undo this one.
-            if let removal = self.paths.removeStart { await self.outbox.drop(removal) }
+            // A removal still waiting for a connection is for the person before: it must not undo this one. Not when a
+            // newer removal or registration came while this one was on its way.
+            if self.startRegisteredBody == body, let removal = self.paths.removeStart { await self.outbox.drop(removal) }
         }
     }
 

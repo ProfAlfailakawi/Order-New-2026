@@ -50,8 +50,9 @@ done
 
 HEARTBEAT_QUEUE="projects/$PROJECT/locations/$REGION/queues/$QUEUE"
 HEARTBEAT_URL="$SITE/api/order-live-activity/heartbeat"
-# The service has two containers, so the one that runs the server is named. An update makes a new revision, so it is
-# skipped when both values are already there.
+# The service has two containers. Despite its name, "nginx-container" is the one that runs this server (our image on
+# port 8080, with the APNs keys); "app-container" is a legacy source sidecar.
+# So the server's container is named. An update makes a new revision, so it is skipped when the values are all there.
 CURRENT="$(gcloud run services describe "$SERVICE" --project="$PROJECT" --region="$REGION" --format=json)"
 # Every host the service answers on: the token's audience must be on one of them.
 HOSTS="$(python3 -c '
@@ -64,10 +65,10 @@ print("|".join(sorted({urlparse(u).netloc for u in urls})))
 WANTED=("LIVE_HEARTBEAT_QUEUE=$HEARTBEAT_QUEUE" "LIVE_HEARTBEAT_URL=$HEARTBEAT_URL" "LIVE_TRIGGER_SA=$SA" "LIVE_EVENTS_HOSTS=$HOSTS")
 if ! python3 -c '
 import json, sys
-env = {e["name"]: e.get("value") for c in json.load(sys.stdin)["spec"]["template"]["spec"]["containers"] if c["name"] == "app-container" for e in c.get("env", [])}
+env = {e["name"]: e.get("value") for c in json.load(sys.stdin)["spec"]["template"]["spec"]["containers"] if c["name"] == "nginx-container" for e in c.get("env", [])}
 sys.exit(0 if all(env.get(k) == v for k, v in (a.split("=", 1) for a in sys.argv[1:])) else 1)
 ' "${WANTED[@]}" <<<"$CURRENT"; then
-  gcloud run services update "$SERVICE" --project="$PROJECT" --region="$REGION" --container=app-container \
+  gcloud run services update "$SERVICE" --project="$PROJECT" --region="$REGION" --container=nginx-container \
     --update-env-vars="^;^$(IFS=';'; echo "${WANTED[*]}")"
 fi
 echo "Done. Undo with: gcloud eventarc triggers delete order-live-orders / order-live-invoices; gcloud tasks queues delete $QUEUE; gcloud iam service-accounts delete $SA"
