@@ -11,6 +11,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         if #available(iOS 17.0, *) { try? Tips.configure() }
         // Override point for customization after application launch.
         ShellNotifications.registerCategories()
+        // Also on a background launch: a card the server started needs its token registered.
+        OrderLive.shared.start()
         return true
     }
 

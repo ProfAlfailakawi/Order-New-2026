@@ -38,12 +38,21 @@ import {
   isUsableOrdersRead,
   liveActivityRegistrationFailure,
   orderLiveClientKeys,
+  decideLivePush,
+  liveActivityAps,
+  orderLiveReading,
+  orderOwnerPhones,
+  remoteStartCandidates,
+  MAX_START_TOKENS_PER_PHONE,
+  START_TOKEN_TTL_MS,
+  LIVE_ACTIVITY_MAX_MS,
   otherActiveOrders,
   planOrderLivePush,
   readShardArrayStrict,
   removedOrderPush,
   trackMissingOrder,
 } from "./src/lib/orderLivePush";
+import { orderLiveState, orderReference } from "./src/native/orderStatus";
 import { shouldRejectPaymentAmount, PAYMENT_AMOUNT_MISMATCH_MESSAGE } from "./src/lib/paymentAmountCheck";
 import { packCustomerMenuProducts } from "./src/lib/customerMenuTransport.ts";
 import { calculateItemTotalWithAddons, normalizeAddons } from "./src/utils/priceCalculation";
@@ -1538,25 +1547,17 @@ async function sendApnsToToken(
 }
 
 // ActivityKit uses a distinct APNs topic and payload from alert notifications.
-// Only the status fields rendered by OrderLiveState are sent; customer data is never included.
+// Only the status fields rendered by OrderLiveState are sent (liveActivityAps); customer data is never included.
 async function sendActivityKitPush(
   deviceToken: string,
-  state: Record<string, unknown>,
-  event: "update" | "end" = "update",
+  aps: Record<string, unknown>,
+  priority: 5 | 10 = 10,
 ): Promise<{ sent: boolean; dead?: boolean; reason?: string }> {
   const jwt = getApnsJwt();
   if (!jwt || !deviceToken) return { sent: false, reason: "APNS_NOT_CONFIGURED" };
   const topic = `${process.env.APNS_BUNDLE_ID || "com.dralfailakawi.alturath"}.push-type.liveactivity`;
   const host = process.env.APNS_ENV === "sandbox" ? "https://api.sandbox.push.apple.com" : "https://api.push.apple.com";
-  const timestamp = Math.floor(Date.now() / 1000);
-  const payload = JSON.stringify({ aps: {
-    timestamp,
-    event,
-    ...(event === "update" ? { "content-state": state, "stale-date": timestamp + 45 * 60 } : {
-      "content-state": state,
-      "dismissal-date": timestamp + (state.kind === "delivered" ? 15 * 60 : 0),
-    }),
-  } });
+  const payload = JSON.stringify({ aps });
   return new Promise((resolve) => {
     let settled = false;
     const finish = (result: { sent: boolean; dead?: boolean; reason?: string }) => {
@@ -1571,8 +1572,9 @@ async function sendActivityKitPush(
     const req = client.request({
       ":method": "POST", ":path": `/3/device/${deviceToken}`,
       authorization: `bearer ${jwt}`, "apns-topic": topic,
-      "apns-push-type": "liveactivity", "apns-priority": "10",
-      "apns-expiration": "0", "content-type": "application/json",
+      "apns-push-type": "liveactivity", "apns-priority": String(priority),
+      // A start is worth delivering late (a phone briefly offline); an update is replaced by the next one.
+      "apns-expiration": aps.event === "update" ? "0" : String(Math.floor(Date.now() / 1000) + 3600), "content-type": "application/json",
     });
     let status = 0;
     let text = "";
@@ -1666,48 +1668,188 @@ function orderLivePhoneHash(phone: string) {
   return hash;
 }
 
-async function registerOrderLiveActivity(input: { phone: string; orderId: string; activityId: string; token: string; language?: string; caller: { address: string; pair: string } }) {
+const orderLiveSha = (value: string) => nodeCrypto.createHash("sha256").update(value).digest("hex");
+
+/** The same proof for every Live Activity registration: the phone owns the order. One answer for every refusal. */
+async function assertOrderLiveOwner(phone: string, orderId: string, caller: { address: string; pair: string }) {
+  const order = await findOrderForLiveActivity(orderId);
+  // One answer for an unknown order, another person's order and a deleted one.
+  if (!order || !orderBelongsToPhone(order, phone) || order?.isDeleted === true || order?.deleted === true) {
+    const failures = `${caller.pair}|${orderLivePhoneHash(phone)}`;
+    if (orderLiveFailedCallers.exhausted(caller.address) || orderLiveFailedOrders.exhausted(orderId)
+      || orderLiveFailedChecks.exhausted(failures)) throw new Error("TOO_MANY_ATTEMPTS");
+    orderLiveFailedCallers.spend(caller.address);
+    orderLiveFailedOrders.spend(orderId);
+    orderLiveFailedChecks.spend(failures);
+    throw new Error("ORDER_NOT_FOUND");
+  }
+  return order;
+}
+
+/** One card per device and order: whoever opens it first (the app or a server start) writes this, once. */
+const orderLiveLedger = (deviceId: string, orderId: string) => adminDb!.collection("orderLiveStarts").doc(orderLiveSha(`${deviceId}|${orderId}`));
+
+async function registerOrderLiveActivity(input: { phone: string; orderId: string; activityId: string; token: string; language?: string; deviceId?: string; caller: { address: string; pair: string } }) {
   if (!adminDb) throw new Error("LIVE_ACTIVITY_STORAGE_UNAVAILABLE");
   const phone = cleanPhone(input.phone);
   const orderId = String(input.orderId || "").trim();
   const activityId = String(input.activityId || "").trim();
   const token = String(input.token || "").toLowerCase();
-  if (phone.length !== 8 || !orderId || !/^[A-Fa-f0-9]{16,128}$/.test(token) || !activityId || activityId.length > 160) throw new Error("INVALID_REGISTRATION");
-  const order = await findOrderForLiveActivity(orderId);
-  // One answer for an unknown order, another person's order and a deleted one.
-  if (!order || !orderBelongsToPhone(order, phone) || order?.isDeleted === true || order?.deleted === true) {
-    const failures = `${input.caller.pair}|${orderLivePhoneHash(phone)}`;
-    if (orderLiveFailedCallers.exhausted(input.caller.address) || orderLiveFailedOrders.exhausted(orderId)
-      || orderLiveFailedChecks.exhausted(failures)) throw new Error("TOO_MANY_ATTEMPTS");
-    orderLiveFailedCallers.spend(input.caller.address);
-    orderLiveFailedOrders.spend(orderId);
-    orderLiveFailedChecks.spend(failures);
-    throw new Error("ORDER_NOT_FOUND");
-  }
+  const deviceId = String(input.deviceId || "").trim().slice(0, 80);
+  if (phone.length !== 8 || !orderId || !/^[A-Fa-f0-9]{16,200}$/.test(token) || !activityId || activityId.length > 160) throw new Error("INVALID_REGISTRATION");
+  const order = await assertOrderLiveOwner(phone, orderId, input.caller);
   // Writes for one order are bounded whatever address they come from.
   if (orderLiveOrderWrites.exhausted(orderId)) throw new Error("TOO_MANY_ATTEMPTS");
   orderLiveOrderWrites.spend(orderId);
-  const hash = nodeCrypto.createHash("sha256").update(activityId).digest("hex");
+  const hash = orderLiveSha(activityId);
   // Per-order cap: re-registering the same activity (a rotated token) is always allowed.
   const followers = await adminDb.collection("orderLiveActivities").where("orderId", "==", orderId).limit(MAX_LIVE_ACTIVITIES_PER_ORDER + 1).get();
   if (followers.docs.filter((doc) => doc.id !== hash).length >= MAX_LIVE_ACTIVITIES_PER_ORDER) throw new Error("TOO_MANY_REGISTRATIONS");
+  const language = input.language === "en" ? "en" : "ar";
+  const seen = orderLiveState(order, 0, language === "en");
+  const known = followers.docs.find((doc) => doc.id === hash)?.data();
   await adminDb.collection("orderLiveActivities").doc(hash).set({
-    activityId, orderId, token, phoneHash: orderLivePhoneHash(phone),
-    language: input.language === "en" ? "en" : "ar", active: true, updatedAt: new Date().toISOString(),
+    activityId, orderId, token, phoneHash: orderLivePhoneHash(phone), deviceId,
+    language, active: true, updatedAt: new Date().toISOString(), createdAt: known?.createdAt || new Date().toISOString(),
+    // What the person has just seen in the app: the next push alerts only for what changes after this.
+    lastStage: seen.stage ?? null, lastKind: seen.kind,
     lastPushAt: null, lastPushHash: null, pendingPushHash: null, pendingPushUntil: 0,
     missingReads: 0, missingSince: 0, missingAt: 0,
   }, { merge: true });
+  // A card opened by the app is never opened again by the server, also after «إخفاء».
+  if (deviceId) await orderLiveLedger(deviceId, orderId).set({ orderId, at: Date.now() }, { merge: true });
+  void scheduleOrderLiveHeartbeat();
+}
+
+async function registerOrderLiveStartToken(input: { phone: string; orderId: string; token: string; deviceId: string; language?: string; os?: unknown; caller: { address: string; pair: string } }) {
+  if (!adminDb) throw new Error("LIVE_ACTIVITY_STORAGE_UNAVAILABLE");
+  const phone = cleanPhone(input.phone);
+  const orderId = String(input.orderId || "").trim();
+  const token = String(input.token || "").toLowerCase();
+  const deviceId = String(input.deviceId || "").trim();
+  if (phone.length !== 8 || !orderId || !/^[a-f0-9]{16,200}$/.test(token) || !deviceId || deviceId.length > 80) throw new Error("INVALID_REGISTRATION");
+  await assertOrderLiveOwner(phone, orderId, input.caller);
+  const phoneHash = orderLivePhoneHash(phone);
+  const id = orderLiveSha(deviceId);
+  const mine = await adminDb.collection("orderLiveStartTokens").where("phoneHash", "==", phoneHash).limit(50).get();
+  // The newest devices win; a reinstall never locks its owner out.
+  const others = mine.docs.filter((doc) => doc.id !== id)
+    .sort((a, b) => Number(b.data().updatedAt || 0) - Number(a.data().updatedAt || 0));
+  await Promise.all(others.slice(MAX_START_TOKENS_PER_PHONE - 1).map((doc) => doc.ref.delete()));
+  await adminDb.collection("orderLiveStartTokens").doc(id).set({
+    token, deviceId, phoneHash, language: input.language === "en" ? "en" : "ar", os: Math.floor(Number(input.os) || 0), updatedAt: Date.now(),
+  });
+}
+
+async function removeOrderLiveStartToken(deviceId: unknown, token: unknown) {
+  if (!adminDb) return;
+  const device = String(deviceId || "").trim();
+  const supplied = String(token || "").toLowerCase();
+  if (!device || device.length > 80 || !supplied) return;
+  const ref = adminDb.collection("orderLiveStartTokens").doc(orderLiveSha(device));
+  const snap = await ref.get();
+  if (snap.exists && String(snap.data()?.token || "") === supplied) await ref.delete();
 }
 
 async function unregisterOrderLiveActivity(activityId: unknown, token: unknown) {
   if (!adminDb) return;
   const id = String(activityId || "").trim();
   const suppliedToken = String(token || "").toLowerCase();
-  if (!id || id.length > 160 || !/^[a-f0-9]{16,128}$/.test(suppliedToken)) return;
+  if (!id || id.length > 160 || !/^[a-f0-9]{16,200}$/.test(suppliedToken)) return;
   const hash = nodeCrypto.createHash("sha256").update(id).digest("hex");
   const ref = adminDb.collection("orderLiveActivities").doc(hash);
   const snap = await ref.get();
   if (snap.exists && String(snap.data()?.token || "").toLowerCase() === suppliedToken) await ref.delete();
+}
+
+/** The restaurant's number, only when the store settings really hold one. */
+async function orderLiveContact(): Promise<string> {
+  try {
+    const data: any = await getAppDataForKeys([]);
+    const settings = { ...(data?.settings || {}), ...(data?.info || {}) };
+    const raw = settings.companyPhone || settings.whatsapp || settings.phone || settings.restaurantNumbers?.[0] || "";
+    const number = String(raw).replace(/[^\d+]/g, "");
+    return number.length >= 8 && number.length <= 16 ? number : "";
+  } catch {
+    return "";
+  }
+}
+
+const orderLiveStarted = new Set<string>();
+/** Opens the card on the customer's devices once their payment is confirmed in the stored orders or invoices. */
+async function dispatchOrderLiveStarts(orders: any[], invoices: any[] | null, contact: string) {
+  const candidates = remoteStartCandidates(orders, invoices);
+  if (!candidates.length) return;
+  const active = activeOrderIdsByOwner(orders, cleanPhone, orderLivePhoneHash);
+  for (const order of candidates) {
+    const orderId = String(order.id);
+    const hashes = orderOwnerPhones(order, cleanPhone).map(orderLivePhoneHash);
+    for (let i = 0; i < hashes.length; i += 30) {
+      const tokens = await adminDb!.collection("orderLiveStartTokens").where("phoneHash", "in", hashes.slice(i, i + 30)).get();
+      await Promise.all(tokens.docs.map(async (doc) => {
+        const entry = doc.data();
+        if (Date.now() - Number(entry.updatedAt || 0) > START_TOKEN_TTL_MS) { await doc.ref.delete(); return; }
+        const ledger = orderLiveLedger(String(entry.deviceId || doc.id), orderId);
+        if (orderLiveStarted.has(ledger.id)) return;
+        // create() fails when the entry exists: one start per device and order, across instances.
+        try { await ledger.create({ orderId, at: Date.now() }); } catch { orderLiveStarted.add(ledger.id); return; }
+        const english = entry.language === "en";
+        const state = orderLiveState(order, otherActiveOrders(active.get(String(entry.phoneHash)), orderId), english);
+        if (contact) state.contact = contact;
+        const result = await sendActivityKitPush(String(entry.token || ""), liveActivityAps("start", state, {
+          identity: { ref: orderReference(order).slice(0, 24), orderId },
+          pushToken: Number(entry.os) >= 18,
+          alert: english ? { title: "Payment received", body: "Follow your order from here." } : { title: "وصلنا الدفع", body: "تابع طلبك من هنا." },
+        }), 10);
+        if (result.dead) await doc.ref.delete();
+        // Not delivered: let a later event try again.
+        if (!result.sent) await ledger.delete();
+        else { if (orderLiveStarted.size > 5000) orderLiveStarted.clear(); orderLiveStarted.add(ledger.id); }
+        if (!result.sent && !result.dead && result.reason !== "APNS_NOT_CONFIGURED") console.warn("[OrderLive] APNs start failed:", result.reason);
+      }));
+    }
+  }
+}
+
+// An unchanged card is refreshed before its stale date by one Cloud Task, booked only while a card is up
+// (no minute polling, no always-on CPU). Without the two variables nothing is booked.
+let orderLiveHeartbeatBooked = 0;
+async function scheduleOrderLiveHeartbeat() {
+  const queue = process.env.LIVE_HEARTBEAT_QUEUE;
+  const url = process.env.LIVE_HEARTBEAT_URL;
+  if (!queue || !url) return;
+  const slot = 5 * 60 * 1000;
+  const at = (Math.floor(Date.now() / slot) + 3) * slot; // 10 to 15 minutes from now
+  if (orderLiveHeartbeatBooked === at) return;
+  try {
+    const { access_token } = await admin.credential.applicationDefault().getAccessToken();
+    const response = await fetch(`https://cloudtasks.googleapis.com/v2/${queue}/tasks`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${access_token}`, "content-type": "application/json" },
+      body: JSON.stringify({ task: { name: `${queue}/tasks/order-live-${at}`, scheduleTime: new Date(at).toISOString(), httpRequest: { url, httpMethod: "POST" } } }),
+    });
+    // 409: already booked for this slot (by this or another instance).
+    if (response.ok || response.status === 409) orderLiveHeartbeatBooked = at;
+    else console.warn("[OrderLive] heartbeat not booked:", response.status);
+  } catch (error) {
+    console.warn("[OrderLive] heartbeat not booked:", error);
+  }
+}
+
+/** Events and heartbeats share one run at a time; one that arrives meanwhile is answered by one more run. */
+let orderLiveRun: Promise<void> | null = null;
+let orderLiveRunAgain = false;
+function runOrderLiveDispatch(): Promise<void> {
+  if (orderLiveRun) { orderLiveRunAgain = true; return orderLiveRun; }
+  orderLiveRun = (async () => {
+    do {
+      orderLiveRunAgain = false;
+      orderLiveInvoices = null; // an order just paid is already among the invoices
+      await dispatchOrderLiveActivities(await readOrdersShardStrict());
+    } while (orderLiveRunAgain);
+  })().catch((error) => console.warn("[OrderLive] dispatch failed:", error))
+    .finally(() => { orderLiveRun = null; });
+  return orderLiveRun;
 }
 
 let orderLiveWatchStarted = false;
@@ -1717,6 +1859,9 @@ async function dispatchOrderLiveActivities(orders: any[] | null) {
   if (!isUsableOrdersRead(orders)) return;
   orderLiveOrdersSnapshot = orders;
   try {
+    const contact = await orderLiveContact();
+    const recentInvoices = await loadOrderLiveInvoices();
+    await dispatchOrderLiveStarts(orders, recentInvoices, contact);
     const records = await adminDb.collection("orderLiveActivities").get();
     if (records.empty) return;
     const byOrder = new Map(orders.map((order: any) => [String(order?.id || ""), order]));
@@ -1755,37 +1900,45 @@ async function dispatchOrderLiveActivities(orders: any[] | null) {
       }
       if (!plan) return;
       const { event, state } = plan;
+      if (contact && event === "update") state.contact = contact;
       const stateHash = nodeCrypto.createHash("sha256").update(JSON.stringify({ event, state })).digest("hex");
-      const claimed = await adminDb!.runTransaction(async (transaction) => {
+      const decision = await adminDb!.runTransaction(async (transaction) => {
         const current = await transaction.get(record.ref);
-        if (!current.exists) return false;
+        if (!current.exists) return null;
         const value = current.data() || {};
-        if (value.lastPushHash === stateHash) return false;
+        const wanted = decideLivePush(value, plan!, stateHash);
+        if (!wanted) return null;
         // One APNs send at a time per activity, even when concurrent orders snapshots differ.
-        if (value.pendingPushHash && Number(value.pendingPushUntil || 0) > Date.now()) return false;
+        if (value.pendingPushHash && Number(value.pendingPushUntil || 0) > Date.now()) return null;
         transaction.set(record.ref, { pendingPushHash: stateHash, pendingPushUntil: Date.now() + 60_000 }, { merge: true });
-        return true;
+        return wanted;
       });
-      if (!claimed) return;
+      if (!decision) return;
 
-      const result = await sendActivityKitPush(String(entry.token || ""), state, event);
+      const result = await sendActivityKitPush(String(entry.token || ""), liveActivityAps(event, state, { alert: decision.alert }), decision.priority);
       if (result.dead || (result.sent && event === "end")) {
         await record.ref.delete();
       } else if (result.sent) {
         await adminDb!.runTransaction(async (transaction) => {
           const current = await transaction.get(record.ref);
           if (!current.exists || current.data()?.pendingPushHash !== stateHash) return;
-          transaction.set(record.ref, { lastPushHash: stateHash, lastPushAt: new Date().toISOString(), pendingPushHash: null, pendingPushUntil: 0 }, { merge: true });
+          transaction.set(record.ref, { lastPushHash: stateHash, lastPushAt: new Date().toISOString(), lastStage: state.stage ?? null, lastKind: state.kind, pendingPushHash: null, pendingPushUntil: 0 }, { merge: true });
         });
       } else {
         await adminDb!.runTransaction(async (transaction) => {
           const current = await transaction.get(record.ref);
           if (!current.exists || current.data()?.pendingPushHash !== stateHash) return;
-          transaction.set(record.ref, { lastPushHash: null, pendingPushHash: null, pendingPushUntil: 0 }, { merge: true });
+          // A failed heartbeat keeps the hash: the state itself already reached the device.
+          transaction.set(record.ref, { ...(decision.heartbeat ? {} : { lastPushHash: null }), pendingPushHash: null, pendingPushUntil: 0 }, { merge: true });
         });
         if (result.reason !== "APNS_NOT_CONFIGURED") console.warn("[OrderLive] APNs update failed:", result.reason);
       }
     }));
+    const stillUp = records.docs.some((doc) => {
+      const born = Date.parse(String(doc.data().createdAt || ""));
+      return doc.data().active && (!Number.isFinite(born) || Date.now() - born < LIVE_ACTIVITY_MAX_MS);
+    });
+    if (stillUp) await scheduleOrderLiveHeartbeat();
   } catch (error) {
     console.warn("[OrderLive] Firestore dispatch failed:", error);
   }
@@ -2028,6 +2181,8 @@ const orderLiveLimiter = () => rateLimit({
 });
 const orderLiveRegisterLimiter = orderLiveLimiter();
 const orderLiveUnregisterLimiter = orderLiveLimiter();
+const orderLiveEventsLimiter = orderLiveLimiter();
+const orderLiveStateLimiter = orderLiveLimiter();
 
 // Middleware to protect admin routes
 const adminAuthOnly = async (req, res, next) => {
@@ -2200,7 +2355,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
       await registerOrderLiveActivity({
         phone: String(req.body?.phone || ""), orderId: String(req.body?.orderId || ""),
         activityId: String(req.body?.activityId || ""), token: String(req.body?.token || ""),
-        language: req.body?.language === "en" ? "en" : "ar",
+        language: req.body?.language === "en" ? "en" : "ar", deviceId: String(req.body?.deviceId || ""),
         caller: orderLiveCaller(req),
       });
       res.json({ ok: true });
@@ -2218,6 +2373,52 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
     } catch (error) {
       console.warn("[OrderLive] unregister failed:", error);
       res.status(503).json({ ok: false, error: "Live Activity unregister unavailable" });
+    }
+  });
+
+  app.post("/api/order-live-activity/start-token", orderLiveRegisterLimiter, async (req, res) => {
+    try {
+      await registerOrderLiveStartToken({
+        phone: String(req.body?.phone || ""), orderId: String(req.body?.orderId || ""),
+        token: String(req.body?.token || ""), deviceId: String(req.body?.deviceId || ""),
+        language: req.body?.language === "en" ? "en" : "ar", os: req.body?.os, caller: orderLiveCaller(req),
+      });
+      res.json({ ok: true });
+    } catch (error: any) {
+      const failure = liveActivityRegistrationFailure(String(error?.message || ""));
+      if (failure.retryAfter) res.set("Retry-After", String(failure.retryAfter));
+      res.status(failure.status).json({ ok: false, error: failure.error, ...(failure.code ? { code: failure.code } : {}) });
+    }
+  });
+
+  app.post("/api/order-live-activity/start-token/remove", orderLiveUnregisterLimiter, async (req, res) => {
+    try {
+      await removeOrderLiveStartToken(req.body?.deviceId, req.body?.token);
+      res.json({ ok: true });
+    } catch (error) {
+      console.warn("[OrderLive] start token removal failed:", error);
+      res.status(503).json({ ok: false, error: "Live Activity unregister unavailable" });
+    }
+  });
+
+  // Called by an Eventarc trigger on the orders and invoices documents, and by the heartbeat task. Both only ask the
+  // server to read what is stored and push what changed, so the body is ignored and a stray call changes nothing.
+  app.post(["/api/order-live-activity/events", "/api/order-live-activity/heartbeat"], orderLiveEventsLimiter, async (_req, res) => {
+    await runOrderLiveDispatch();
+    res.status(204).end();
+  });
+
+  // The Android app polls this for its ongoing notification: the status words only, never an amount or a name.
+  app.post("/api/order-live-activity/state", orderLiveStateLimiter, async (req, res) => {
+    const phone = cleanPhone(String(req.body?.phone || ""));
+    if (phone.length !== 8) return res.status(400).json({ ok: false, error: "Invalid registration" });
+    try {
+      const orders = await readOrdersShardStrict();
+      if (!isUsableOrdersRead(orders)) return res.status(503).json({ ok: false, error: "Unavailable" });
+      res.json({ ok: true, ...orderLiveReading(orders, await loadOrderLiveInvoices(), phone, req.body?.language, String(req.body?.follow || "").slice(0, 80), cleanPhone, orderReference) });
+    } catch (error) {
+      console.warn("[OrderLive] state read failed:", error);
+      res.status(503).json({ ok: false, error: "Unavailable" });
     }
   });
 
