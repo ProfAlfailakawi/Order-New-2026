@@ -87,7 +87,7 @@ final class OrderLiveNotice {
             if (answer == null || !phone.equals(p.getString("phone", ""))) return;
             JSONObject focus = answer.optJSONObject("focus");
             JSONObject ended = answer.optJSONObject("ended");
-            if (focus != null && !OrderLiveLogic.hidden(focus.optString("orderId"), p.getString("hidden", ""))) {
+            if (focus != null && OrderLiveLogic.shows(card(focus).stage) && !OrderLiveLogic.hidden(focus.optString("orderId"), p.getString("hidden", ""))) {
                 OrderLiveLogic.Card card = card(focus);
                 show(context, card, OrderLiveLogic.alerts(card.orderId.equals(follow) ? p.getString("stage", "") : "", card.stage));
                 p.edit().putString("follow", card.orderId).putString("stage", card.stage).apply();
@@ -97,7 +97,8 @@ final class OrderLiveNotice {
             // Nothing on its way: say how the followed order ended (arrived), else take the card away.
             if (ended != null && card(ended).delivered()) {
                 show(context, card(ended), OrderLiveLogic.alerts(p.getString("stage", ""), "delivered"));
-            } else {
+            } else if (!follow.isEmpty()) {
+                // Only a card still being followed is taken away; a delivered one lingers until its own timeout.
                 NotificationManagerCompat.from(context).cancel(ID);
             }
             p.edit().remove("follow").remove("stage").apply();

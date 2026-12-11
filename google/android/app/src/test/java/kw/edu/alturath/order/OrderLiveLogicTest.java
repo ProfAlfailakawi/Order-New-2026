@@ -36,6 +36,12 @@ public class OrderLiveLogicTest {
     }
 
     @Test
+    public void anUnpaidOrderIsNotShown() {
+        assertFalse(OrderLiveLogic.shows("payment"));
+        assertTrue(OrderLiveLogic.shows("preparing"));
+    }
+
+    @Test
     public void hideAndPhone() {
         assertTrue(OrderLiveLogic.hidden("o1", "o1"));
         assertFalse(OrderLiveLogic.hidden("o2", "o1"));

@@ -150,6 +150,10 @@ final class LiveCoordinator<Host: LiveHost> where Host.Attributes.ContentState: 
     func update(_ activity: Activity<Attributes>, content: ActivityContent<Attributes.ContentState>) {
         watch(activity)
         observeToken(activity)
+        // The token is the same but the body may not be (the language): `register` sends it only when it changed.
+        if let token = activity.pushToken, !refused.contains(activity.id), (retryNotBefore[activity.id] ?? .distantPast) <= Date() {
+            Task { _ = await register(activity, token: liveHex(token)) }
+        }
         Task { await activity.update(content) }
     }
 
@@ -187,6 +191,7 @@ final class LiveCoordinator<Host: LiveHost> where Host.Attributes.ContentState: 
     func unregister(_ activityID: String) -> Task<Void, Never>? {
         tokenTasks.removeValue(forKey: activityID)?.cancel()
         retryNotBefore[activityID] = nil
+        registered[activityID] = nil
         var registry = LiveRegistry.load(key: registryKey)
         guard let entry = registry.remove(activityID) else { return nil }
         registry.save(key: registryKey)
@@ -218,7 +223,7 @@ final class LiveCoordinator<Host: LiveHost> where Host.Attributes.ContentState: 
     private func register(_ activity: Activity<Attributes>, token: String) async -> Bool {
         let id = activity.id
         guard !token.isEmpty, let host, let body = host.registration(activity, token: token) else { return false }
-        if registered.contains(id + token) { return true }
+        if registered[id] == body { return true }
         guard await post(paths.register, body, id: id) else { return false }
         guard !Task.isCancelled, phase(activity.activityState).isLive else {
             // Ended while the registration was on its way: take it back.
@@ -226,14 +231,14 @@ final class LiveCoordinator<Host: LiveHost> where Host.Attributes.ContentState: 
             await outbox.flush()
             return false
         }
-        registered.insert(id + token)
+        registered[id] = body
         var registry = LiveRegistry.load(key: registryKey)
         registry.record(activityID: id, key: host.liveKey(activity.attributes), token: token)
         registry.save(key: registryKey)
         return true
     }
-    /// Tokens the server took during this run.
-    private var registered: Set<String> = []
+    /// The body the server last took for each card during this run.
+    private var registered: [String: [String: String]] = [:]
 
     private func post(_ path: String, _ body: [String: String], id: String) async -> Bool {
         var attempt = 0
@@ -266,6 +271,7 @@ final class LiveCoordinator<Host: LiveHost> where Host.Attributes.ContentState: 
     // MARK: Push-to-start token
 
     private var startRegisteredBody: [String: String]?
+    private var removingStart: Task<Void, Never>?
 
     private func keepStartToken(_ token: String) {
         UserDefaults.standard.set(token, forKey: startKey)
@@ -278,9 +284,13 @@ final class LiveCoordinator<Host: LiveHost> where Host.Attributes.ContentState: 
               let token = UserDefaults.standard.string(forKey: startKey),
               let body = host.startRegistration(token: token), body != startRegisteredBody else { return }
         startRegisteredBody = body
-        Task { [weak self] in
+        Task { [weak self, removingStart] in
+            // After a switch of person the removal goes first, or it could undo this registration.
+            await removingStart?.value
             guard let self else { return }
-            if await self.post(path, body, id: "start") == false { self.startRegisteredBody = nil }
+            if await self.post(path, body, id: "start") == false { self.startRegisteredBody = nil; return }
+            // A removal still waiting for a connection is for the person before: it must not undo this one.
+            if let removal = self.paths.removeStart { await self.outbox.drop(removal) }
         }
     }
 
@@ -291,7 +301,7 @@ final class LiveCoordinator<Host: LiveHost> where Host.Attributes.ContentState: 
         guard let path = paths.removeStart, let token = UserDefaults.standard.string(forKey: startKey) else { return }
         var body = extra
         body["token"] = token
-        Task { [outbox] in
+        removingStart = Task { [outbox] in
             await outbox.enqueue(path, body)
             await outbox.flush()
         }

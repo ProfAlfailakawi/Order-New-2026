@@ -52,6 +52,8 @@ import {
   removedOrderPush,
   trackMissingOrder,
 } from "./src/lib/orderLivePush";
+import { orderLiveTriggerAuth, spacedRunner, startOncePerDevice } from "./src/lib/orderLiveTrigger";
+import { OAuth2Client } from "google-auth-library";
 import { orderLiveState, orderReference } from "./src/native/orderStatus";
 import { shouldRejectPaymentAmount, PAYMENT_AMOUNT_MISMATCH_MESSAGE } from "./src/lib/paymentAmountCheck";
 import { packCustomerMenuProducts } from "./src/lib/customerMenuTransport.ts";
@@ -1739,6 +1741,7 @@ async function registerOrderLiveStartToken(input: { phone: string; orderId: stri
   await adminDb.collection("orderLiveStartTokens").doc(id).set({
     token, deviceId, phoneHash, language: input.language === "en" ? "en" : "ar", os: Math.floor(Number(input.os) || 0), updatedAt: Date.now(),
   });
+  orderLiveNoDevices.clear();
 }
 
 async function removeOrderLiveStartToken(deviceId: unknown, token: unknown) {
@@ -1776,6 +1779,9 @@ async function orderLiveContact(): Promise<string> {
 }
 
 const orderLiveStarted = new Set<string>();
+/** Paid orders whose owners had no device able to start a card, so every event does not ask again. */
+const orderLiveNoDevices = new Map<string, number>();
+const ORDER_LIVE_NO_DEVICES_MS = 60_000;
 /** Opens the card on the customer's devices once their payment is confirmed in the stored orders or invoices. */
 async function dispatchOrderLiveStarts(orders: any[], invoices: any[] | null, contact: string) {
   const candidates = remoteStartCandidates(orders, invoices);
@@ -1783,31 +1789,30 @@ async function dispatchOrderLiveStarts(orders: any[], invoices: any[] | null, co
   const active = activeOrderIdsByOwner(orders, cleanPhone, orderLivePhoneHash);
   for (const order of candidates) {
     const orderId = String(order.id);
+    if (Date.now() - (orderLiveNoDevices.get(orderId) ?? 0) < ORDER_LIVE_NO_DEVICES_MS) continue;
     const hashes = orderOwnerPhones(order, cleanPhone).map(orderLivePhoneHash);
+    let devices = 0;
     for (let i = 0; i < hashes.length; i += 30) {
       const tokens = await adminDb!.collection("orderLiveStartTokens").where("phoneHash", "in", hashes.slice(i, i + 30)).get();
+      devices += tokens.docs.length;
       await Promise.all(tokens.docs.map(async (doc) => {
         const entry = doc.data();
         if (Date.now() - Number(entry.updatedAt || 0) > START_TOKEN_TTL_MS) { await doc.ref.delete(); return; }
-        const ledger = orderLiveLedger(String(entry.deviceId || doc.id), orderId);
-        if (orderLiveStarted.has(ledger.id)) return;
-        // create() fails when the entry exists: one start per device and order, across instances.
-        try { await ledger.create({ orderId, at: Date.now() }); } catch { orderLiveStarted.add(ledger.id); return; }
         const english = entry.language === "en";
         const state = orderLiveState(order, otherActiveOrders(active.get(String(entry.phoneHash)), orderId), english);
         if (contact) state.contact = contact;
-        const result = await sendActivityKitPush(String(entry.token || ""), liveActivityAps("start", state, {
-          identity: { ref: orderReference(order).slice(0, 24), orderId },
-          pushToken: Number(entry.os) >= 18,
-          alert: english ? { title: "Payment received", body: "Follow your order from here." } : { title: "وصلنا الدفع", body: "تابع طلبك من هنا." },
-        }), 10);
+        const result = await startOncePerDevice(orderLiveLedger(String(entry.deviceId || doc.id), orderId), orderLiveStarted, { orderId, at: Date.now() },
+          () => sendActivityKitPush(String(entry.token || ""), liveActivityAps("start", state, {
+            identity: { ref: orderReference(order).slice(0, 24), orderId },
+            pushToken: Number(entry.os) >= 18,
+            alert: english ? { title: "Payment received", body: "Follow your order from here." } : { title: "وصلنا الدفع", body: "تابع طلبك من هنا." },
+          }), 10));
+        if (!result) return;
         if (result.dead) await doc.ref.delete();
-        // Not delivered: let a later event try again.
-        if (!result.sent) await ledger.delete();
-        else { if (orderLiveStarted.size > 5000) orderLiveStarted.clear(); orderLiveStarted.add(ledger.id); }
         if (!result.sent && !result.dead && result.reason !== "APNS_NOT_CONFIGURED") console.warn("[OrderLive] APNs start failed:", result.reason);
       }));
     }
+    if (!devices) { if (orderLiveNoDevices.size > 2000) orderLiveNoDevices.clear(); orderLiveNoDevices.set(orderId, Date.now()); }
   }
 }
 
@@ -1817,7 +1822,8 @@ let orderLiveHeartbeatBooked = 0;
 async function scheduleOrderLiveHeartbeat() {
   const queue = process.env.LIVE_HEARTBEAT_QUEUE;
   const url = process.env.LIVE_HEARTBEAT_URL;
-  if (!queue || !url) return;
+  const serviceAccountEmail = process.env.LIVE_TRIGGER_SA;
+  if (!queue || !url || !serviceAccountEmail) return;
   const slot = 5 * 60 * 1000;
   const at = (Math.floor(Date.now() / slot) + 3) * slot; // 10 to 15 minutes from now
   if (orderLiveHeartbeatBooked === at) return;
@@ -1826,7 +1832,7 @@ async function scheduleOrderLiveHeartbeat() {
     const response = await fetch(`https://cloudtasks.googleapis.com/v2/${queue}/tasks`, {
       method: "POST",
       headers: { authorization: `Bearer ${access_token}`, "content-type": "application/json" },
-      body: JSON.stringify({ task: { name: `${queue}/tasks/order-live-${at}`, scheduleTime: new Date(at).toISOString(), httpRequest: { url, httpMethod: "POST" } } }),
+      body: JSON.stringify({ task: { name: `${queue}/tasks/order-live-${at}`, scheduleTime: new Date(at).toISOString(), httpRequest: { url, httpMethod: "POST", oidcToken: { serviceAccountEmail, audience: url } } } }),
     });
     // 409: already booked for this slot (by this or another instance).
     if (response.ok || response.status === 409) orderLiveHeartbeatBooked = at;
@@ -1836,21 +1842,14 @@ async function scheduleOrderLiveHeartbeat() {
   }
 }
 
-/** Events and heartbeats share one run at a time; one that arrives meanwhile is answered by one more run. */
-let orderLiveRun: Promise<void> | null = null;
-let orderLiveRunAgain = false;
-function runOrderLiveDispatch(): Promise<void> {
-  if (orderLiveRun) { orderLiveRunAgain = true; return orderLiveRun; }
-  orderLiveRun = (async () => {
-    do {
-      orderLiveRunAgain = false;
-      orderLiveInvoices = null; // an order just paid is already among the invoices
-      await dispatchOrderLiveActivities(await readOrdersShardStrict());
-    } while (orderLiveRunAgain);
-  })().catch((error) => console.warn("[OrderLive] dispatch failed:", error))
-    .finally(() => { orderLiveRun = null; });
-  return orderLiveRun;
-}
+/** Events and heartbeats: one run at a time and 5 seconds apart. Rejects when the stored orders could not be read. */
+const ORDER_LIVE_MIN_RUN_MS = 5_000;
+const runOrderLiveDispatch = spacedRunner(async () => {
+  orderLiveInvoices = null; // an order just paid is already among the invoices
+  const orders = await readOrdersShardStrict();
+  if (adminDb && !orders) throw new Error("ORDERS_READ_FAILED");
+  await dispatchOrderLiveActivities(orders);
+}, ORDER_LIVE_MIN_RUN_MS);
 
 let orderLiveWatchStarted = false;
 async function dispatchOrderLiveActivities(orders: any[] | null) {
@@ -1858,10 +1857,13 @@ async function dispatchOrderLiveActivities(orders: any[] | null) {
   // A failed, unparsable or empty read says nothing about any order: never update or end an activity on it.
   if (!isUsableOrdersRead(orders)) return;
   orderLiveOrdersSnapshot = orders;
+  let starting: Promise<void> | undefined;
   try {
     const contact = await orderLiveContact();
     const recentInvoices = await loadOrderLiveInvoices();
-    await dispatchOrderLiveStarts(orders, recentInvoices, contact);
+    // Remote start runs beside the updates: its failure or slowness never holds them back.
+    starting = dispatchOrderLiveStarts(orders, recentInvoices, contact)
+      .catch((error) => console.warn("[OrderLive] remote start failed:", error));
     const records = await adminDb.collection("orderLiveActivities").get();
     if (records.empty) return;
     const byOrder = new Map(orders.map((order: any) => [String(order?.id || ""), order]));
@@ -1941,6 +1943,8 @@ async function dispatchOrderLiveActivities(orders: any[] | null) {
     if (stillUp) await scheduleOrderLiveHeartbeat();
   } catch (error) {
     console.warn("[OrderLive] Firestore dispatch failed:", error);
+  } finally {
+    await starting; // the request stays open while there is work: Cloud Run gives CPU only then
   }
 }
 
@@ -2181,7 +2185,22 @@ const orderLiveLimiter = () => rateLimit({
 });
 const orderLiveRegisterLimiter = orderLiveLimiter();
 const orderLiveUnregisterLimiter = orderLiveLimiter();
-const orderLiveEventsLimiter = orderLiveLimiter();
+// Only failures count: Google's own wake-ups are never throttled, a stranger's attempts are.
+const orderLiveEventsLimiter = rateLimit({
+  windowMs: LIVE_ACTIVITY_WINDOW_MS,
+  max: 60,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => orderLiveCaller(req).address,
+  message: { ok: false, error: "Too many requests" },
+});
+const orderLiveTokenVerifier = new OAuth2Client();
+const orderLiveTriggerOnly = orderLiveTriggerAuth({
+  serviceAccount: () => process.env.LIVE_TRIGGER_SA || "",
+  audienceHosts: () => process.env.LIVE_EVENTS_HOSTS || "",
+  verify: async (idToken) => (await orderLiveTokenVerifier.verifyIdToken({ idToken })).getPayload(),
+});
 const orderLiveStateLimiter = orderLiveLimiter();
 
 // Middleware to protect admin routes
@@ -2401,11 +2420,16 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
     }
   });
 
-  // Called by an Eventarc trigger on the orders and invoices documents, and by the heartbeat task. Both only ask the
-  // server to read what is stored and push what changed, so the body is ignored and a stray call changes nothing.
-  app.post(["/api/order-live-activity/events", "/api/order-live-activity/heartbeat"], orderLiveEventsLimiter, async (_req, res) => {
-    await runOrderLiveDispatch();
-    res.status(204).end();
+  // Called by an Eventarc trigger on the orders and invoices documents, and by the heartbeat task, both signed as the
+  // trigger service account. They only ask the server to read what is stored, so the body is ignored.
+  app.post(["/api/order-live-activity/events", "/api/order-live-activity/heartbeat"], orderLiveEventsLimiter, orderLiveTriggerOnly, async (_req, res) => {
+    try {
+      await runOrderLiveDispatch();
+      res.status(204).end();
+    } catch (error) {
+      console.warn("[OrderLive] dispatch failed:", error);
+      res.status(503).end(); // Eventarc and Cloud Tasks deliver again
+    }
   });
 
   // The Android app polls this for its ongoing notification: the status words only, never an amount or a name.

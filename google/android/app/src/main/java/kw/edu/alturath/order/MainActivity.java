@@ -17,6 +17,10 @@ public class MainActivity extends BridgeActivity {
     /** Android App Links: the host verified by https://alturathkw.shop/.well-known/assetlinks.json */
     static final String APP_LINK_HOST = "alturathkw.shop";
 
+    private static final int NOTIFICATIONS_REQUEST = 71;
+    private boolean resumed;
+    private boolean askingNotifications;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -27,11 +31,13 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        resumed = true;
         refreshOrderNotice();
     }
 
     @Override
     public void onPause() {
+        resumed = false;
         refreshOrderNotice();
         super.onPause();
     }
@@ -49,14 +55,24 @@ public class MainActivity extends BridgeActivity {
             OrderLiveNotice.setPhone(app, phone);
             if (phone.isEmpty()) return;
             // Android 13+: asked only once there is a number to follow an order for.
-            if (Build.VERSION.SDK_INT >= 33
+            // Only while on screen, so the prompt can really be shown.
+            if (Build.VERSION.SDK_INT >= 33 && resumed && !askingNotifications
                 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                 && !getPreferences(MODE_PRIVATE).getBoolean("askedNotifications", false)) {
-                getPreferences(MODE_PRIVATE).edit().putBoolean("askedNotifications", true).apply();
-                ActivityCompat.requestPermissions(this, new String[] { Manifest.permission.POST_NOTIFICATIONS }, 71);
+                askingNotifications = true;
+                ActivityCompat.requestPermissions(this, new String[] { Manifest.permission.POST_NOTIFICATIONS }, NOTIFICATIONS_REQUEST);
             }
             new Thread(() -> OrderLiveNotice.refresh(app)).start();
         });
+    }
+
+    /** «Asked» is remembered only once the prompt was answered; an interrupted one returns no results. */
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != NOTIFICATIONS_REQUEST || grantResults.length == 0) return;
+        getPreferences(MODE_PRIVATE).edit().putBoolean("askedNotifications", true).apply();
+        if (grantResults[0] == PackageManager.PERMISSION_GRANTED) refreshOrderNotice();
     }
 
     @Override

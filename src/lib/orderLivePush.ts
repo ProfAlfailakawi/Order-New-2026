@@ -336,9 +336,11 @@ export function orderLiveReading(orders: any[], invoices: any[] | null | undefin
     if (id && orderOwnerPhones(order, cleanPhone).includes(phone)) byId.set(id, order);
   }
   const createdAt = (order: any) => Date.parse(String(order?.createdAt || order?.date || '')) || 0;
-  // A day-old order that was never marked delivered is not "on its way" for a device that only polls.
+  // A day-old order that was never marked delivered is not "on its way" for a device that only polls, and neither is
+  // one still waiting for payment: it must not pin an ongoing notification.
   const active = [...byId.values()]
-    .filter((o) => !isDeletedOrder(o) && !isFinishedOrderKind(orderStatusView(o).kind) && Date.now() - createdAt(o) < 24 * 60 * 60 * 1000)
+    .filter((o) => !isDeletedOrder(o) && !isFinishedOrderKind(orderStatusView(o).kind) && Date.now() - createdAt(o) < 24 * 60 * 60 * 1000
+      && orderLiveState(o, 0, false).stage !== 'payment')
     .sort((a, b) => createdAt(b) - createdAt(a));
   const focus = active[0];
   const followed = follow && String(focus?.id || '') !== follow ? byId.get(follow) : undefined;

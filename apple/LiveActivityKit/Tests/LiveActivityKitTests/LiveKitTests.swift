@@ -97,6 +97,21 @@ final class LiveKitTests: XCTestCase {
         XCTAssertTrue(left.isEmpty)
     }
 
+    func testASecondFlushWaitsForTheOneUnderWay() async {
+        let suite = "livekit.tests.concurrent"
+        UserDefaults(suiteName: suite)!.removePersistentDomain(forName: suite)
+        var transport = LiveTransport(baseURL: URL(string: "https://example.invalid")!)
+        transport.send = { _ in try? await Task.sleep(nanoseconds: 100_000_000); return 200 }
+        let box = LiveOutbox(transport: transport, key: "outbox", suite: suite)
+        await box.enqueue("/u", ["token": "aa"])
+        let first = Task { await box.flush() }
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        await box.flush()
+        let left = await box.pending.count
+        XCTAssertEqual(left, 0)
+        await first.value
+    }
+
     func testARefusedUnregisterIsNotRepeatedForever() async {
         let suite = "livekit.tests.refused"
         UserDefaults(suiteName: suite)!.removePersistentDomain(forName: suite)

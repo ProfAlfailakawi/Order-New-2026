@@ -25,6 +25,8 @@ Routes under `/api/order-live-activity/`: `register`, `unregister`, `start-token
 `heartbeat`, `state`. Collections: `orderLiveActivities`, `orderLiveStartTokens`, `orderLiveStarts` (one small
 document per device and order). Cloud Run gives CPU only during requests, so run
 `scripts/setup-live-activity-events.sh` once after deploying; without it updates wait for other traffic.
+`events` and `heartbeat` accept only the OIDC token of the `order-live-trigger` account the script creates (env
+`LIVE_TRIGGER_SA`, `LIVE_EVENTS_HOSTS`); runs are at least 5 seconds apart.
 
 ## Android
 No Live Activity, and no Firebase Cloud Messaging in this app. `OrderLiveNotice` keeps an ongoing notification (Live

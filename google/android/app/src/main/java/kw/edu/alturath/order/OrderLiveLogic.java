@@ -53,6 +53,11 @@ final class OrderLiveLogic {
         return "onTheWay".equals(stage) || "delivered".equals(stage);
     }
 
+    /** An order still waiting for payment never pins a notification. */
+    static boolean shows(String stage) {
+        return !"payment".equals(stage);
+    }
+
     /** «إخفاء» covers one order only. */
     static boolean hidden(String orderId, String hiddenId) {
         return orderId != null && !orderId.isEmpty() && orderId.equals(hiddenId);

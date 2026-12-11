@@ -35,7 +35,7 @@ actor LiveOutbox {
     private let defaults: UserDefaults
     private let attemptsPerFlush: Int
     private let pause: @Sendable (TimeInterval) async -> Void
-    private var flushing = false
+    private var flushing: Task<Void, Never>?
 
     init(transport: LiveTransport, key: String, suite: String? = nil, attemptsPerFlush: Int = 4,
          pause: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }) {
@@ -62,10 +62,19 @@ actor LiveOutbox {
         write(Array(items.suffix(40)))
     }
 
+    /// Takes a queued item back before it is sent (what it would undo has been replaced).
+    func drop(_ path: String) { write(pending.filter { $0.path != path }) }
+
+    /// A caller that arrives while a flush is under way waits for that one, which also sends what was just queued.
     func flush() async {
-        guard !flushing else { return }
-        flushing = true
-        defer { flushing = false }
+        if let flushing { return await flushing.value }
+        let task = Task { await drain() }
+        flushing = task
+        await task.value
+    }
+
+    private func drain() async {
+        defer { flushing = nil }
         var attempt = 0
         while let item = pending.first(where: { Date().timeIntervalSince($0.createdAt) < Self.keep }) {
             let status = await transport.post(item.path, item.body)

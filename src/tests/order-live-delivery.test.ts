@@ -98,7 +98,7 @@ describe('order Live Activity: remote start comes from the stored orders only', 
   it('is wired outside the payment code, and the payment code does not know it exists', () => {
     const server = fs.readFileSync('server.ts', 'utf8');
     const callers = server.split('\n').filter((line) => /dispatchOrderLiveStarts\(|runOrderLiveDispatch\(\)/.test(line));
-    expect(callers.every((line) => /function |await dispatchOrderLiveStarts\(orders|await runOrderLiveDispatch\(\)/.test(line))).toBe(true);
+    expect(callers.every((line) => /function |starting = dispatchOrderLiveStarts\(orders|await runOrderLiveDispatch\(\)/.test(line))).toBe(true);
   });
 });
 
