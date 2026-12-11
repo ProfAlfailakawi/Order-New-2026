@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
-import express from 'express';
-import rateLimit from 'express-rate-limit';
-import type { AddressInfo } from 'node:net';
 import { orderLiveTriggerAuth, spacedRunner, startOncePerDevice, type TriggerClaims } from '../lib/orderLiveTrigger';
 import { orderLiveReading } from '../lib/orderLivePush';
 
@@ -50,24 +47,20 @@ describe('order Live Activity: who may wake the dispatch', () => {
 });
 
 describe('order Live Activity: strangers on a shared address', () => {
-  it('are limited without the limit ever reaching a verified wake-up', async () => {
-    const limiter = rateLimit({ windowMs: 60_000, max: 2, keyGenerator: () => 'shared-edge', validate: false });
-    const app = express();
-    app.post('/heartbeat', orderLiveTriggerAuth({
+  it('reach the refusal limiter only when refused, never on a verified wake-up', async () => {
+    const refused: number[] = [];
+    const auth = orderLiveTriggerAuth({
       serviceAccount: () => SA,
       audienceHosts: () => 'order-x.a.run.app',
       verify: async (token) => { if (token !== 'genuine') throw new Error('bad signature'); return good; },
-      refused: (req, res, status) => limiter(req, res, () => res.status(status).end()),
-    }), (_req, res) => { res.status(204).end(); });
-    const server = app.listen(0);
-    const post = async (token: string) => (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/heartbeat`,
-      { method: 'POST', headers: { authorization: `Bearer ${token}` } })).status;
-    try {
-      expect([await post('x'), await post('x'), await post('x')]).toEqual([401, 401, 429]);
-      expect(await post('genuine')).toBe(204);
-    } finally {
-      server.close();
-    }
+      refused: (_req, _res, status) => { refused.push(status); },
+    });
+    let passed = 0;
+    const post = (token: string) => auth({ headers: { authorization: `Bearer ${token}` } },
+      { status: () => ({ end: () => {} }) }, () => { passed++; });
+    for (const token of ['x', 'x', 'x', 'genuine']) await post(token);
+    expect(refused).toEqual([401, 401, 401]);
+    expect(passed).toBe(1);
   });
 });
 
