@@ -1,0 +1,1359 @@
+{
+  "cases": [
+    {
+      "name": "waiting-ar",
+      "language": "ar",
+      "order": {
+        "id": "id-waiting",
+        "ref": "ORD-TING",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "بانتظار الدفع",
+          "kind": "waiting",
+          "note": "استلمنا طلبك، بانتظار الدفع حتى نبلش التجهيز.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "current"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "pending"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": true,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": []
+      },
+      "state": {
+        "headline": "بانتظار الدفع",
+        "kind": "waiting",
+        "stepLabel": "الدفع",
+        "done": 1,
+        "total": 4,
+        "others": 1,
+        "english": false,
+        "stage": "payment",
+        "next": "تم الدفع بنجاح"
+      }
+    },
+    {
+      "name": "waiting-en",
+      "language": "en",
+      "order": {
+        "id": "id-waiting",
+        "ref": "ORD-TING",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "بانتظار الدفع",
+          "kind": "waiting",
+          "note": "استلمنا طلبك، بانتظار الدفع حتى نبلش التجهيز.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "current"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "pending"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": true,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": []
+      },
+      "state": {
+        "headline": "Waiting for payment",
+        "kind": "waiting",
+        "stepLabel": "Payment",
+        "done": 1,
+        "total": 4,
+        "others": 1,
+        "english": true,
+        "stage": "payment",
+        "next": "Payment received"
+      }
+    },
+    {
+      "name": "qatya-ar",
+      "language": "ar",
+      "order": {
+        "id": "id-qatya",
+        "ref": "ORD-ATYA",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "قيد تجميع القطية",
+          "kind": "qatya",
+          "note": "القطيّة شغالة والربع يدفعون، والفاتورة ما تتأكد لين يكمل المبلغ.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "current",
+              "badge": "2/3"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "pending"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": [
+          {
+            "name": "",
+            "amount": 0,
+            "status": "paid"
+          },
+          {
+            "name": "",
+            "amount": 0,
+            "status": "pending"
+          },
+          {
+            "name": "",
+            "amount": 0,
+            "status": "paid"
+          }
+        ]
+      },
+      "state": {
+        "headline": "قيد تجميع القطية",
+        "kind": "qatya",
+        "stepLabel": "الدفع",
+        "done": 1,
+        "total": 4,
+        "others": 1,
+        "english": false,
+        "stage": "qatya",
+        "next": "تم الدفع بنجاح",
+        "sharesPaid": 2,
+        "sharesTotal": 3
+      }
+    },
+    {
+      "name": "qatya-en",
+      "language": "en",
+      "order": {
+        "id": "id-qatya",
+        "ref": "ORD-ATYA",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "قيد تجميع القطية",
+          "kind": "qatya",
+          "note": "القطيّة شغالة والربع يدفعون، والفاتورة ما تتأكد لين يكمل المبلغ.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "current",
+              "badge": "2/3"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "pending"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": [
+          {
+            "name": "",
+            "amount": 0,
+            "status": "paid"
+          },
+          {
+            "name": "",
+            "amount": 0,
+            "status": "pending"
+          },
+          {
+            "name": "",
+            "amount": 0,
+            "status": "paid"
+          }
+        ]
+      },
+      "state": {
+        "headline": "Collecting the shares",
+        "kind": "qatya",
+        "stepLabel": "Payment",
+        "done": 1,
+        "total": 4,
+        "others": 1,
+        "english": true,
+        "stage": "qatya",
+        "next": "Payment received",
+        "sharesPaid": 2,
+        "sharesTotal": 3
+      }
+    },
+    {
+      "name": "paid-ar",
+      "language": "ar",
+      "order": {
+        "id": "id-paid",
+        "ref": "ORD-PAID",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "تم الدفع بنجاح",
+          "kind": "paid",
+          "note": "تبي المندوب ينتبه لشي بالطريق أو الموقع؟ بلّغنا بالواتساب.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "done"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "done"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": true
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": []
+      },
+      "state": {
+        "headline": "تم الدفع بنجاح",
+        "kind": "paid",
+        "stepLabel": "",
+        "done": 3,
+        "total": 4,
+        "others": 1,
+        "english": false,
+        "stage": "paid"
+      }
+    },
+    {
+      "name": "paid-en",
+      "language": "en",
+      "order": {
+        "id": "id-paid",
+        "ref": "ORD-PAID",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "تم الدفع بنجاح",
+          "kind": "paid",
+          "note": "تبي المندوب ينتبه لشي بالطريق أو الموقع؟ بلّغنا بالواتساب.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "done"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "done"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": true
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": []
+      },
+      "state": {
+        "headline": "Payment received",
+        "kind": "paid",
+        "stepLabel": "",
+        "done": 3,
+        "total": 4,
+        "others": 1,
+        "english": true,
+        "stage": "paid"
+      }
+    },
+    {
+      "name": "preparing-ar",
+      "language": "ar",
+      "order": {
+        "id": "id-preparing",
+        "ref": "ORD-RING",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "قيد التجهيز",
+          "kind": "waiting",
+          "note": "تم الدفع بنجاح",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "done"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "done"
+            },
+            {
+              "key": "preparing",
+              "label": "التجهيز",
+              "state": "current"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": []
+      },
+      "state": {
+        "headline": "قيد التجهيز",
+        "kind": "waiting",
+        "stepLabel": "التجهيز",
+        "done": 3,
+        "total": 5,
+        "others": 1,
+        "english": false,
+        "stage": "preparing",
+        "next": "تم التوصيل"
+      }
+    },
+    {
+      "name": "preparing-en",
+      "language": "en",
+      "order": {
+        "id": "id-preparing",
+        "ref": "ORD-RING",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "قيد التجهيز",
+          "kind": "waiting",
+          "note": "تم الدفع بنجاح",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "done"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "done"
+            },
+            {
+              "key": "preparing",
+              "label": "التجهيز",
+              "state": "current"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": []
+      },
+      "state": {
+        "headline": "Being prepared",
+        "kind": "waiting",
+        "stepLabel": "Preparing",
+        "done": 3,
+        "total": 5,
+        "others": 1,
+        "english": true,
+        "stage": "preparing",
+        "next": "Delivered"
+      }
+    },
+    {
+      "name": "onTheWay-ar",
+      "language": "ar",
+      "order": {
+        "id": "id-onTheWay",
+        "ref": "ORD-EWAY",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "تم الدفع بنجاح",
+          "kind": "paid",
+          "note": "تبي المندوب ينتبه لشي بالطريق أو الموقع؟ بلّغنا بالواتساب.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "done"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "done"
+            },
+            {
+              "key": "on-the-way",
+              "label": "في الطريق",
+              "state": "current"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": true
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": []
+      },
+      "state": {
+        "headline": "في الطريق",
+        "kind": "paid",
+        "stepLabel": "في الطريق",
+        "done": 3,
+        "total": 5,
+        "others": 1,
+        "english": false,
+        "stage": "onTheWay",
+        "next": "تم التوصيل"
+      }
+    },
+    {
+      "name": "onTheWay-en",
+      "language": "en",
+      "order": {
+        "id": "id-onTheWay",
+        "ref": "ORD-EWAY",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "تم الدفع بنجاح",
+          "kind": "paid",
+          "note": "تبي المندوب ينتبه لشي بالطريق أو الموقع؟ بلّغنا بالواتساب.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "done"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "done"
+            },
+            {
+              "key": "on-the-way",
+              "label": "في الطريق",
+              "state": "current"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": true
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": []
+      },
+      "state": {
+        "headline": "On the way",
+        "kind": "paid",
+        "stepLabel": "On the way",
+        "done": 3,
+        "total": 5,
+        "others": 1,
+        "english": true,
+        "stage": "onTheWay",
+        "next": "Delivered"
+      }
+    },
+    {
+      "name": "ready-ar",
+      "language": "ar",
+      "order": {
+        "id": "id-ready",
+        "ref": "ORD-EADY",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "تم الدفع بنجاح",
+          "kind": "paid",
+          "note": "تبي المندوب ينتبه لشي بالطريق أو الموقع؟ بلّغنا بالواتساب.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "done"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "done"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": true
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": []
+      },
+      "state": {
+        "headline": "تم الدفع بنجاح",
+        "kind": "paid",
+        "stepLabel": "",
+        "done": 3,
+        "total": 4,
+        "others": 1,
+        "english": false,
+        "stage": "paid"
+      }
+    },
+    {
+      "name": "ready-en",
+      "language": "en",
+      "order": {
+        "id": "id-ready",
+        "ref": "ORD-EADY",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "تم الدفع بنجاح",
+          "kind": "paid",
+          "note": "تبي المندوب ينتبه لشي بالطريق أو الموقع؟ بلّغنا بالواتساب.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "done"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "done"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": true
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": []
+      },
+      "state": {
+        "headline": "Payment received",
+        "kind": "paid",
+        "stepLabel": "",
+        "done": 3,
+        "total": 4,
+        "others": 1,
+        "english": true,
+        "stage": "paid"
+      }
+    },
+    {
+      "name": "delivered-ar",
+      "language": "ar",
+      "order": {
+        "id": "id-delivered",
+        "ref": "ORD-ERED",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "تم الدفع بنجاح",
+          "kind": "delivered",
+          "note": "تبي المندوب ينتبه لشي بالطريق أو الموقع؟ بلّغنا بالواتساب.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "done"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "done"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "done"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": true
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": []
+      },
+      "state": {
+        "headline": "تم التوصيل",
+        "kind": "delivered",
+        "stepLabel": "",
+        "done": 4,
+        "total": 4,
+        "others": 1,
+        "english": false,
+        "stage": "delivered"
+      }
+    },
+    {
+      "name": "delivered-en",
+      "language": "en",
+      "order": {
+        "id": "id-delivered",
+        "ref": "ORD-ERED",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "تم الدفع بنجاح",
+          "kind": "delivered",
+          "note": "تبي المندوب ينتبه لشي بالطريق أو الموقع؟ بلّغنا بالواتساب.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "done"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "done"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "done"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": true
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": []
+      },
+      "state": {
+        "headline": "Delivered",
+        "kind": "delivered",
+        "stepLabel": "",
+        "done": 4,
+        "total": 4,
+        "others": 1,
+        "english": true,
+        "stage": "delivered"
+      }
+    },
+    {
+      "name": "cancelled-ar",
+      "language": "ar",
+      "order": {
+        "id": "id-cancelled",
+        "ref": "ORD-LLED",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "ملغي",
+          "kind": "cancelled",
+          "note": "الفاتورة ملغية أو انتهى وقت القطية قبل اكتمال المبلغ. للاستفسار تواصل معانا.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "returned"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": []
+      },
+      "state": {
+        "headline": "ملغي",
+        "kind": "cancelled",
+        "stepLabel": "",
+        "done": 1,
+        "total": 3,
+        "others": 1,
+        "english": false,
+        "stage": "cancelled"
+      }
+    },
+    {
+      "name": "cancelled-en",
+      "language": "en",
+      "order": {
+        "id": "id-cancelled",
+        "ref": "ORD-LLED",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "ملغي",
+          "kind": "cancelled",
+          "note": "الفاتورة ملغية أو انتهى وقت القطية قبل اكتمال المبلغ. للاستفسار تواصل معانا.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "returned"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": []
+      },
+      "state": {
+        "headline": "Cancelled",
+        "kind": "cancelled",
+        "stepLabel": "",
+        "done": 1,
+        "total": 3,
+        "others": 1,
+        "english": true,
+        "stage": "cancelled"
+      }
+    },
+    {
+      "name": "failed-ar",
+      "language": "ar",
+      "order": {
+        "id": "id-failed",
+        "ref": "ORD-ILED",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "فشل في عملية الدفع",
+          "kind": "failed",
+          "note": "محاولة الدفع ما ضبطت. جرّب مرة ثانية.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "returned"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": true,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": []
+      },
+      "state": {
+        "headline": "فشل في عملية الدفع",
+        "kind": "failed",
+        "stepLabel": "",
+        "done": 1,
+        "total": 3,
+        "others": 1,
+        "english": false,
+        "stage": "failed"
+      }
+    },
+    {
+      "name": "failed-en",
+      "language": "en",
+      "order": {
+        "id": "id-failed",
+        "ref": "ORD-ILED",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "فشل في عملية الدفع",
+          "kind": "failed",
+          "note": "محاولة الدفع ما ضبطت. جرّب مرة ثانية.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "returned"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": true,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": []
+      },
+      "state": {
+        "headline": "Payment did not go through",
+        "kind": "failed",
+        "stepLabel": "",
+        "done": 1,
+        "total": 3,
+        "others": 1,
+        "english": true,
+        "stage": "failed"
+      }
+    }
+  ],
+  "aps": {
+    "start": {
+      "timestamp": 1796990400,
+      "event": "start",
+      "content-state": {
+        "headline": "قيد تجميع القطية",
+        "kind": "qatya",
+        "stepLabel": "الدفع",
+        "done": 1,
+        "total": 4,
+        "others": 1,
+        "english": false,
+        "stage": "qatya",
+        "next": "تم الدفع بنجاح",
+        "sharesPaid": 2,
+        "sharesTotal": 3,
+        "contact": "+96550000000"
+      },
+      "stale-date": 1796993100,
+      "relevance-score": 50,
+      "attributes-type": "OrderLiveAttributes",
+      "attributes": {
+        "identity": {
+          "ref": "ORD-1042",
+          "orderId": "id-paid"
+        }
+      },
+      "input-push-token": 1,
+      "alert": {
+        "title": "t",
+        "body": "b",
+        "sound": "default"
+      }
+    },
+    "update": {
+      "timestamp": 1796990400,
+      "event": "update",
+      "content-state": {
+        "headline": "في الطريق",
+        "kind": "paid",
+        "stepLabel": "في الطريق",
+        "done": 3,
+        "total": 5,
+        "others": 1,
+        "english": false,
+        "stage": "onTheWay",
+        "next": "تم التوصيل"
+      },
+      "stale-date": 1796993100,
+      "relevance-score": 100
+    },
+    "end": {
+      "timestamp": 1796990400,
+      "event": "end",
+      "content-state": {
+        "headline": "تم التوصيل",
+        "kind": "delivered",
+        "stepLabel": "",
+        "done": 4,
+        "total": 4,
+        "others": 1,
+        "english": false,
+        "stage": "delivered"
+      },
+      "dismissal-date": 1796991300
+    }
+  }
+}

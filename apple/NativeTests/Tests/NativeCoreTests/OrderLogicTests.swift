@@ -424,32 +424,6 @@ final class OrderLogicTests: XCTestCase {
         for secret in ["سارة", "السالمية", "9.75", "دقوس", "total\":9", "phone", "address"] { XCTAssertFalse(json.contains(secret), secret) }
     }
 
-    func testLiveTokensAreKeptByOrderAndSurviveARelaunch() {
-        let defaults = UserDefaults(suiteName: "order.tests.tokens")!
-        defaults.removePersistentDomain(forName: "order.tests.tokens")
-        var t = OrderLiveTokens()
-        t.record(ref: "7", activityID: "A", token: "aa")
-        t.record(ref: "8", activityID: "B", token: "bb")
-        t.record(ref: "7", activityID: "C", token: "cc")   // a new activity for the same order replaces the old one
-        t.record(ref: "", activityID: "D", token: "dd")    // incomplete entries are ignored
-        t.save(defaults)
-        var back = OrderLiveTokens.load(defaults)
-        XCTAssertEqual(back, t)
-        XCTAssertEqual(back.token(activityID: "C"), "cc")
-        XCTAssertNil(back.token(activityID: "A"))
-        XCTAssertEqual(Set(back.activityIDs), ["B", "C"])
-        back.remove(activityID: "C"); back.remove(activityID: "B"); back.save(defaults)
-        XCTAssertNil(defaults.data(forKey: OrderLiveTokens.defaultsKey))
-        XCTAssertEqual(OrderLiveTokens.load(defaults), OrderLiveTokens())
-    }
-
-    func testLiveHideCoversOnlyTheHiddenOrder() {
-        XCTAssertTrue(OrderLiveHide.isHidden(ref: "7", stored: "7"))
-        XCTAssertFalse(OrderLiveHide.isHidden(ref: "8", stored: "7"))
-        XCTAssertFalse(OrderLiveHide.isHidden(ref: "7", stored: nil))
-        XCTAssertFalse(OrderLiveHide.isHidden(ref: "", stored: ""))
-    }
-
     func testLiveActivityEndsWithTheOrdersLastWordAndNeverStartsForAnOldOne() throws {
         let t = try decode(OTrackPayload.self, #"""
         {"orders":[{"id":"A","ref":"7","status":{"text":"","kind":"delivered"}},{"id":"B","ref":"8","status":{"kind":"cancelled"}}]}
@@ -473,42 +447,5 @@ final class OrderLogicTests: XCTestCase {
         XCTAssertNil(OrderLink.destination(from: URL(string: "alturath://open/")!))
         XCTAssertEqual(OrderLink.allowed("track", among: ["menu", "cart", "track"]), "track")
         XCTAssertNil(OrderLink.allowed("payment", among: ["menu", "cart", "track"]))
-    }
-
-    // MARK: Live Activity token registration: retry policy on real HTTP statuses
-
-    func testLiveRetryRejectsClientErrorsAndBacksOffOnPassingFailures() {
-        for status in [400, 401, 403, 404, 422] {
-            XCTAssertEqual(OrderLiveRetry.verdict(status: status, attempt: 1), .rejected, "\(status)")
-        }
-        // Passing failures: no answer, timeouts, throttling and server errors back off 1, 2, 4, 8, 16 s.
-        // A spent rate-limit window is waited out, never retried quickly; the follower cap stops for good.
-        for attempt in [1, 3, 99] {
-            XCTAssertEqual(OrderLiveRetry.verdict(status: 429, attempt: attempt), .throttled)
-            XCTAssertEqual(OrderLiveRetry.verdict(status: 409, attempt: attempt), .capped)
-        }
-        XCTAssertGreaterThanOrEqual(OrderLiveRetry.throttledCooldown, 10 * 60)
-        for status in [nil, 408, 500, 502, 503, 504] as [Int?] {
-            XCTAssertEqual(OrderLiveRetry.verdict(status: status, attempt: 1), .retry(after: 1))
-            XCTAssertEqual(OrderLiveRetry.verdict(status: status, attempt: 3), .retry(after: 4))
-            XCTAssertEqual(OrderLiveRetry.verdict(status: status, attempt: OrderLiveRetry.maxAttempts - 1), .retry(after: 16))
-            // Never forever: the last attempt gives up.
-            XCTAssertEqual(OrderLiveRetry.verdict(status: status, attempt: OrderLiveRetry.maxAttempts), .exhausted)
-            XCTAssertEqual(OrderLiveRetry.verdict(status: status, attempt: 99), .exhausted)
-        }
-        XCTAssertLessThanOrEqual(OrderLiveRetry.maxDelay, 60)
-    }
-}
-
-final class OrderLiveDismissalTests: XCTestCase {
-    private func state(_ kind: String) -> OrderLiveState {
-        OrderLiveState(headline: "", kind: kind, stepLabel: "", done: 0, total: 0, others: 0, english: false)
-    }
-
-    /// Matches the server's end push ("dismissal-date": 15 minutes after delivery, at once otherwise).
-    func testCancelAndFailureLeaveAtOnceDeliveryLingers() {
-        XCTAssertEqual(state("delivered").lingerAfterEnd, 15 * 60)
-        XCTAssertEqual(state("cancelled").lingerAfterEnd, 0)
-        XCTAssertEqual(state("failed").lingerAfterEnd, 0)
     }
 }

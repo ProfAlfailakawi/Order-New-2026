@@ -106,6 +106,11 @@ final class OrderCompanion {
     /// `alturath://open/<id>[/<order>]` (widgets, Live Activity): opens a destination. Unknown ids are ignored.
     func handle(url: URL) -> Bool {
         guard url.scheme == OrderLink.scheme else { return false }
+        // «اتصل» on the Live Activity: the system asks the person before dialling.
+        if url.host == "open", url.lastPathComponent == "call" {
+            if let number = OrderLive.shared.contactNumber, let tel = URL(string: "tel:" + number) { UIApplication.shared.open(tel) }
+            return true
+        }
         if let t = OrderLink.target(from: url, among: Self.destinations) { open(t.destination, order: t.item) }
         return true
     }

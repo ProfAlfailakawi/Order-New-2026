@@ -1,10 +1,15 @@
 package kw.edu.alturath.order;
 
+import android.Manifest;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.webkit.WebView;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -12,10 +17,62 @@ public class MainActivity extends BridgeActivity {
     /** Android App Links: the host verified by https://alturathkw.shop/.well-known/assetlinks.json */
     static final String APP_LINK_HOST = "alturathkw.shop";
 
+    private static final int NOTIFICATIONS_REQUEST = 71;
+    private boolean resumed;
+    private boolean askingNotifications;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (savedInstanceState == null) openAppLink(getIntent());
+    }
+
+    /** The order's ongoing notification (OrderLiveNotice) is refreshed on the way in and on the way out. */
+    @Override
+    public void onResume() {
+        super.onResume();
+        resumed = true;
+        refreshOrderNotice();
+    }
+
+    @Override
+    public void onPause() {
+        resumed = false;
+        refreshOrderNotice();
+        super.onPause();
+    }
+
+    /** Reads the number the site itself keeps for tracking; the page is not changed and no payment screen is touched. */
+    private void refreshOrderNotice() {
+        WebView webView = getBridge() == null ? null : getBridge().getWebView();
+        if (webView == null) return;
+        String url = webView.getUrl();
+        // Only the shop's own page answers for who is signed in (not a bank or payment page).
+        if (url == null || !APP_LINK_HOST.equalsIgnoreCase(Uri.parse(url).getHost())) return;
+        webView.evaluateJavascript("localStorage.getItem('customer_phone_track')", (value) -> {
+            String phone = OrderLiveLogic.phoneFrom(value);
+            android.content.Context app = getApplicationContext();
+            OrderLiveNotice.setPhone(app, phone);
+            if (phone.isEmpty()) return;
+            // Android 13+: asked only once there is a number to follow an order for.
+            // Only while on screen, so the prompt can really be shown.
+            if (Build.VERSION.SDK_INT >= 33 && resumed && !askingNotifications
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                && !getPreferences(MODE_PRIVATE).getBoolean("askedNotifications", false)) {
+                askingNotifications = true;
+                ActivityCompat.requestPermissions(this, new String[] { Manifest.permission.POST_NOTIFICATIONS }, NOTIFICATIONS_REQUEST);
+            }
+            new Thread(() -> OrderLiveNotice.refresh(app)).start();
+        });
+    }
+
+    /** «Asked» is remembered only once the prompt was answered; an interrupted one returns no results. */
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != NOTIFICATIONS_REQUEST || grantResults.length == 0) return;
+        getPreferences(MODE_PRIVATE).edit().putBoolean("askedNotifications", true).apply();
+        if (grantResults[0] == PackageManager.PERMISSION_GRANTED) refreshOrderNotice();
     }
 
     @Override

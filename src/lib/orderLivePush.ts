@@ -4,7 +4,7 @@
  * «طلباتي» screen (and so its local Live Activity updates) is built from.
  */
 import LZString from 'lz-string';
-import { isFinishedOrderKind, orderLiveState, orderStatusView, type OrderLiveState } from '../native/orderStatus';
+import { isFinishedOrderKind, orderLiveState, orderStatusView, type OrderLiveStage, type OrderLiveState } from '../native/orderStatus';
 
 /** At most this many activities (devices of the customer and of every قطية participant) may follow one order. */
 export const MAX_LIVE_ACTIVITIES_PER_ORDER = 20;
@@ -213,5 +213,140 @@ export function trackMissingOrder(previous: Partial<MissingTrack> | undefined, n
 /** The end push for an order that has positively left the data: removed from the Lock Screen at once. */
 export const removedOrderPush = (language: unknown): OrderLivePush => {
   const english = language === 'en';
-  return { event: 'end', state: { headline: english ? 'Cancelled' : 'ملغي', kind: 'cancelled', stepLabel: '', done: 0, total: 0, others: 0, english } };
+  return { event: 'end', state: { headline: english ? 'Cancelled' : 'ملغي', kind: 'cancelled', stepLabel: '', done: 0, total: 0, others: 0, english, stage: 'cancelled' } };
 };
+
+// MARK: - Delivery decisions (when, how urgently, and with what alert)
+
+/** The card goes «possibly out of date» this long after a push (`OrderLive.staleAfter` in the app). */
+export const LIVE_STALE_AFTER_MS = 45 * 60 * 1000;
+/** An unchanged card is sent again after this long, so its stale date keeps moving. */
+export const LIVE_HEARTBEAT_AFTER_MS = 20 * 60 * 1000;
+/** ActivityKit ends an activity after eight hours; nothing is refreshed past that. */
+export const LIVE_ACTIVITY_MAX_MS = 8 * 60 * 60 * 1000;
+export const LIVE_DELIVERED_LINGER_S = 15 * 60;
+
+/** Higher wins the Dynamic Island and the top of the Lock Screen when several cards are up. */
+export function liveRelevance(state: Pick<OrderLiveState, 'stage'>): number {
+  const score: Partial<Record<OrderLiveStage, number>> = { onTheWay: 100, delivered: 90, preparing: 75, paid: 60, qatya: 50, payment: 30 };
+  return score[state.stage ?? 'payment'] ?? 10;
+}
+
+export type LiveAlert = { title: string; body: string };
+
+/** Only the two moments that matter: the order left for the road, and it arrived. No number, name, amount or address. */
+export function liveAlert(stage: OrderLiveStage | undefined, english: boolean): LiveAlert | undefined {
+  if (stage === 'onTheWay') return english ? { title: 'Your order is on the way', body: 'It has left for delivery.' } : { title: 'طلبك خرج للتوصيل', body: 'المندوب بالطريق.' };
+  if (stage === 'delivered') return english ? { title: 'Your order arrived', body: 'Enjoy your meal.' } : { title: 'وصل طلبك', body: 'بالعافية.' };
+  return undefined;
+}
+
+export type LivePushRecord = { lastPushHash?: string | null; lastPushAt?: string | null; lastStage?: string | null; lastKind?: string | null; createdAt?: string | null };
+export type LivePushDecision = { priority: 5 | 10; heartbeat: boolean; alert?: LiveAlert };
+
+/**
+ * Whether to send `plan` now. A changed state goes at once (priority 10 only when the stage or the kind moved);
+ * an unchanged one is repeated at priority 5 before its stale date, for as long as the card can still be alive.
+ */
+export function decideLivePush(record: LivePushRecord, plan: OrderLivePush, hash: string, now = Date.now()): LivePushDecision | null {
+  if (record.lastPushHash === hash) {
+    if (plan.event !== 'update') return null;
+    const last = Date.parse(String(record.lastPushAt || ''));
+    const born = Date.parse(String(record.createdAt || ''));
+    if (!Number.isFinite(last) || now - last < LIVE_HEARTBEAT_AFTER_MS) return null;
+    if (Number.isFinite(born) && now - born > LIVE_ACTIVITY_MAX_MS) return null;
+    return { priority: 5, heartbeat: true };
+  }
+  const stage = plan.state.stage;
+  const moved = (record.lastStage ?? null) !== (stage ?? null) || (record.lastKind ?? null) !== plan.state.kind;
+  const important = plan.event === 'end' || moved;
+  // No alert for a card whose stage was never recorded: the person has just seen it in the app.
+  const alert = record.lastStage && record.lastStage !== stage ? liveAlert(stage, plan.state.english) : undefined;
+  return { priority: important ? 10 : 5, heartbeat: false, ...(alert ? { alert } : {}) };
+}
+
+/** The `aps` dictionary of one Live Activity push (Apple: «Starting and updating Live Activities with push notifications»). */
+export function liveActivityAps(
+  event: 'start' | 'update' | 'end',
+  state: OrderLiveState,
+  options: { now?: number; alert?: LiveAlert; identity?: { ref: string; orderId: string }; pushToken?: boolean } = {},
+): Record<string, unknown> {
+  const timestamp = Math.floor((options.now ?? Date.now()) / 1000);
+  const aps: Record<string, unknown> = { timestamp, event, 'content-state': state };
+  if (event === 'end') {
+    aps['dismissal-date'] = timestamp + (state.kind === 'delivered' ? LIVE_DELIVERED_LINGER_S : 0);
+  } else {
+    aps['stale-date'] = timestamp + LIVE_STALE_AFTER_MS / 1000;
+    aps['relevance-score'] = liveRelevance(state);
+  }
+  if (event === 'start') {
+    aps['attributes-type'] = 'OrderLiveAttributes';
+    aps.attributes = { identity: options.identity };
+    // iOS 18+: the system then hands the app an update token for the card it started.
+    if (options.pushToken) aps['input-push-token'] = 1;
+  }
+  if (options.alert) aps.alert = { ...options.alert, sound: 'default' };
+  return aps;
+}
+
+// MARK: - Starting the card from the server once a payment is confirmed
+//
+// Observed from the stored orders and invoices only: nothing in the payment, cart or checkout code calls this.
+
+/** A payment older than this does not open a card any more. */
+export const REMOTE_START_WINDOW_MS = 3 * 60 * 60 * 1000;
+export const MAX_START_TOKENS_PER_PHONE = 5;
+export const START_TOKEN_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+
+/** When the order was positively paid; NaN when the record does not say. `updatedAt` is ignored: any edit moves it. */
+export function orderPaidAt(order: any): number {
+  for (const value of [order?.paidAt, order?.paymentUpdatedAt, order?.completedAt, order?.createdAt, order?.date]) {
+    const at = typeof value === 'number' ? value : Date.parse(String(value || ''));
+    if (Number.isFinite(at)) return at;
+  }
+  return NaN;
+}
+
+/** Orders and invoices that were just paid and are still on their way (one entry per order id, invoices win). */
+export function remoteStartCandidates(orders: any[], invoices: any[] | null | undefined, now = Date.now()): any[] {
+  const byId = new Map<string, any>();
+  for (const order of [...(orders || []), ...(invoices || [])]) {
+    const id = String(order?.id || '');
+    if (id) byId.set(id, order);
+  }
+  return [...byId.values()].filter((order) => {
+    if (isDeletedOrder(order)) return false;
+    const at = orderPaidAt(order);
+    if (!Number.isFinite(at) || now - at > REMOTE_START_WINDOW_MS || at - now > 5 * 60 * 1000) return false;
+    const stage = orderLiveState(order, 0, false).stage;
+    const paid = String(order?.paymentStatus || '') === 'paid' || orderStatusView(order).kind === 'paid';
+    return paid && (stage === 'paid' || stage === 'preparing' || stage === 'onTheWay' || stage === 'payment');
+  });
+}
+
+// MARK: - A reading for a device that polls (Android)
+
+/** The card to show for one phone: its newest order on the way, and how the followed order ended if it just did. */
+export function orderLiveReading(orders: any[], invoices: any[] | null | undefined, phone: string, language: unknown, follow: string,
+  cleanPhone: (value: unknown) => string, reference: (order: any) => string) {
+  const english = language === 'en';
+  const byId = new Map<string, any>();
+  for (const order of [...(orders || []), ...(invoices || [])]) {
+    const id = String(order?.id || '');
+    if (id && orderOwnerPhones(order, cleanPhone).includes(phone)) byId.set(id, order);
+  }
+  const createdAt = (order: any) => Date.parse(String(order?.createdAt || order?.date || '')) || 0;
+  // A day-old order that was never marked delivered is not "on its way" for a device that only polls, and neither is
+  // one still waiting for payment: it must not pin an ongoing notification.
+  const active = [...byId.values()]
+    .filter((o) => !isDeletedOrder(o) && !isFinishedOrderKind(orderStatusView(o).kind) && Date.now() - createdAt(o) < 24 * 60 * 60 * 1000
+      && orderLiveState(o, 0, false).stage !== 'payment')
+    .sort((a, b) => createdAt(b) - createdAt(a));
+  const focus = active[0];
+  const followed = follow && String(focus?.id || '') !== follow ? byId.get(follow) : undefined;
+  const ended = followed ? planOrderLivePush(followed, language, 0) : null;
+  return {
+    focus: focus ? { orderId: String(focus.id), ref: reference(focus), state: orderLiveState(focus, active.length - 1, english) } : null,
+    ended: ended?.event === 'end' ? { orderId: follow, ref: reference(followed), state: ended.state } : null,
+  };
+}

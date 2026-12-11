@@ -34,11 +34,16 @@ struct HideOrderLiveActivityIntent: LiveActivityIntent {
     static let description = IntentDescription("يخفي بطاقة تتبّع الطلب من شاشة القفل والجزيرة التفاعلية لهذا الطلب.")
     static let isDiscoverable = false
 
+    /// The order the card is about: only its card goes.
+    @Parameter(title: "رقم الطلب")
+    var ref: String
+
     init() {}
+    init(ref: String) { self.ref = ref }
 
     func perform() async throws -> some IntentResult {
         #if !ORDER_WIDGETS_EXTENSION && canImport(ActivityKit)
-        await MainActor.run { OrderLive.shared.hideForNow() }
+        await OrderLive.shared.hide(ref: ref)
         #endif
         return .result()
     }

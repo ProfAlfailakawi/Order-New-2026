@@ -81,7 +81,7 @@ describe('order Live Activity: one classification for the app and the server', (
     const onTheWay = planOrderLivePush({ id: 'o1', status: 'جاري التوصيل' }, 'ar', 0)!;
     expect(onTheWay).toEqual({
       event: 'update',
-      state: { headline: 'تم الدفع بنجاح', kind: 'paid', stepLabel: 'في الطريق', done: 3, total: 5, others: 0, english: false },
+      state: { headline: 'في الطريق', kind: 'paid', stepLabel: 'في الطريق', done: 3, total: 5, others: 0, english: false, stage: 'onTheWay', next: 'تم التوصيل' },
     });
     const ready = planOrderLivePush({ id: 'o1', status: 'جاهز للتوصيل' }, 'ar', 2)!;
     expect(ready.event).toBe('update');
@@ -100,8 +100,8 @@ describe('order Live Activity: one classification for the app and the server', (
       expect(planOrderLivePush({ id: 'o1', status }, 'ar', 0)).toMatchObject({ event: 'end', state: { headline: 'تم التوصيل', kind: 'delivered' } });
       expect(planOrderLivePush({ id: 'o1', status }, 'en', 0)).toMatchObject({ event: 'end', state: { headline: 'Delivered', kind: 'delivered', english: true } });
     }
-    // Not delivered yet: the page's own words stay.
-    expect(planOrderLivePush({ id: 'o1', status: 'جاري التوصيل' }, 'ar', 0)!.state.headline).toBe('تم الدفع بنجاح');
+    // Not delivered yet: the page's own step words.
+    expect(planOrderLivePush({ id: 'o1', status: 'جاري التوصيل' }, 'ar', 0)!.state.headline).toBe('في الطريق');
   });
 
   it('«مرفوض» / rejected end the activity like the server\'s terminal states', () => {
@@ -116,12 +116,12 @@ describe('order Live Activity: one classification for the app and the server', (
     expect(view.steps.some((s) => s.state === 'pending' && s.key === 'delivered')).toBe(false);
   });
 
-  it('builds exactly what the app builds from the page status (OrderLiveBuild.state)', () => {
+  it('keeps the page\'s own status words, steps and counts', () => {
     for (const [status] of STATUSES) {
       const order = { id: 'o1', status, splitPayments: [{ phone: '51234567', status: 'paid' }] };
       const view = deriveOrderStatus(orderStatusText(order), status, safeSplits(order));
-      expect(orderLiveState(order, 1, false)).toEqual({
-        headline: view.kind === 'delivered' ? 'تم التوصيل' : view.text,
+      const state = orderLiveState(order, 1, false);
+      expect(state).toMatchObject({
         kind: view.kind,
         stepLabel: view.steps.find((s) => s.state === 'current')?.label ?? '',
         done: view.steps.filter((s) => s.state === 'done').length,
@@ -129,7 +129,25 @@ describe('order Live Activity: one classification for the app and the server', (
         others: 1,
         english: false,
       });
+      if (!['delivered', 'preparing', 'onTheWay'].includes(state.stage!)) expect(state.headline).toBe(view.text);
     }
+  });
+
+  it('English mode never shows an Arabic word, for any status the system writes', () => {
+    for (const [status] of STATUSES) {
+      const state = orderLiveState({ id: 'o1', status, splitPayments: [{ status: 'paid' }, { status: 'pending' }] }, 0, true);
+      expect(JSON.stringify(state), status).not.toMatch(/[\u0600-\u06FF]/);
+    }
+    expect(orderLiveState({ status: 'جاري التوصيل' }, 0, true)).toMatchObject({ headline: 'On the way', stepLabel: 'On the way', next: 'Delivered' });
+    expect(orderLiveState({ status: 'حالة جديدة لا نعرفها' }, 0, true).headline).toBe('Being prepared');
+  });
+
+  it('a split payment counts shares, never names or amounts', () => {
+    const state = orderLiveState({ status: 'قيد تجميع القطية', total: 9.5, splitPayments: [
+      { name: 'سارة', amount: 3, status: 'paid' }, { name: 'علي', amount: 3, status: 'paid' }, { name: 'نور', amount: 3.5, status: 'pending' },
+    ] }, 0, false);
+    expect(state).toMatchObject({ sharesPaid: 2, sharesTotal: 3 });
+    expect(JSON.stringify(state)).not.toMatch(/سارة|علي|9\.5|3\.5/);
   });
 
   it('mirrors the page status text rules for payment-status fallbacks', () => {
@@ -137,7 +155,7 @@ describe('order Live Activity: one classification for the app and the server', (
     expect(orderStatusText({ paymentStatus: 'paid' })).toBe('تم الدفع بنجاح');
     expect(orderStatusText({ paymentStatus: 'failed' })).toBe('فشل في عملية الدفع');
     expect(orderStatusText({})).toBe('بانتظار الدفع');
-    expect(orderLiveState({ status: 'paid' }, 0, true)).toMatchObject({ headline: 'تم الدفع بنجاح', english: true });
+    expect(orderLiveState({ status: 'paid' }, 0, true)).toMatchObject({ headline: 'Payment received', english: true });
   });
 });
 
@@ -150,7 +168,7 @@ describe('order Live Activity: a failed or partial read never ends an activity',
   it('ends only on a positive signal: finished status or a delete tombstone', () => {
     expect(planOrderLivePush({ id: 'o1', status: 'تم الدفع بنجاح', isDeleted: true }, 'ar', 2)).toEqual({
       event: 'end',
-      state: { headline: 'ملغي', kind: 'cancelled', stepLabel: '', done: 0, total: 0, others: 0, english: false },
+      state: { headline: 'ملغي', kind: 'cancelled', stepLabel: '', done: 0, total: 0, others: 0, english: false, stage: 'cancelled' },
     });
     expect(planOrderLivePush({ id: 'o1', status: 'ملغي' }, 'en', 0)!.event).toBe('end');
   });
@@ -269,9 +287,9 @@ describe('order Live Activity: throttling cannot be turned against another calle
   it('the server keys the express limiter and the per-caller failure budget on the address only', () => {
     const server = fs.readFileSync('server.ts', 'utf8');
     expect(server).toContain('keyGenerator: (req) => orderLiveCaller(req).address,');
-    expect(server).toContain('orderLiveFailedCallers.spend(input.caller.address);');
+    expect(server).toContain('orderLiveFailedCallers.spend(caller.address);');
     expect(server).toContain('orderLiveFailedOrders.spend(orderId);');
-    expect(server).not.toMatch(/orderLiveFailedCallers\.\w+\(input\.caller\.pair/);
+    expect(server).not.toMatch(/orderLiveFailedCallers\.\w+\((input\.)?caller\.pair/);
   });
 
   it('WindowBudget counts within a window and forgets after it', () => {
@@ -295,7 +313,7 @@ describe('order Live Activity: throttling cannot be turned against another calle
 
   it('only failed ownership checks are counted against a phone, after the check', () => {
     const server = fs.readFileSync('server.ts', 'utf8');
-    const register = server.slice(server.indexOf('async function registerOrderLiveActivity'), server.indexOf('async function unregisterOrderLiveActivity'));
+    const register = server.slice(server.indexOf('async function assertOrderLiveOwner'), server.indexOf('async function unregisterOrderLiveActivity'));
     const check = register.indexOf('orderBelongsToPhone(order, phone)');
     const failed = register.indexOf('orderLiveFailedChecks.spend');
     const notFound = register.indexOf('throw new Error("ORDER_NOT_FOUND")');
@@ -310,7 +328,7 @@ describe('order Live Activity: throttling cannot be turned against another calle
   });
 
   it('the app waits out exactly the window the server announces in Retry-After', () => {
-    const swift = fs.readFileSync('apple/ios/App/App/Screens/Logic/OrderLiveBuild.swift', 'utf8');
+    const swift = fs.readFileSync('apple/LiveActivityKit/Sources/LiveKitCore.swift', 'utf8');
     const minutes = Number(swift.match(/static let throttledCooldown: TimeInterval = (\d+) \* 60/)![1]);
     expect(minutes * 60 * 1000).toBe(LIVE_ACTIVITY_WINDOW_MS);
   });
@@ -353,7 +371,7 @@ describe('order Live Activity: an order that has really left the data', () => {
   });
 
   it('the removal push ends the activity at once and is only reachable through the missing-order track', () => {
-    expect(removedOrderPush('en')).toEqual({ event: 'end', state: { headline: 'Cancelled', kind: 'cancelled', stepLabel: '', done: 0, total: 0, others: 0, english: true } });
+    expect(removedOrderPush('en')).toEqual({ event: 'end', state: { headline: 'Cancelled', kind: 'cancelled', stepLabel: '', done: 0, total: 0, others: 0, english: true, stage: 'cancelled' } });
     const server = fs.readFileSync('server.ts', 'utf8');
     const dispatch = server.slice(server.indexOf('async function dispatchOrderLiveActivities'), server.indexOf('function startOrderLiveActivityWatcher'));
     expect(dispatch).toContain('if (!isUsableOrdersRead(orders)) return;');

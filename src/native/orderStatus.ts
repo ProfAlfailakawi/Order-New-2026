@@ -110,8 +110,24 @@ export const orderStatusView = (order: any): OrderStatusView =>
 /** الطلب المنتهي لا يتغيّر بعدها: نفس `OOrders.isActive` في OrderLogic.swift (معكوساً). */
 export const isFinishedOrderKind = (kind: StatusKind) => kind === 'delivered' || kind === 'cancelled' || kind === 'failed';
 
-/** ما يعرضه النشاط الحي: نفس حقول `OrderLiveState` في Swift، بلا مبلغ ولا اسم ولا عنوان. */
-export type OrderLiveState = { headline: string; kind: StatusKind; stepLabel: string; done: number; total: number; others: number; english: boolean };
+/** مراحل البطاقة: تُشتق من خطوات الصفحة نفسها، ولا تضيف حالة جديدة. */
+export type OrderLiveStage = 'payment' | 'qatya' | 'paid' | 'preparing' | 'onTheWay' | 'delivered' | 'cancelled' | 'failed';
+
+/**
+ * ما يعرضه النشاط الحي: نفس حقول `OrderLiveState` في Swift، بلا مبلغ ولا اسم ولا عنوان.
+ * الحقول الاختيارية تغيب من JSON حين لا قيمة لها (النسخ القديمة من التطبيق تتجاهل الزائد، والجديدة تقبل الناقص).
+ */
+export type OrderLiveState = {
+  headline: string; kind: StatusKind; stepLabel: string; done: number; total: number; others: number; english: boolean;
+  stage?: OrderLiveStage;
+  /** اسم المرحلة القادمة بعد الجارية. */
+  next?: string;
+  /** القطيّة: كم دفع من كم، بلا أسماء ولا مبالغ. */
+  sharesPaid?: number;
+  sharesTotal?: number;
+  /** رقم المطعم إن كان مسجّلاً في إعدادات المتجر فقط. */
+  contact?: string;
+};
 
 /** مرآة `OrderBriefing.fallback(kind:english:)`: تُستعمل فقط إن خلا نص الحالة. */
 const liveFallback = (kind: StatusKind, english: boolean) => {
@@ -125,18 +141,72 @@ const liveFallback = (kind: StatusKind, english: boolean) => {
   }
 };
 
+/** كلمات الحالة بالإنجليزية. مرآة `OrderLiveWords.english` في Swift (اختبار العقد يثبّت التطابق). */
+export const LIVE_ENGLISH_WORDS: Record<string, string> = {
+  'بانتظار الدفع': 'Waiting for payment',
+  'فشل في عملية الدفع': 'Payment did not go through',
+  'تم الدفع بنجاح': 'Payment received',
+  'قيد تجميع القطية': 'Collecting the shares',
+  'ملغي': 'Cancelled',
+  'ملغي - انتهى وقت القطية': 'Cancelled: share time ran out',
+  'مرفوض': 'Declined',
+  'تم التوصيل': 'Delivered',
+  'قيد التجهيز': 'Being prepared',
+  'قيد الانتظار': 'Waiting',
+  'بانتظار التحضير': 'Waiting to be prepared',
+  'تم إنشاء الطلب': 'Order placed',
+  'الدفع': 'Payment',
+  'التجهيز': 'Preparing',
+  'في الطريق': 'On the way',
+};
+
+const hasArabic = (text: string) => /[\u0600-\u06FF]/.test(text);
+
+/** The page's own words in the card's language; an Arabic word with no translation falls back by kind, never leaks. */
+export function liveWords(words: string, english: boolean, fallback: string): string {
+  if (!words) return fallback;
+  if (!english) return words;
+  return LIVE_ENGLISH_WORDS[words] ?? (hasArabic(words) ? fallback : words);
+}
+
+export function liveStage(view: OrderStatusView): OrderLiveStage {
+  if (view.kind === 'cancelled' || view.kind === 'failed' || view.kind === 'delivered') return view.kind;
+  const current = view.steps.find((s) => s.state === 'current')?.key;
+  if (current === 'on-the-way') return 'onTheWay';
+  if (current === 'preparing') return 'preparing';
+  if (view.kind === 'paid' || view.kind === 'qatya') return view.kind;
+  return 'payment';
+}
+
 /** مرآة `OrderLiveBuild.state(for:others:english:)`: العنوان نص الصفحة، والخطوة هي الخطوة الجارية. */
 export function orderLiveState(order: any, others: number, english: boolean): OrderLiveState {
   const view = orderStatusView(order);
   const words = view.text.trim();
-  return {
-    // الطلب الموصَّل: الكلمة الأخيرة «تم التوصيل» لا نص الدفع الذي تعرضه الصفحة.
-    headline: view.kind === 'delivered' ? liveFallback('delivered', english) : words || liveFallback(view.kind, english),
+  const stage = liveStage(view);
+  const currentIndex = view.steps.findIndex((s) => s.state === 'current');
+  const stepLabel = (view.steps[currentIndex]?.label ?? '').trim();
+  const next = currentIndex < 0 ? '' : (view.steps.slice(currentIndex + 1).find((s) => s.state === 'pending')?.label ?? '').trim();
+  // الطلب الموصَّل: الكلمة الأخيرة «تم التوصيل» لا نص الدفع الذي تعرضه الصفحة.
+  // التجهيز والطريق: العنوان كلمة الخطوة نفسها، لا «تم الدفع».
+  const headline = stage === 'delivered' ? liveFallback('delivered', english)
+    : stage === 'onTheWay' ? (english ? 'On the way' : 'في الطريق')
+    : stage === 'preparing' ? (english ? 'Being prepared' : 'قيد التجهيز')
+    : liveWords(words, english, liveFallback(view.kind, english));
+  const splits = safeSplits(order);
+  const state: OrderLiveState = {
+    headline,
     kind: view.kind,
-    stepLabel: (view.steps.find((s) => s.state === 'current')?.label ?? '').trim(),
+    stepLabel: liveWords(stepLabel, english, ''),
     done: view.steps.filter((s) => s.state === 'done').length,
     total: view.steps.length,
     others: Math.max(0, Math.floor(Number(others) || 0)),
     english,
+    stage,
   };
+  if (next) state.next = liveWords(next, english, '');
+  if (view.kind === 'qatya' && splits.length > 0) {
+    state.sharesPaid = splits.filter((sp: any) => sp?.status === 'paid').length;
+    state.sharesTotal = splits.length;
+  }
+  return state;
 }

@@ -19,50 +19,70 @@ enum OrderLiveBuild {
 
     static func reference(_ o: OOrder) -> String { String((o.ref.isEmpty ? o.invoiceId : o.ref).prefix(24)) }
 
+    /// Mirrors `orderLiveState` in src/native/orderStatus.ts; the contract test keeps the two identical.
     static func state(for o: OOrder, others: Int, english: Bool) -> OrderLiveState {
         let words = o.status.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let steps = o.status.steps
         let done = steps.filter { $0.state == "done" }.count
-        let current = steps.first { $0.state == "current" }?.label ?? ""
-        // A delivered order's last word is «تم التوصيل», not the page's payment text (same as the server's end push).
-        let headline = o.status.kind == "delivered" || words.isEmpty ? OrderBriefing.fallback(kind: o.status.kind, english: english) : words
-        return OrderLiveState(headline: headline,
-                              kind: o.status.kind, stepLabel: current.trimmingCharacters(in: .whitespacesAndNewlines),
-                              done: done, total: steps.count, others: max(0, others), english: english)
+        let currentIndex = steps.firstIndex { $0.state == "current" }
+        let current = currentIndex.map { steps[$0] }
+        let next = currentIndex.flatMap { i in steps[(i + 1)...].first { $0.state == "pending" } }?.label ?? ""
+        let kind = o.status.kind
+        let stage = stage(kind: kind, currentKey: current?.key)
+        let fallback = OrderBriefing.fallback(kind: kind, english: english)
+        // A delivered order's last word is «تم التوصيل», not the page's payment text; preparing and on the way say so.
+        let headline: String
+        switch stage {
+        case "delivered": headline = OrderBriefing.fallback(kind: "delivered", english: english)
+        case "onTheWay": headline = english ? "On the way" : "في الطريق"
+        case "preparing": headline = english ? "Being prepared" : "قيد التجهيز"
+        default: headline = OrderLiveWords.say(words, english: english, fallback: fallback)
+        }
+        var state = OrderLiveState(headline: headline, kind: kind,
+                                   stepLabel: OrderLiveWords.say(current?.label.trimmingCharacters(in: .whitespacesAndNewlines) ?? "", english: english, fallback: ""),
+                                   done: done, total: steps.count, others: max(0, others), english: english, stage: stage)
+        if !next.isEmpty { state.next = OrderLiveWords.say(next, english: english, fallback: "") }
+        if kind == "qatya", !o.splits.isEmpty {
+            state.sharesPaid = o.splits.filter { $0.status == "paid" }.count
+            state.sharesTotal = o.splits.count
+        }
+        return state
+    }
+
+    static func stage(kind: String, currentKey: String?) -> String {
+        if ["cancelled", "failed", "delivered"].contains(kind) { return kind }
+        if currentKey == "on-the-way" { return "onTheWay" }
+        if currentKey == "preparing" { return "preparing" }
+        if kind == "paid" || kind == "qatya" { return kind }
+        return "payment"
     }
 }
 
-/// When to try a Live Activity token registration again. Decided on the real HTTP status, never on an error's text.
-enum OrderLiveRetry {
-    enum Verdict: Equatable {
-        /// The server refused this request (unknown or foreign order, malformed body): the same request will be refused again.
-        case rejected
-        /// A passing failure (network, 408, 429, 5xx): try again after this many seconds.
-        case retry(after: TimeInterval)
-        /// Still failing after `maxAttempts`: stop until the next cool-down has passed.
-        case exhausted
-        /// 429: the server's window is spent. No retry now; wait the whole window out.
-        case throttled
-        /// 409: the order already has its full set of followers. Asking again cannot succeed: stop for good.
-        case capped
-    }
+/// The page's own words in the card's language (mirrors `LIVE_ENGLISH_WORDS`). An Arabic word with no translation
+/// falls back, so an English card never shows Arabic.
+enum OrderLiveWords {
+    static let english: [String: String] = [
+        "بانتظار الدفع": "Waiting for payment",
+        "فشل في عملية الدفع": "Payment did not go through",
+        "تم الدفع بنجاح": "Payment received",
+        "قيد تجميع القطية": "Collecting the shares",
+        "ملغي": "Cancelled",
+        "ملغي - انتهى وقت القطية": "Cancelled: share time ran out",
+        "مرفوض": "Declined",
+        "تم التوصيل": "Delivered",
+        "قيد التجهيز": "Being prepared",
+        "قيد الانتظار": "Waiting",
+        "بانتظار التحضير": "Waiting to be prepared",
+        "تم إنشاء الطلب": "Order placed",
+        "الدفع": "Payment",
+        "التجهيز": "Preparing",
+        "في الطريق": "On the way",
+    ]
 
-    static let maxAttempts = 6
-    static let maxDelay: TimeInterval = 60
-    /// After giving up, the next sync may try again only this much later.
-    static let rejectedCooldown: TimeInterval = 60
-    static let exhaustedCooldown: TimeInterval = 5 * 60
-    /// The server's rate-limit window (LIVE_ACTIVITY_WINDOW_MS, also its Retry-After). The page bridge hands the app the
-    /// status and body only, not the headers, so the window is mirrored here.
-    static let throttledCooldown: TimeInterval = 10 * 60
-
-    /// `status` is the HTTP status of the failed answer, or nil when no answer came (offline, timeout).
-    /// `attempt` counts the failures so far, from 1.
-    static func verdict(status: Int?, attempt: Int) -> Verdict {
-        if status == 429 { return .throttled }
-        if status == 409 { return .capped }
-        if let status, (400..<500).contains(status), status != 408 { return .rejected }
-        guard attempt < maxAttempts else { return .exhausted }
-        return .retry(after: min(maxDelay, pow(2, Double(max(1, attempt) - 1))))
+    static func say(_ words: String, english isEnglish: Bool, fallback: String) -> String {
+        if words.isEmpty { return fallback }
+        if !isEnglish { return words }
+        if let known = english[words] { return known }
+        return words.unicodeScalars.contains { (0x0600...0x06FF).contains($0.value) } ? fallback : words
     }
 }

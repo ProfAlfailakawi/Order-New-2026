@@ -10,14 +10,19 @@
 		065F14159176A4B9AE4CCBDC /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E7A049476ED2E670EEC290A6 /* Foundation.framework */; };
 		0C52402666944DF828FDDCE6 /* OrderShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA8BFE2785FA109124EEEA6B /* OrderShared.swift */; };
 		0E5C7E87BB0E0EF422E2FD99 /* OrderModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71BB2F579402590EC7B82D4B /* OrderModels.swift */; };
+		0E63EF9E9F840D88358CEF37 /* OrderLiveViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CC1DCA39FAE1CD0546FA8D8 /* OrderLiveViews.swift */; };
 		136B66556CC512FFA576C066 /* OrderCompanion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1057C6658D5BD0FC48DD2914 /* OrderCompanion.swift */; };
 		199948381591B6D62012F3DE /* KitMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94ACC52F4CAB44228AE55D7B /* KitMotion.swift */; };
+		1C4AB11514BAD0B4E24042E3 /* LiveKitViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAFD7CC3A3CEF6E467980D82 /* LiveKitViews.swift */; };
+		1D87991DB6F1B99C18FE4904 /* LiveKitOutbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0770B97D5EA72C99B0C6D7D4 /* LiveKitOutbox.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		353549E3A843E8267C7B0242 /* OrderBriefing.swift in Sources */ = {isa = PBXBuildFile; fileRef = A83CAEDDF02593EA065258BC /* OrderBriefing.swift */; };
 		3726CC53DE511A2251E9A02F /* OrderLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39B51DDAC31303C96EFC51AE /* OrderLive.swift */; };
+		3A60140CDC4FF0D712C2FB9E /* LiveKitCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A86FDBD1EA14BD535BFB7B89 /* LiveKitCoordinator.swift */; };
 		47F26E19BCD1BEEE0B322BCD /* OrderData.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE8F019F18974790B489FB8C /* OrderData.swift */; };
 		4994B0DD59A7E602BF3AE48E /* KitStates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 337251884543A19A095C2EE5 /* KitStates.swift */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
+		4F2D56485540DABDEFE14E68 /* LiveKitCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0E5FF208962447ECFFEF0A4 /* LiveKitCore.swift */; };
 		4FFBEBBAC699DC74377003D8 /* MenuScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFB05022F07B6179C496804B /* MenuScreen.swift */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
@@ -27,6 +32,7 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		52291BD97167DCE56A902628 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 85CCDB3732489B8EDB267EF7 /* PrivacyInfo.xcprivacy */; };
 		538CE9FC8E690D2C8AA41164 /* OrderBriefing.swift in Sources */ = {isa = PBXBuildFile; fileRef = A83CAEDDF02593EA065258BC /* OrderBriefing.swift */; };
+		5A1A0E0A5C0000000000A001 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 5A1A0E0A5C0000000000A003 /* AppShortcuts.strings */; };
 		5AE2094B30A1453B59CB210D /* OrderLiveController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64CEE7DB86004A2B6D72AE9E /* OrderLiveController.swift */; };
 		65262ABECE1B11DF38863FE4 /* KitSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = F64D7F2E861EA1615F34101E /* KitSession.swift */; };
 		66970D0902F466AF04B45B56 /* NetworkWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02EF54D2459FC995898D20A8 /* NetworkWatcher.swift */; };
@@ -35,17 +41,14 @@
 		6F8FC8CCDCD2DC251058076F /* OrderNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1DFE88D6A8690435901F956 /* OrderNative.swift */; };
 		7021C54148B67AB7FAA8998E /* OrderLiveBuild.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12E01DD8EFAB50D2368FF61E /* OrderLiveBuild.swift */; };
 		7803254EA2F36CD8DD60488F /* KitStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFCDDA58F07BD28491C89DDC /* KitStore.swift */; };
+		7B7110A6A41F7A087CB215D4 /* OrderLiveViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CC1DCA39FAE1CD0546FA8D8 /* OrderLiveViews.swift */; };
 		81BA1EACDE89AD60F6BFE19C /* KitConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCB5B093A73ECA4CD724168A /* KitConfig.swift */; };
 		84DA826C63D423C25A7F3167 /* KitTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E4CD13E3F6DFE12DE6CFCBA /* KitTheme.swift */; };
 		8EAFCE522A864490C730C167 /* KitContinuity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5852642F16F479FC3C0B820B /* KitContinuity.swift */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		9F583EB250238290B20675AE /* NativeBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 330F6722029A376650B17FA9 /* NativeBridge.swift */; };
-		C0DE18A1B2C3D4E5F607182A /* OrderControlIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE18A1B2C3D4E5F6071829 /* OrderControlIntent.swift */; };
-		C0DE18A1B2C3D4E5F607182B /* OrderControlIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE18A1B2C3D4E5F6071829 /* OrderControlIntent.swift */; };
-		C0DE18A1B2C3D4E5F6071831 /* OrderIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE18A1B2C3D4E5F6071830 /* OrderIntents.swift */; };
-		C0DE18A1B2C3D4E5F6071832 /* OrderIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE18A1B2C3D4E5F6071830 /* OrderIntents.swift */; };
-		C0DE18A1B2C3D4E5F6071834 /* OrderShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE18A1B2C3D4E5F6071833 /* OrderShortcuts.swift */; };
 		A14F53458844262A3F364C28 /* OrderLiveAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C312FCDD150CB7752A05BAB /* OrderLiveAttributes.swift */; };
+		A4DFF027B87F4E753DB70B9F /* LiveKitCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0E5FF208962447ECFFEF0A4 /* LiveKitCore.swift */; };
 		A68A3659388DDF74CB8FE79E /* OrderLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39B51DDAC31303C96EFC51AE /* OrderLive.swift */; };
 		A98D585311CF4FBBB4F87007 /* NativeShell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37610725C4D840479C23D0CE /* NativeShell.swift */; };
 		AD72849706D5D5112929EA03 /* KitAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCFD4DC1A81108CC5A7C5E46 /* KitAPI.swift */; };
@@ -53,6 +56,12 @@
 		B62B55A8E1538A4397FB0F24 /* OrderUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9A9747B2163618CA8BBC0D2 /* OrderUI.swift */; };
 		BD79CCE4B4D4288255F1C0C1 /* OrderLiveAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C312FCDD150CB7752A05BAB /* OrderLiveAttributes.swift */; };
 		BED86A6F05E4EA98FF599AC8 /* OfflineBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CEE3A01CC0DC2267B3D9593 /* OfflineBanner.swift */; };
+		C0DE18A1B2C3D4E5F607182A /* OrderControlIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE18A1B2C3D4E5F6071829 /* OrderControlIntent.swift */; };
+		C0DE18A1B2C3D4E5F607182B /* OrderControlIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE18A1B2C3D4E5F6071829 /* OrderControlIntent.swift */; };
+		C0DE18A1B2C3D4E5F6071831 /* OrderIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE18A1B2C3D4E5F6071830 /* OrderIntents.swift */; };
+		C0DE18A1B2C3D4E5F6071832 /* OrderIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE18A1B2C3D4E5F6071830 /* OrderIntents.swift */; };
+		C0DE18A1B2C3D4E5F6071834 /* OrderShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE18A1B2C3D4E5F6071833 /* OrderShortcuts.swift */; };
+		C82CE4E756B4D1CF65BDF4E4 /* LiveKitViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAFD7CC3A3CEF6E467980D82 /* LiveKitViews.swift */; };
 		CD6CAFAEA69EFEE05391266A /* OrderShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA8BFE2785FA109124EEEA6B /* OrderShared.swift */; };
 		DF8EDD4D9AFDA44EFB150969 /* CartScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31BDD79AD1BAFF65433B7B17 /* CartScreen.swift */; };
 		EAD4F30718293041526C7D8F /* ShellNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9C3E2F607182930415B6C7E /* ShellNotifications.swift */; };
@@ -61,7 +70,6 @@
 		F340EF22D4542E52160EC286 /* OrderBriefingBuild.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAC213D7BA961AA02C2024C4 /* OrderBriefingBuild.swift */; };
 		FB3376A37D1001DD56B82653 /* OrderWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 689590DB078258A95EFE86DE /* OrderWidgets.swift */; };
 		FF82C81D8E13B9A39D6E2A86 /* OrderLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 05A5E36784BDADE02B9CED97 /* OrderLiveActivity.swift */; };
-		5A1A0E0A5C0000000000A001 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 5A1A0E0A5C0000000000A003 /* AppShortcuts.strings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -91,6 +99,7 @@
 /* Begin PBXFileReference section */
 		02EF54D2459FC995898D20A8 /* NetworkWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkWatcher.swift; sourceTree = "<group>"; };
 		05A5E36784BDADE02B9CED97 /* OrderLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderLiveActivity.swift; sourceTree = "<group>"; };
+		0770B97D5EA72C99B0C6D7D4 /* LiveKitOutbox.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitOutbox.swift; sourceTree = "<group>"; };
 		0CEE3A01CC0DC2267B3D9593 /* OfflineBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineBanner.swift; sourceTree = "<group>"; };
 		0E4CD13E3F6DFE12DE6CFCBA /* KitTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitTheme.swift; sourceTree = "<group>"; };
 		1057C6658D5BD0FC48DD2914 /* OrderCompanion.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderCompanion.swift; sourceTree = "<group>"; };
@@ -103,6 +112,7 @@
 		37610725C4D840479C23D0CE /* NativeShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeShell.swift; sourceTree = "<group>"; };
 		39B51DDAC31303C96EFC51AE /* OrderLive.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderLive.swift; sourceTree = "<group>"; };
 		3AA18F2B38B0EBC777FE9CF3 /* TrackScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackScreen.swift; sourceTree = "<group>"; };
+		4CC1DCA39FAE1CD0546FA8D8 /* OrderLiveViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderLiveViews.swift; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -114,6 +124,7 @@
 		5852642F16F479FC3C0B820B /* KitContinuity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = KitContinuity.swift; sourceTree = "<group>"; };
 		58F50349795AC5C6275744DB /* ShellContinuity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShellContinuity.swift; sourceTree = "<group>"; };
 		59B73AFFE8CEA01FF480D0D7 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		5A1A0E0A5C0000000000A002 /* ar */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ar; path = ar.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		64CEE7DB86004A2B6D72AE9E /* OrderLiveController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderLiveController.swift; sourceTree = "<group>"; };
 		689590DB078258A95EFE86DE /* OrderWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderWidgets.swift; sourceTree = "<group>"; };
 		71BB2F579402590EC7B82D4B /* OrderModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderModels.swift; sourceTree = "<group>"; };
@@ -123,26 +134,28 @@
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		9B9ABAB72777F0E4A403B2EF /* OrderLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderLogic.swift; sourceTree = "<group>"; };
-		C0DE18A1B2C3D4E5F6071829 /* OrderControlIntent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderControlIntent.swift; sourceTree = "<group>"; };
-		C0DE18A1B2C3D4E5F6071830 /* OrderIntents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderIntents.swift; sourceTree = "<group>"; };
-		C0DE18A1B2C3D4E5F6071833 /* OrderShortcuts.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderShortcuts.swift; sourceTree = "<group>"; };
 		9C312FCDD150CB7752A05BAB /* OrderLiveAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderLiveAttributes.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5C /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		A83CAEDDF02593EA065258BC /* OrderBriefing.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderBriefing.swift; sourceTree = "<group>"; };
+		A86FDBD1EA14BD535BFB7B89 /* LiveKitCoordinator.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitCoordinator.swift; sourceTree = "<group>"; };
+		AAFD7CC3A3CEF6E467980D82 /* LiveKitViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitViews.swift; sourceTree = "<group>"; };
 		B1DFE88D6A8690435901F956 /* OrderNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderNative.swift; sourceTree = "<group>"; };
 		BA8BFE2785FA109124EEEA6B /* OrderShared.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderShared.swift; sourceTree = "<group>"; };
+		C0DE18A1B2C3D4E5F6071829 /* OrderControlIntent.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderControlIntent.swift; sourceTree = "<group>"; };
+		C0DE18A1B2C3D4E5F6071830 /* OrderIntents.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderIntents.swift; sourceTree = "<group>"; };
+		C0DE18A1B2C3D4E5F6071833 /* OrderShortcuts.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderShortcuts.swift; sourceTree = "<group>"; };
 		C9A9747B2163618CA8BBC0D2 /* OrderUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderUI.swift; sourceTree = "<group>"; };
 		CCB5B093A73ECA4CD724168A /* KitConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitConfig.swift; sourceTree = "<group>"; };
 		CFCDDA58F07BD28491C89DDC /* KitStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitStore.swift; sourceTree = "<group>"; };
 		D70B5093918D56CE0D37B10E /* OrderWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = OrderWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		D9C3E2F607182930415B6C7E /* ShellNotifications.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShellNotifications.swift; sourceTree = "<group>"; };
 		DCFD4DC1A81108CC5A7C5E46 /* KitAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitAPI.swift; sourceTree = "<group>"; };
+		E0E5FF208962447ECFFEF0A4 /* LiveKitCore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitCore.swift; sourceTree = "<group>"; };
 		E7A049476ED2E670EEC290A6 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		EAC213D7BA961AA02C2024C4 /* OrderBriefingBuild.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderBriefingBuild.swift; sourceTree = "<group>"; };
 		EE8F019F18974790B489FB8C /* OrderData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderData.swift; sourceTree = "<group>"; };
 		F64D7F2E861EA1615F34101E /* KitSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KitSession.swift; sourceTree = "<group>"; };
 		FFB05022F07B6179C496804B /* MenuScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuScreen.swift; sourceTree = "<group>"; };
-		5A1A0E0A5C0000000000A002 /* ar */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ar; path = ar.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -185,6 +198,7 @@
 				7AB3087456B1F740BBC574B2 /* Shared */,
 				A19256637136684D578D5F71 /* Frameworks */,
 				8BBEF12F68425A7B59FA637A /* OrderWidgets */,
+				779AD3676C71145967A60689 /* LiveActivityKit */,
 			);
 			sourceTree = "<group>";
 		};
@@ -233,6 +247,18 @@
 			name = iOS;
 			sourceTree = "<group>";
 		};
+		779AD3676C71145967A60689 /* LiveActivityKit */ = {
+			isa = PBXGroup;
+			children = (
+				E0E5FF208962447ECFFEF0A4 /* LiveKitCore.swift */,
+				AAFD7CC3A3CEF6E467980D82 /* LiveKitViews.swift */,
+				0770B97D5EA72C99B0C6D7D4 /* LiveKitOutbox.swift */,
+				A86FDBD1EA14BD535BFB7B89 /* LiveKitCoordinator.swift */,
+			);
+			name = LiveActivityKit;
+			path = ../../LiveActivityKit/Sources;
+			sourceTree = "<group>";
+		};
 		7AB3087456B1F740BBC574B2 /* Shared */ = {
 			isa = PBXGroup;
 			children = (
@@ -242,6 +268,7 @@
 				9C312FCDD150CB7752A05BAB /* OrderLiveAttributes.swift */,
 				C0DE18A1B2C3D4E5F6071829 /* OrderControlIntent.swift */,
 				C0DE18A1B2C3D4E5F6071830 /* OrderIntents.swift */,
+				4CC1DCA39FAE1CD0546FA8D8 /* OrderLiveViews.swift */,
 			);
 			name = Shared;
 			path = Shared;
@@ -446,6 +473,11 @@
 				C0DE18A1B2C3D4E5F6071834 /* OrderShortcuts.swift in Sources */,
 				7021C54148B67AB7FAA8998E /* OrderLiveBuild.swift in Sources */,
 				5AE2094B30A1453B59CB210D /* OrderLiveController.swift in Sources */,
+				A4DFF027B87F4E753DB70B9F /* LiveKitCore.swift in Sources */,
+				C82CE4E756B4D1CF65BDF4E4 /* LiveKitViews.swift in Sources */,
+				1D87991DB6F1B99C18FE4904 /* LiveKitOutbox.swift in Sources */,
+				3A60140CDC4FF0D712C2FB9E /* LiveKitCoordinator.swift in Sources */,
+				0E63EF9E9F840D88358CEF37 /* OrderLiveViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -461,6 +493,9 @@
 				C0DE18A1B2C3D4E5F607182B /* OrderControlIntent.swift in Sources */,
 				C0DE18A1B2C3D4E5F6071832 /* OrderIntents.swift in Sources */,
 				FF82C81D8E13B9A39D6E2A86 /* OrderLiveActivity.swift in Sources */,
+				4F2D56485540DABDEFE14E68 /* LiveKitCore.swift in Sources */,
+				1C4AB11514BAD0B4E24042E3 /* LiveKitViews.swift in Sources */,
+				7B7110A6A41F7A087CB215D4 /* OrderLiveViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -619,7 +654,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = 55V8UB9X3H;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
@@ -645,7 +680,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = 55V8UB9X3H;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
@@ -671,7 +706,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = OrderWidgets/OrderWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = 55V8UB9X3H;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = OrderWidgets/Info.plist;
@@ -700,7 +735,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = OrderWidgets/OrderWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = 55V8UB9X3H;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = OrderWidgets/Info.plist;
