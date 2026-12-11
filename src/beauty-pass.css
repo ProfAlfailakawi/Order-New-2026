@@ -15,9 +15,9 @@
   pointer-events: none;
 }
 .ord-bp-theatre::before { top: 0; }
-.ord-bp-theatre::after { bottom: 0; }
+.ord-bp-theatre::after { display: none; } /* شريط السدو توقيع وحيد في الأعلى (DESIGN.md §١) */
 .ord-bp-logo {
-  box-shadow: 0 0 0 8px rgba(212, 175, 55, 0.12), 0 0 0 9px rgba(212, 175, 55, 0.35), 0 24px 40px -18px rgba(15, 61, 31, 0.5) !important;
+  box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.35), 0 10px 24px -14px rgba(15, 61, 31, 0.4) !important;
 }
 .ord-bp-theatre h1 {
   font-variant-numeric: lining-nums;
@@ -27,7 +27,6 @@
   @keyframes ordBpBand { from { opacity: 0; transform: translateY(-8px); } }
   @keyframes ordBpBandB { from { opacity: 0; transform: translateY(8px); } }
   .ord-bp-theatre::before { animation: ordBpBand 0.7s 0.1s cubic-bezier(0.22, 0.78, 0.24, 1) backwards; }
-  .ord-bp-theatre::after { animation: ordBpBandB 0.7s 0.1s cubic-bezier(0.22, 0.78, 0.24, 1) backwards; }
 }
 
 /* ---- shared soft sadu strip + gold hairline tokens ---- */
@@ -138,18 +137,17 @@
 /* Entry screen: settled state, stronger emphasis. Primary = deep green with a gold
    rim and lift; secondary tile = white, gold hairline, readable sub-label. */
 html body .ord-bp-theatre button.bg-brand {
-  background: linear-gradient(180deg, #14502e 0%, #0d3a22 100%);
-  border: 1px solid rgba(212, 175, 55, 0.7);
-  border-bottom: 4px solid #061e11;
-  box-shadow: 0 18px 34px -14px rgba(13, 58, 34, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  background: #0d3a22;
+  border: 0;
+  box-shadow: 0 10px 22px -14px rgba(13, 58, 34, 0.6);
 }
-html body .ord-bp-theatre button.bg-brand:active { transform: translateY(2px); border-bottom-width: 2px; }
+html body .ord-bp-theatre button.bg-brand:active { transform: translateY(1px); }
 html body .ord-bp-theatre button.bg-brand:focus-visible,
 html body .ord-bp-theatre button.bg-\[\#faf8f5\]:focus-visible { outline: 3px solid #d4af37; outline-offset: 3px; }
 html body .ord-bp-theatre button.bg-\[\#faf8f5\] {
   background: #fff;
   border: 1.5px solid rgba(184, 140, 40, 0.65);
-  box-shadow: 0 12px 26px -16px rgba(13, 58, 34, 0.45);
+  box-shadow: none;
 }
 html body .ord-bp-theatre button.bg-\[\#faf8f5\]:hover { background: #fffaf0; }
 html body .ord-bp-theatre button.bg-\[\#faf8f5\] .text-\[\#9a783d\] { color: #7a5a1d; }
