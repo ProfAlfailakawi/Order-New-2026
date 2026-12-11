@@ -96,6 +96,14 @@ final class ShellModel: ObservableObject {
         railApplied = on
         run(TabsSide.railScript(on))
     }
+    /// iPad, Mac and Duo open: the split shell's sidebar is on screen. Its list already has the theme picker and its
+    /// toolbar already has search, so the page drops its own theme control (html[data-split-sidebar], STYLE) and a
+    /// native screen's toolbar drops its search (ShellRailButtons): no control twice. Re-applied on every «ready».
+    @Published var splitSidebar = false { didSet { if splitSidebar != oldValue { pushSplitSidebar() } } }
+    func pushSplitSidebar() {
+        run(splitSidebar ? "document.documentElement.setAttribute('data-split-sidebar','1')"
+                         : "document.documentElement.removeAttribute('data-split-sidebar')")
+    }
     /// The page's theme choice ("auto" | "light" | "dark"), mirrored so the native picker shows the truth.
     @Published private(set) var themePref = "auto"
     @Published var request: ShellRequest?
@@ -136,6 +144,7 @@ final class ShellModel: ObservableObject {
             if !pageReady { pageReady = true }
             // A loaded page starts without the hook: give it again, under the same rule.
             if duoRailActive { run(TabsSide.railScript(true)) }
+            if splitSidebar { pushSplitSidebar() }
             #if DEBUG
             ShellDebug.readyHook(signedIn: signedIn)
             #endif
@@ -374,12 +383,15 @@ enum ShellScript {
       //   window.__nativeNavActions = { open(id), account(), search() }
       // and fires 'native-nav' whenever they change. Signed out (or a role that gets no
       // native chrome) = no items: the page is shown bare.
-      var STYLE = [".ord-head-actions", ".order-welcome-replay"];
+      // A selector that starts with '[' is one more attribute of <html> itself: with the split shell's sidebar on
+      // screen (data-split-sidebar) its «المظهر» picker stands in for the page's theme control.
+      var STYLE = [".ord-head-actions", ".order-welcome-replay",
+                   "[data-native-shell=\"split\"][data-split-sidebar] .theme-pref"];
       function ensureStyle() {
         if (document.getElementById('native-shell-style')) return;
         var s = document.createElement('style');
         s.id = 'native-shell-style';
-        s.textContent = STYLE.map(function (sel) { return 'html[data-native-shell] ' + sel + '{display:none!important}'; }).join('\n');
+        s.textContent = STYLE.map(function (sel) { return 'html' + (sel.charAt(0) === '[' ? '' : '[data-native-shell] ') + sel + '{display:none!important}'; }).join('\n');
         (document.head || root).appendChild(s);
       }
       function place(p) {
@@ -1017,6 +1029,10 @@ struct SplitShell: View {
             guard let r else { return }
             choose(r.id)
         }
+        // The sidebar on screen owns search and «المظهر»: the page and native toolbars drop theirs.
+        .onAppear { model.splitSidebar = visibility != .detailOnly }
+        .onChange(of: visibility) { v in model.splitSidebar = v != .detailOnly }
+        .onDisappear { model.splitSidebar = false }
     }
 
     private func choose(_ id: String?) {
@@ -1237,7 +1253,8 @@ struct ShellRailButtons: View {
     }
 
     var body: some View {
-        if shell.canSearch {
+        // The split shell's sidebar already shows search in its own toolbar: never a second magnifier beside it.
+        if shell.canSearch && !shell.splitSidebar {
             Button {
                 UISelectionFeedbackGenerator().selectionChanged()
                 shell.openSearch()
