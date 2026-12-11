@@ -57,6 +57,7 @@ struct OrderContent: View {
                 // A web destination has no navigation bar of its own in the split view (the sidebar button is the shell's);
                 // a native screen brings its own, so the bar is hidden only while the page is the one on screen.
                 .modifier(OHideSplitBar(hidden: placement == .split && screen == nil))
+                .duoTabLoading()
             if let screen {
                 OScreens.view(screen)
                     .environment(\.oEnglish, native.english)
@@ -77,7 +78,8 @@ struct OrderContent: View {
         // Web-first tab roots (menu, tracking): the Duo-closed rail keeps its capsule (search, alerts), as the native
         // screens had it. The cart keeps its native screen and its own toolbar, so it is not wrapped.
         .modifier(WebTabRail(active: placement == .tabs && OScreen.screen(for: id)?.isNativeContent != true,
-                                   hasButtons: { ShellRailButtons.drawsAny() }) { ShellRailButtons() })
+                                   title: placement == .tabs && id == "track" ? (native.english ? "My orders" : "طلباتي") : "",
+                                   hasButtons: { ShellRailButtons.drawsAny() }) { DuoRailMenu(destination: id); ShellRailButtons() })
     }
 }
 
@@ -85,6 +87,23 @@ struct OHideSplitBar: ViewModifier {
     let hidden: Bool
     func body(content: Content) -> some View {
         if hidden { content.toolbar(.hidden, for: .navigationBar) } else { content }
+    }
+}
+
+/// iPhone Duo closed: «…» in the rail's command capsule on every tab, so the rail never changes from tab to tab
+/// (the cart's own «…» is the same button). On a web tab it reloads the page, as pull-to-refresh does.
+struct DuoRailMenu: View {
+    /// nil in «المزيد».
+    let destination: String?
+    @ObservedObject private var native = OrderNative.shared
+    var body: some View {
+        let en = native.english
+        Menu {
+            Button { ShellModel.shared.runPage("location.reload()") } label: {
+                Label(en ? "Refresh" : "تحديث", systemImage: "arrow.clockwise")
+            }
+        } label: { Image(systemName: "ellipsis.circle") }
+            .accessibilityLabel(en ? "More options" : "المزيد من الخيارات")
     }
 }
 

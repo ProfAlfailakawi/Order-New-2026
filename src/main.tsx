@@ -16,6 +16,7 @@ import './design/signature.css';
 import {installAppUpdate} from './lib/app-update';
 import {installThemePref} from './lib/themePref';
 import {installReveal} from './lib/reveal';
+import {installDuoBook} from './lib/duoBook';
 import {watchForPlatformUpdating} from './lib/updatingNotice';
 
 /* علامات iPhone Duo على <html>، للعرض وحده:
@@ -72,6 +73,7 @@ watchForPlatformUpdating();
 installAppUpdate();
 installThemePref();
 installReveal();
+installDuoBook();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

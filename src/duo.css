@@ -1094,3 +1094,172 @@ html[data-device='duo'] { --duo-clock-end: max(244px, calc(var(--duo-widget-h, 0
   }
   html[data-device='duo'][data-shell='app']:not([data-widget-side='none']) body .r3-menu-header .ord-head-actions :is(a, button) svg { color: inherit !important; }
 }
+
+/* ==========================================================================
+   «كتاب مفتوح» — التطبيق على الدوو مفتوحاً بالعرض (قواعد الدوو ق7، 2026-12-11): المفصل كعب الكتاب.
+   المنيو: الأصناف على الصفحة اليمنى، وبطاقة الجوّ والبحث على اليسرى؛ وحين تختار طبقاً تفتح تفاصيله على
+   اليسرى مكانها واليمنى تبقى حيّة. التتبّع: البحث يميناً والطلبات يساراً. لا شيء يعبر المفصل، ولا يُعاد
+   تركيب شيء عند الفتح والطي. لا يمسّ السلة ولا الدفع (يختفي سياق المنيو فيهما فلا تنطبق القواعد).
+   الموضع من --duo-fold-x (src/lib/duoBook.ts). يلغي «الصفحة الواحدة» (26-11) داخل التطبيق وحده.
+   ========================================================================== */
+@media screen and (orientation: landscape) and (min-width: 860px) and (max-width: 1000px) and (min-height: 500px) and (max-height: 760px) {
+  html[data-device='duo'][data-shell='app'] {
+    --duo-book-gap: 16px;
+    /* الصفحة اليمنى: من حافة المفصل إلى حيث يقف المحتوى قبل عمود الساعة. */
+    --duo-book-right: calc(100vw - var(--duo-fold-x, 50vw) - var(--duo-book-gap) - var(--duo-ir));
+    /* من الحافة اليمنى إلى نهاية الصفحة اليسرى. */
+    --duo-book-end: calc(100vw - var(--duo-fold-x, 50vw) + var(--duo-book-gap));
+  }
+  html[data-device='duo'][data-shell='app'] body .customer-signature-shell:has(> .duo-context-page > [role='search']) {
+    display: grid;
+    grid-template-columns: var(--duo-book-right) calc(2 * var(--duo-book-gap)) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    align-items: start;
+    padding-bottom: 0;
+  }
+  html[data-device='duo'][data-shell='app'] body .customer-signature-shell:has(> .duo-context-page > [role='search']) > * { grid-column: 1; min-width: 0; }
+  html[data-device='duo'][data-shell='app'] body .customer-signature-shell > [role='region'][aria-label='الديوانية'] { grid-row: 1; }
+  html[data-device='duo'][data-shell='app'] body .customer-signature-shell > header { grid-row: 2; }
+  html[data-device='duo'][data-shell='app'] body .customer-signature-shell > main { grid-row: 3; }
+  html[data-device='duo'][data-shell='app'] body .customer-signature-shell:has(> .duo-context-page > [role='search']) > :is(header, main.customer-products-zone, [role='region'][aria-label='الديوانية']):not(#_) {
+    padding-left: 4px !important;
+    padding-right: calc(16px + var(--duo-ir)) !important;
+  }
+  html[data-device='duo'][data-shell='app'] body .customer-signature-shell > .duo-context-page:has(> [role='search']) {
+    grid-column: 3;
+    grid-row: 1 / -1;
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    block-size: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: max(16px, env(safe-area-inset-top)) 4px calc(16px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  }
+  html[data-device='duo'][data-shell='app'] body .duo-context-page > :is([role='region'][aria-label='البحث والعروض'], [role='search']):not(#_) {
+    margin: 0;
+    padding: 0 !important;
+  }
+  html[data-device='duo'][data-shell='app'] body .duo-context-page > [role='region'][aria-label='البحث والعروض'] { flex: 1 1 auto; display: flex; flex-direction: column; min-block-size: 12rem; }
+  html[data-device='duo'][data-shell='app'] body .duo-context-page .orser-context-hero { flex: 1 1 auto; min-height: 12rem; display: flex; flex-direction: column; border-radius: 20px; }
+  html[data-device='duo'][data-shell='app'] body .duo-context-page .orser-context-hero > .relative.flex-col { flex: 1 1 auto; padding: 24px; }
+  html[data-device='duo'][data-shell='app'] body .customer-signature-shell .grid[class*='lg:grid-cols-3'],
+  html[data-device='duo'][data-shell='app'] body .customer-signature-shell .grid[class*='sm:grid-cols-2'],
+  html[data-device='duo'][data-shell='app'] body .customer-signature-shell .duo-pick-grid { grid-template-columns: minmax(0, 1fr); }
+  html[data-device='duo'][data-shell='app'] body .customer-signature-shell .dna-cat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  html[data-device='duo'][data-shell='app'] body .customer-signature-shell .duo-pick-card { flex-direction: row; text-align: start; padding: 12px; }
+  html[data-device='duo'][data-shell='app'] body .customer-signature-shell .duo-pick-card > div { width: auto; flex: 1 1 auto; }
+  html[data-device='duo'][data-shell='app'] body .customer-signature-shell .best-seller-wow-carousel { overflow: hidden; }
+  html[data-device='duo'][data-shell='app'] body:has(.duo-context-page > [role='search']) .al-cart-bar {
+    left: max(20px, env(safe-area-inset-left)) !important;
+    right: var(--duo-book-end) !important;
+    width: auto !important;
+    transform: none !important;
+  }
+  html[data-device='duo'][data-shell='app'] body .cart-moment-toast,
+  html[data-device='duo'][data-shell='app'] body .customer-offline-toast {
+    left: auto !important;
+    right: calc(var(--duo-ir) + 12px) !important;
+    transform: none !important;
+    width: auto !important;
+    max-width: calc(var(--duo-book-right) - 24px) !important;
+  }
+
+  /* ---------- تفاصيل الطبق: على الصفحة اليسرى، والأصناف يميناً تبقى تُلمس ---------- */
+  html[data-device='duo'][data-shell='app'] body:has(.duo-context-page > [role='search']) [role='dialog'][aria-label='تفاصيل المنتج'].fixed:not(#_) {
+    right: var(--duo-book-end) !important;
+    left: 0 !important;
+    align-items: stretch;
+    padding: max(8px, env(safe-area-inset-top)) 0 calc(8px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)) !important;
+    background: #fbf9f4;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  html[data-device='duo'][data-shell='app'] body:has(.duo-context-page > [role='search']) .product-detail-layer:not(#_) {
+    display: block;
+    block-size: 100%;
+    max-height: none !important;
+    margin: 0;
+    padding: 0 !important;
+    border-radius: 20px !important;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  html[data-device='duo'][data-shell='app'] body:has(.duo-context-page > [role='search']) .product-detail-layer:not(#_) > .flex.flex-col.sm\:flex-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    text-align: start;
+    gap: 16px;
+    block-size: auto;
+    margin: 0;
+    padding: 56px 20px 16px;
+  }
+  html[data-device='duo'][data-shell='app'] body:has(.duo-context-page > [role='search']) .product-detail-layer:not(#_) > .flex.flex-col.sm\:flex-row > .flex.flex-col { align-items: flex-start; text-align: start; }
+  html[data-device='duo'][data-shell='app'] body:has(.duo-context-page > [role='search']) .product-detail-layer:not(#_) > .flex.flex-col.sm\:flex-row .food-photo { width: 120px !important; height: 120px !important; border-radius: 20px; }
+  html[data-device='duo'][data-shell='app'] body:has(.duo-context-page > [role='search']) .product-detail-layer:not(#_) > .space-y-8 {
+    display: block;
+    block-size: auto;
+    overflow: visible;
+    padding: 0 20px;
+  }
+  html[data-device='duo'][data-shell='app'] body:has(.duo-context-page > [role='search']) .product-detail-layer:not(#_) .product-sheet-footer { position: sticky; bottom: 0; background: #fffdf9; padding-block: 12px; }
+
+  /* ---------- التتبّع: البحث على اليمنى والطلبات على اليسرى ---------- */
+  /* ترويسة التتبّع (حين لا ينوب عنها شريط أصلي) على الصفحة اليمنى كاملةً. */
+  html[data-device='duo'][data-shell='app'] body .track-signature > header:not(#_) { padding-left: calc(var(--duo-fold-x, 50vw) + var(--duo-book-gap)) !important; }
+  html[data-device='duo'][data-shell='app'] body .track-signature > main:not(#_) {
+    max-width: none;
+    display: grid;
+    grid-template-columns: var(--duo-book-right) calc(2 * var(--duo-book-gap)) minmax(0, 1fr);
+    align-items: start;
+    padding: 16px 0 16px 20px !important;
+  }
+  html[data-device='duo'][data-shell='app'] body .track-signature > main > * { grid-column: 1; min-width: 0; margin-top: 0 !important; margin-bottom: 16px; }
+  html[data-device='duo'][data-shell='app'] body .track-signature > main > section.order-detail-card { grid-row: 1; padding: 24px 16px; }
+  html[data-device='duo'][data-shell='app'] body .track-signature > main > .space-y-4 { grid-column: 3; grid-row: 1 / span 4; }
+  html[data-device='duo'][data-shell='app'] body .track-signature > main::after {
+    content: '';
+    grid-column: 3;
+    grid-row: 1;
+    align-self: stretch;
+    min-block-size: calc(100dvh - 140px);
+    border-radius: 20px;
+    background: url('/logo-optimized.png') center / 112px no-repeat;
+    opacity: 0.55;
+  }
+  html[data-device='duo'][data-shell='app'] body .track-signature > main:has(> .space-y-4)::after { display: none; }
+  html[data-device='duo'][data-shell='app'] body .track-signature .grid[class*='sm:grid-cols-2'] { grid-template-columns: minmax(0, 1fr); }
+
+  /* تبدّل الطبق على الصفحة اليسرى بتلاشٍ هادئ. */
+  @media (prefers-reduced-motion: no-preference) {
+    html[data-device='duo'][data-shell='app'] body .product-detail-layer { animation: duo-book-fade 0.2s ease-out; }
+  }
+}
+@keyframes duo-book-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- «وضع الوقفة»: تتبّع الطلب والمفصل أفقي (DuoStandTrack.tsx) ---------- */
+.duo-stand-layer { display: none; }
+html[data-duo-stand] .duo-stand-layer { display: block; position: fixed; inset: 0; z-index: 2147482000; background: #fbf9f4; color: #14291f; }
+.duo-stand-show,
+.duo-stand-act { position: absolute; inset-inline: 0; display: flex; flex-direction: column; padding-inline: max(24px, env(safe-area-inset-left)) max(24px, var(--duo-ir)); }
+.duo-stand-show { top: 0; height: var(--duo-fold-top); justify-content: center; align-items: center; text-align: center; gap: 12px; padding-top: env(safe-area-inset-top); }
+.duo-stand-act { top: var(--duo-fold-bottom); bottom: 0; gap: 12px; padding-block: 16px calc(16px + env(safe-area-inset-bottom)); }
+.duo-stand-ref { font-size: 1.25rem; font-weight: 700; opacity: 0.75; }
+.duo-stand-status { font-size: clamp(2.5rem, 9vw, 4rem); font-weight: 900; line-height: 1.35; }
+.duo-stand-line { font-size: 1.25rem; font-weight: 700; line-height: 1.7; max-width: 30ch; }
+.duo-stand-items { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.duo-stand-items li { display: flex; justify-content: space-between; gap: 12px; padding-block: 8px; font-size: 1.1rem; font-weight: 700; border-bottom: 1px solid rgb(178 138 65 / 0.25); }
+.duo-stand-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.duo-stand-buttons button { min-height: 64px; border-radius: 20px; font-size: 1.15rem; font-weight: 900; border: 1px solid rgb(13 58 34 / 0.25); background: #fff; color: #0d3a22; }
+.duo-stand-buttons button.is-primary { background: #0d3a22; color: #fff; }
+html[data-theme='dark'] .duo-stand-layer { background: #0e1f17; color: #eef3ec; }
+html[data-theme='dark'] .duo-stand-buttons button { background: #15291f; color: #eef3ec; border-color: #2b4536; }
+html[data-theme='dark'] .duo-stand-buttons button.is-primary { background: #e7bf5e; color: #0e1f17; }
+html[data-theme='dark'][data-device='duo'][data-shell='app'] body:has(.duo-context-page > [role='search']) [role='dialog'][aria-label='تفاصيل المنتج'].fixed:not(#_) { background: #0f1813; }
+html[data-theme='dark'][data-device='duo'][data-shell='app'] body:has(.duo-context-page > [role='search']) .product-detail-layer:not(#_) { background: #15291f !important; }
+html[data-theme='dark'][data-device='duo'][data-shell='app'] body:has(.duo-context-page > [role='search']) .product-detail-layer:not(#_) > :is(.flex, .space-y-8) { background: transparent; }
+html[data-theme='dark'][data-device='duo'][data-shell='app'] body:has(.duo-context-page > [role='search']) .product-detail-layer:not(#_) .product-sheet-footer { background: #15291f !important; }
+html[data-theme='dark'][data-device='duo'][data-shell='app'] body .product-detail-layer .product-sheet-footer::before { display: none; }

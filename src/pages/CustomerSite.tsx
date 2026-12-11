@@ -1,4 +1,5 @@
 import { SaduSofra } from "../components/SaduSofra";
+import { DUO_BOOK_QUERY } from "../lib/duoBook";
 import { DEFAULT_GLOBAL_LOGO } from "../constants";
 import { COMMERCIAL_REGISTRATION_NUMBER, LEGAL_TRADE_NAME_AR } from "../lib/legalIdentity";
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
@@ -5958,10 +5959,17 @@ export default function CustomerSite() {
           </section>
         </main>
 
+        {/* الطبق المختار معلَّم في قائمته (يظهر في «الكتاب المفتوح» حيث القائمة والتفاصيل معاً). */}
+        {selectedProduct && (
+          <style>{`@media ${DUO_BOOK_QUERY} { html[data-device='duo'][data-shell='app'] [data-pid="${String(selectedProduct.id).replace(/["\\<>]/g, "")}"] .menu-product-card { border-color: var(--color-accent) !important; box-shadow: 0 0 0 2px var(--color-accent) !important; } }`}</style>
+        )}
+
         {/* Product Detail Modal */}
         <AnimatePresence>
           {selectedProduct && (
             <ProductModal
+              // الدوو مفتوحاً: تختار طبقاً آخر والتفاصيل مفتوحة، فلكل طبق تفاصيله من أولها.
+              key={selectedProduct.id}
               product={selectedProduct}
               settings={settings}
               onClose={() => setSelectedProduct(null)}
@@ -7496,6 +7504,7 @@ const ChefWhisperCard = ({
 
   return (
     <div
+      data-pid={product.id}
       className={`menu-product-shell relative perspective-[1000px] w-full h-full min-h-[110px]`}
     >
       <motion.div
@@ -7808,6 +7817,7 @@ function ProductModal({
   onClose,
   onAdd,
 }: {
+  key?: React.Key;
   product: Product;
   settings?: any;
   onClose: () => void;

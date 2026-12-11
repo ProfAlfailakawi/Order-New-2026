@@ -1,4 +1,5 @@
 import OrderMicroLoader from "../components/OrderMicroLoader";
+import { DuoStandTrack } from "../components/DuoStandTrack";
 import React, { useState, useEffect, useRef } from "react";
 import {
   Search,
@@ -1005,11 +1006,27 @@ export default function OrderPage() {
     }
   };
 
+  // «وضع الوقفة»: الطلب المفتوح، وإلا أول طلبٍ لم ينتهِ.
+  const standOrder = selectedOrder || orders.find((o: any) => !/ملغي|فشل|تم التوصيل|delivered/i.test(`${getStatusDisplay(o).text} ${o?.status || ""}`)) || null;
+
   return (
     <div
       className="track-signature min-h-dvh bg-[#FDFCFB] text-[#2D2926] font-sans selection:bg-accent/20 overflow-x-clip"
       dir="rtl"
     >
+      <DuoStandTrack
+        order={standOrder && !paymentStatusQuery ? {
+          reference: getOrderReference(standOrder),
+          status: getStatusDisplay(standOrder).text,
+          line: getStatusStory(standOrder).desc,
+          items: (Array.isArray((standOrder as any).items) ? (standOrder as any).items : []).map((i: any) => ({
+            name: String(i?.name || i?.productName || i?.product?.name || ""),
+            quantity: Number(i?.quantity) || 1,
+          })),
+        } : null}
+        onRefresh={() => fetchOrders(phone, searchOrderIdInput || urlOrderId, true)}
+      />
+
       {/* Header */}
       <header className="sticky top-0 z-50 bg-white/80 backdrop-blur-xl border-b border-stone-100 px-6 py-4 flex items-center justify-between">
         <Link

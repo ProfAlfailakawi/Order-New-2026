@@ -118,7 +118,7 @@ describe("تطبيق Apple: المنيو والتتبّع من الويب، وم
 
   it("كبسولة شريط Duo تبقى في تبويبات الويب، والسلة الأصلية لا تُلفّ", () => {
     expect(read(app + "Screens/OrderUI.swift")).toMatch(
-      /\.modifier\(WebTabRail\(active: placement == \.tabs && OScreen\.screen\(for: id\)\?\.isNativeContent != true,\s*hasButtons: \{ ShellRailButtons\.drawsAny\(\) \}\) \{ ShellRailButtons\(\) \}\)/,
+      /\.modifier\(WebTabRail\(active: placement == \.tabs && OScreen\.screen\(for: id\)\?\.isNativeContent != true,[\s\S]*?hasButtons: \{ ShellRailButtons\.drawsAny\(\) \}\) \{ DuoRailMenu\(destination: id\); ShellRailButtons\(\) \}\)/,
     );
     const shell = read(app + "NativeShell.swift");
     expect(shell).toContain("@Published var tabsOnSide = false");

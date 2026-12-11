@@ -104,6 +104,12 @@ final class ShellModel: ObservableObject {
         run(splitSidebar ? "document.documentElement.setAttribute('data-split-sidebar','1')"
                          : "document.documentElement.removeAttribute('data-split-sidebar')")
     }
+    /// iPhone Duo open, sidebar away: the shell's title bar is on screen, so the tracking page drops its own header.
+    var duoBarShown = false { didSet { if duoBarShown != oldValue { pushDuoBar() } } }
+    func pushDuoBar() {
+        run(duoBarShown ? "document.documentElement.setAttribute('data-duo-bar','1')"
+                        : "document.documentElement.removeAttribute('data-duo-bar')")
+    }
     /// The page's theme choice ("auto" | "light" | "dark"), mirrored so the native picker shows the truth.
     @Published private(set) var themePref = "auto"
     @Published var request: ShellRequest?
@@ -145,6 +151,7 @@ final class ShellModel: ObservableObject {
             // A loaded page starts without the hook: give it again, under the same rule.
             if duoRailActive { run(TabsSide.railScript(true)) }
             if splitSidebar { pushSplitSidebar() }
+            if duoBarShown { pushDuoBar() }
             #if DEBUG
             ShellDebug.readyHook(signedIn: signedIn)
             #endif
@@ -248,11 +255,18 @@ final class ShellModel: ObservableObject {
             OrderNative.shared.expect(id)
             run("window.__nativeShell && window.__nativeShell.dock(\(Self.quote(id)))")
         }
+        if id != ShellScript.searchID { DuoTabLoading.shared.track(bridge.webView) }
     }
     func openSearch() {
         // The native menu has its own search field: focus that one instead of opening the page's.
         if OrderNative.shared.showsNative(for: active) == .menu { OrderNative.shared.searchTick += 1; return }
-        run("window.__nativeShell && window.__nativeShell.search()")
+        guard !canSearch else { run("window.__nativeShell && window.__nativeShell.search()"); return }
+        // Tracking and «المزيد» have no search of their own: the menu's, on the menu tab.
+        reveal = ShellRequest(id: "menu")
+        openDestination("menu")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
+            self?.run("window.__nativeShell && window.__nativeShell.search()")
+        }
     }
 
     /// Web-first menu: a search from Siri, Spotlight or a link is handed to the page's own search field
@@ -294,7 +308,10 @@ final class ShellModel: ObservableObject {
     private func ask(_ js: String, thenShow tab: String?) {
         bridge.webView?.evaluateJavaScript(js) { result, _ in
             guard OrderReveal.accepted(result), let tab else { return }
-            Task { @MainActor in ShellModel.shared.reveal = ShellRequest(id: tab) }
+            Task { @MainActor in
+                ShellModel.shared.reveal = ShellRequest(id: tab)
+                DuoTabLoading.shared.track(ShellModel.shared.bridge.webView)
+            }
         }
     }
 
@@ -386,7 +403,11 @@ enum ShellScript {
       // A selector that starts with '[' is one more attribute of <html> itself: with the split shell's sidebar on
       // screen (data-split-sidebar) its «المظهر» picker stands in for the page's theme control.
       var STYLE = [".ord-head-actions", ".order-welcome-replay",
-                   "[data-native-shell=\"split\"][data-split-sidebar] .theme-pref"];
+                   "[data-native-shell=\"split\"][data-split-sidebar] .theme-pref",
+                   // iPhone Duo: the native title («طلباتي») stands in for the tracking page's header; its way back
+                   // to the menu is the tab bar, or the menu button of the title bar.
+                   "[data-duo-rail] .track-signature > header",
+                   "[data-native-shell=\"split\"][data-duo-bar] .track-signature > header"];
       function ensureStyle() {
         if (document.getElementById('native-shell-style')) return;
         var s = document.createElement('style');
@@ -689,6 +710,7 @@ struct ShellRoot: View {
             }
         }
         .onReceive(model.$pageReady) { ready in if ready { lift(after: 0.35) } }
+        .duoTypeCap()
         .onAppear { lift(after: 15) }   // never hold the page hostage
         .tint(Color("ShellAccent"))
         .environment(\.layoutDirection, native.english ? .leftToRight : .rightToLeft)
@@ -747,9 +769,11 @@ struct WebTabRail<Buttons: View>: ViewModifier {
     /// so a person with nothing for the capsule (no search, the bell already a tab) gets no empty band.
     let hasButtons: @MainActor () -> Bool
     let buttons: () -> Buttons
+    /// The screen's own title, for a page whose web header is hidden on the rail (empty = none).
+    let title: String
     @ObservedObject private var shell = ShellModel.shared
-    init(active: Bool = true, hasButtons: @escaping @MainActor () -> Bool = { true }, @ViewBuilder buttons: @escaping () -> Buttons) {
-        self.active = active; self.hasButtons = hasButtons; self.buttons = buttons
+    init(active: Bool = true, title: String = "", hasButtons: @escaping @MainActor () -> Bool = { true }, @ViewBuilder buttons: @escaping () -> Buttons) {
+        self.active = active; self.title = title; self.hasButtons = hasButtons; self.buttons = buttons
     }
 
     func body(content: Content) -> some View {
@@ -757,6 +781,8 @@ struct WebTabRail<Buttons: View>: ViewModifier {
             let show = shell.tabsOnSide && hasButtons()
             NavigationStack {
                 content
+                    .navigationTitle(show ? title : "")
+                    .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         if show { ToolbarItemGroup(placement: .primaryAction) { buttons() } }
                     }
@@ -859,7 +885,8 @@ struct MoreView: View {
                         }
                     }
                 }
-                if model.canSearch {
+                // On the Duo rail the capsule owns search.
+                if model.canSearch && !model.tabsOnSide {
                     Section {
                         NavigationLink(value: ShellScript.searchID) {
                             ShellRow(item: ShellNavItem(id: ShellScript.searchID, label: "بحث سريع", badge: 0))
@@ -885,6 +912,15 @@ struct MoreView: View {
                 }
             }
             .navigationTitle("المزيد")
+            .navigationBarTitleDisplayMode(model.tabsOnSide ? .inline : .automatic)
+            .toolbar {
+                if model.tabsOnSide {
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        DuoRailMenu(destination: nil)
+                        ShellRailButtons()
+                    }
+                }
+            }
             // Shown once (MaxDisplayCount 1), and done for good once the list has been seen. onAppear also
             // covers an app that reopens with «المزيد» already selected, where no tab change fires.
             .onAppear { AppQuickAccessTipRow.markSeen() }
@@ -925,37 +961,10 @@ struct ShellRow: View {
     }
 }
 
-/// Brings the sidebar back when it has slid away. Glass, like the system chrome.
-struct SidebarButton: View {
-    let action: () -> Void
-    var body: some View {
-        Button(action: { selectionHaptic(); action() }) {
-            Image(systemName: "sidebar.right")
-                .font(.system(size: 18, weight: .semibold))
-                .frame(width: 48, height: 48)
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(Color("ShellAccent"))
-        .modifier(GlassCircle())
-        .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
-        .accessibilityLabel("القائمة")
-        .accessibilityHint("يُظهر الشريط الجانبي بكل الصفحات")
-    }
-}
-
-private struct GlassCircle: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.interactive(), in: .circle)
-        } else {
-            content.background(.regularMaterial, in: Circle())
-        }
-    }
-}
-
 /// iPad, Mac and Duo open: a sidebar with every destination.
 struct SplitShell: View {
     @ObservedObject var model: ShellModel
+    @ObservedObject private var native = OrderNative.shared
     @State private var visibility: NavigationSplitViewVisibility = .all
     @State private var hingeSidebarWidth: CGFloat?
     @State private var width: CGFloat = 0
@@ -997,13 +1006,13 @@ struct SplitShell: View {
             GeometryReader { g in
                 OrderContent(model: model, id: model.active ?? "", placement: .split, ignoredEdges: SplitDetailEdges.ignored(g.safeAreaInsets))
             }
-                .overlay(alignment: .bottom) {
-                    if visibility == .detailOnly && OrderNative.shared.showsNative(for: model.active) == nil {
-                        SidebarButton { withAnimation(.easeInOut(duration: 0.25)) { visibility = .all } }
-                            .padding(16)
-                            .transition(.scale.combined(with: .opacity))
-                    }
+                .duoMenuBar(shown: barShown, title: model.label(for: model.active ?? "menu"),
+                            open: { selectionHaptic(); withAnimation(.easeInOut(duration: 0.25)) { visibility = .all } }) {
+                    Button { model.openSearch() } label: { Image(systemName: "magnifyingglass") }
+                        .accessibilityLabel("بحث")
                 }
+                .onAppear { model.duoBarShown = barShown }
+                .onChange(of: barShown) { model.duoBarShown = $0 }
         }
         .navigationSplitViewStyle(.balanced)
         .background(HingeReader(sidebarWidth: $hingeSidebarWidth))
@@ -1032,8 +1041,11 @@ struct SplitShell: View {
         // The sidebar on screen owns search and «المظهر»: the page and native toolbars drop theirs.
         .onAppear { model.splitSidebar = visibility != .detailOnly }
         .onChange(of: visibility) { v in model.splitSidebar = v != .detailOnly }
-        .onDisappear { model.splitSidebar = false }
+        .onDisappear { model.splitSidebar = false; model.duoBarShown = false }
     }
+
+    /// The sidebar is away and the page (not a native screen, which has its own bar) is on screen.
+    private var barShown: Bool { visibility == .detailOnly && native.showsNative(for: model.active) == nil }
 
     private func choose(_ id: String?) {
         guard let id else { return }
@@ -1249,12 +1261,12 @@ struct ShellRailButtons: View {
     /// True when `body` draws at least one button (search, or a bell that is not already a tab).
     @MainActor static func drawsAny(bell: Bool = true) -> Bool {
         let shell = ShellModel.shared
-        return shell.canSearch || (bell && alerts(in: shell) != nil)
+        return shell.signedIn || (bell && alerts(in: shell) != nil)
     }
 
     var body: some View {
         // The split shell's sidebar already shows search in its own toolbar: never a second magnifier beside it.
-        if shell.canSearch && !shell.splitSidebar {
+        if shell.signedIn && !shell.splitSidebar {
             Button {
                 UISelectionFeedbackGenerator().selectionChanged()
                 shell.openSearch()
