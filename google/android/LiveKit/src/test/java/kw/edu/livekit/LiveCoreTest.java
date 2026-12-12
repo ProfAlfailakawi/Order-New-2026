@@ -11,10 +11,11 @@ public class LiveCoreTest {
     @Test public void picksOneHighestActiveEventAndCountsOthers() {
         LivePriority.Selection result = LivePriority.choose(Arrays.asList(
                 new LivePriority.Event("late", 9, 90),
+                new LivePriority.Event("urgent", 8, 110),
                 new LivePriority.Event("b", 2, 110),
                 new LivePriority.Event("a", 2, 110)), 100);
-        assertEquals("a", result.focus.key);
-        assertEquals(1, result.otherCount);
+        assertEquals("urgent", result.focus.key);
+        assertEquals(2, result.otherCount);
     }
 
     @Test public void hiddenOrExpiredEventsStayHidden() {
