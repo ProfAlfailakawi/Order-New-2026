@@ -310,7 +310,9 @@ export function liveActivityAps(
   options: { now?: number; alert?: LiveAlert; identity?: { ref: string; orderId: string }; pushToken?: boolean } = {},
 ): Record<string, unknown> {
   const timestamp = Math.floor((options.now ?? Date.now()) / 1000);
-  const aps: Record<string, unknown> = { timestamp, event, 'content-state': state };
+  // The delivered card carries the push's own time so the app can celebrate once and never for an old delivery (Phase 10).
+  const contentState: OrderLiveState = event === 'end' && state.kind === 'delivered' && state.finalAt === undefined ? { ...state, finalAt: timestamp } : state;
+  const aps: Record<string, unknown> = { timestamp, event, 'content-state': contentState };
   if (event === 'end') {
     aps['dismissal-date'] = timestamp + (state.kind === 'delivered' ? LIVE_DELIVERED_LINGER_S : state.zone === 'over' ? QATYA_OVER_LINGER_S : 0);
   } else {

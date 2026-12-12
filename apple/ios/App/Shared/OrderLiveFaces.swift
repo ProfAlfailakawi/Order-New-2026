@@ -224,7 +224,8 @@ struct OrderLiveCard<Accessory: View>: View {
 
     var body: some View {
         let dark = scheme == .dark || surface.forcesDark
-        let theme = OrderLiveFace.theme(for: state, dark: dark)
+        // Ramadan only, from the kit's own table on this device; the compact and minimal islands never carry it.
+        let theme = LiveSeasonedTheme(OrderLiveFace.theme(for: state, dark: dark), now: now, enabled: OrderLiveBeauty.seasonsEnabled)
         let summary = OrderLiveFace.summary(for: state, now: now, stale: stale)
         Group {
             if let timer = OrderLiveFace.timer(for: state, now: now) {
@@ -446,7 +447,7 @@ struct OrderTimedBody<Accessory: View>: View {
 
 // MARK: - The row of actions: Track, Call, Hide (none of them touches the order, the cart or a payment)
 
-enum OrderAction { case track, call, hide }
+enum OrderAction: Hashable { case track, call, hide }
 
 /// The row's look, shared by the widget (where each label is wrapped in a `Link` or a `Button(intent:)`) and the gallery.
 struct OrderActionRow<Wrap: View>: View {
@@ -456,13 +457,25 @@ struct OrderActionRow<Wrap: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
 
+    /// Which buttons the row holds: «تتبّع» only while the order still moves (a finished card has nothing to track: the simulator
+    /// defect «track button on a delivered card»), «اتصل» only while moving and when the store has a number, «إخفاء» always.
+    static func actions(for state: OrderLiveState) -> [OrderAction] {
+        var out: [OrderAction] = []
+        if !state.isFinished { out.append(.track) }
+        if state.contact != nil, !state.isFinished { out.append(.call) }
+        out.append(.hide)
+        return out
+    }
+
     var body: some View {
         HStack(spacing: 8) {
-            wrap(.track, AnyView(label(state.english ? "Track" : "تتبّع", "location.viewfinder", prominent: true)))
-            if state.contact != nil, !state.isFinished {
-                wrap(.call, AnyView(label(state.english ? "Call" : "اتصل", "phone.fill", prominent: false)))
+            ForEach(Self.actions(for: state), id: \.self) { action in
+                switch action {
+                case .track: wrap(.track, AnyView(label(state.english ? "Track" : "تتبّع", "location.viewfinder", prominent: true)))
+                case .call: wrap(.call, AnyView(label(state.english ? "Call" : "اتصل", "phone.fill", prominent: false)))
+                case .hide: wrap(.hide, AnyView(label(state.english ? "Hide" : "إخفاء", "eye.slash", prominent: false)))
+                }
             }
-            wrap(.hide, AnyView(label(state.english ? "Hide" : "إخفاء", "eye.slash", prominent: false)))
         }
         .font(.caption2.weight(.semibold))
     }

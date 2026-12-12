@@ -11,7 +11,8 @@ struct OrderLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: OrderLiveAttributes.self) { context in
             let ref = context.attributes.identity.ref
-            OrderLiveLockCard(ref: ref, state: context.state, stale: context.isStale)
+            // The reader passes the system's tinted/clear mode to the card (best effort: a no-op if a Live Activity never gets it).
+            LiveRenderStyleReader { OrderLiveLockCard(ref: ref, orderId: context.attributes.identity.orderId, state: context.state, stale: context.isStale) }
                 .widgetURL(OrderLink.url("track", item: ref))
         } dynamicIsland: { context in
             let s = context.state
@@ -19,14 +20,14 @@ struct OrderLiveActivity: Widget {
             let stale = context.isStale
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) {
-                    OrderLiveExpanded(ref: ref, state: s, stale: stale)
+                    LiveRenderStyleReader { OrderLiveExpanded(ref: ref, orderId: context.attributes.identity.orderId, state: s, stale: stale) }
                 }
             } compactLeading: {
-                OrderLiveCompactLeading(state: s, stale: stale)
+                LiveRenderStyleReader { OrderLiveCompactLeading(state: s, stale: stale) }
             } compactTrailing: {
-                OrderLiveCompactTrailing(state: s, stale: stale)
+                LiveRenderStyleReader { OrderLiveCompactTrailing(state: s, stale: stale) }
             } minimal: {
-                OrderLiveMinimal(state: s, stale: stale)
+                LiveRenderStyleReader { OrderLiveMinimal(state: s, stale: stale) }
             }
             .keylineTint(OrderPalette.gold)
             .widgetURL(OrderLink.url("track", item: ref))
