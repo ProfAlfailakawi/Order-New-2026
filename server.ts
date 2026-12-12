@@ -29,6 +29,7 @@ import {
 import { checkStoreStatus, getConfiguredStoreStatus } from "./src/lib/storeAvailability";
 import { verifyUPaymentsPayment, cleanGatewayId, type PaymentVerdict } from "./src/lib/upaymentsVerify";
 import { isUPaymentsRateLimited, UPAYMENTS_BUSY_MESSAGE } from "./src/lib/upaymentsRateLimit";
+import { adminPushText, diwaniyaPushText } from "./src/lib/pushPrivacy";
 import {
   LIVE_ACTIVITY_WINDOW_MS,
   MAX_LIVE_ACTIVITIES_PER_ORDER,
@@ -737,8 +738,9 @@ async function sendAdminPushDirectOnce(input: {
       requireInteraction: "true",
       url: String(url || "/"),
       click_action: String(url || "/"),
-      title: String(input.title || "تنبيه"),
-      body: String(input.body || ""),
+      // Lock-screen text is words only (no amount, no order/invoice number): chosen from alertType, never from the caller-supplied text.
+      title: adminPushText(input.alertType).title,
+      body: adminPushText(input.alertType).body,
       orderId: String(input.orderId || ""),
       invoiceId: String(input.invoiceId || ""),
     },
@@ -1081,8 +1083,7 @@ async function handlePaymentUpdate(orderId: string, splitId: string, isSuccess: 
                 orders[oIdx].paidAt = new Date().toISOString();
                 directPushes.push({
                   eventId: `safe-worker-qatia-completed-${orders[oIdx].id}`,
-                  title: "✅ اكتملت القطية",
-                  body: `اكتملت القطية للطلب ${orders[oIdx].id} — تم الدفع بنجاح${Number(orders[oIdx].total) ? ` — القيمة ${Number(orders[oIdx].total).toFixed(3)} د.ك` : ""}`,
+                  ...adminPushText("qatia_completed"),
                   alertType: "qatia_completed",
                   orderId: orders[oIdx].id,
                 });
@@ -1116,8 +1117,7 @@ async function handlePaymentUpdate(orderId: string, splitId: string, isSuccess: 
               orders[oIdx].transactionId = providerData?.reference?.id || providerData?.TrackID || "upayments_auth";
               directPushes.push({
                 eventId: `safe-worker-payment-paid-${orders[oIdx].id}`,
-                title: "✅ تم دفع طلب",
-                body: `تم دفع الطلب ${orders[oIdx].id}${Number(orders[oIdx].total) ? ` — القيمة ${Number(orders[oIdx].total).toFixed(3)} د.ك` : ""}`,
+                ...adminPushText("payment_paid"),
                 alertType: "payment_paid",
                 orderId: orders[oIdx].id,
               });
@@ -1140,8 +1140,7 @@ async function handlePaymentUpdate(orderId: string, splitId: string, isSuccess: 
              orders[oIdx].paymentStatus = "failed";
              directPushes.push({
                eventId: `safe-worker-payment-failed-${orders[oIdx].id}`,
-               title: "❌ فشل دفع طلب",
-               body: `فشل دفع الطلب ${orders[oIdx].id}${Number(orders[oIdx].total) ? ` — القيمة ${Number(orders[oIdx].total).toFixed(3)} د.ك` : ""}`,
+               ...adminPushText("payment_failed"),
                alertType: "payment_failed",
                orderId: orders[oIdx].id,
              });
@@ -1161,8 +1160,7 @@ async function handlePaymentUpdate(orderId: string, splitId: string, isSuccess: 
             inv.transactionId = providerData?.reference?.id || providerData?.TrackID || providerData?.order_id || "upayments_auth";
             directPushes.push({
               eventId: `safe-worker-invoice-paid-${inv.id}`,
-              title: "✅ تم دفع فاتورة",
-              body: `تم دفع الفاتورة ${inv.id}${Number(inv.totalAmount ?? inv.total ?? inv.amount) ? ` — القيمة ${Number(inv.totalAmount ?? inv.total ?? inv.amount).toFixed(3)} د.ك` : ""}`,
+              ...adminPushText("invoice_paid"),
               alertType: "invoice_paid",
               invoiceId: inv.id,
             });
@@ -1174,8 +1172,7 @@ async function handlePaymentUpdate(orderId: string, splitId: string, isSuccess: 
             inv.transactionId = providerData?.reference?.id || providerData?.TrackID || providerData?.order_id || "upayments_auth";
             directPushes.push({
               eventId: `safe-worker-invoice-failed-${inv.id}`,
-              title: "❌ فشلت عملية الدفع",
-              body: `فشلت عملية الدفع للفاتورة ${inv.id}${Number(inv.totalAmount ?? inv.total ?? inv.amount) ? ` — القيمة ${Number(inv.totalAmount ?? inv.total ?? inv.amount).toFixed(3)} د.ك` : ""}`,
+              ...adminPushText("invoice_payment_failed"),
               alertType: "invoice_payment_failed",
               invoiceId: inv.id,
             });
@@ -2012,6 +2009,8 @@ async function sendDiwaniyaExternalPush(input: {
 
   const phones = new Set((input.toPhones || []).map(cleanPhone).filter(Boolean));
   if (!phones.size) return { success: false, skipped: true, reason: "no-recipients" };
+  // Lock-screen text is words only (no member/squad/loser names, no typed message): chosen from the push type, never from the caller-supplied text.
+  const safeText = diwaniyaPushText(input.type);
 
   try {
     const appData = await getAppData();
@@ -2043,7 +2042,7 @@ async function sendDiwaniyaExternalPush(input: {
         squadId: String(input.squadId || ""),
       };
       const nativeResults = await Promise.all(
-        nativeTokens.map(async (deviceToken) => ({ deviceToken, result: await sendApnsToToken(deviceToken, String(input.title || ""), String(input.body || ""), nativeData) })),
+        nativeTokens.map(async (deviceToken) => ({ deviceToken, result: await sendApnsToToken(deviceToken, safeText.title, safeText.body, nativeData) })),
       );
       nativeSuccess = nativeResults.filter((r) => r.result.sent).length;
       nativeFailure = nativeResults.length - nativeSuccess;
@@ -2067,8 +2066,8 @@ async function sendDiwaniyaExternalPush(input: {
     const pushEventId = `diwaniya-${input.type}-${input.orderId || input.squadId || Date.now()}`;
     const baseMessage = {
       notification: {
-        title: input.title,
-        body: input.body,
+        title: safeText.title,
+        body: safeText.body,
       },
       data: {
         type: String(input.type || "diwaniya"),
@@ -2078,8 +2077,8 @@ async function sendDiwaniyaExternalPush(input: {
         squadId: String(input.squadId || ""),
         eventId: pushEventId,
         notificationTag: pushEventId,
-        title: String(input.title || ""),
-        body: String(input.body || ""),
+        title: safeText.title,
+        body: safeText.body,
       },
       webpush: {
         headers: {
@@ -3601,8 +3600,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
         void sendDiwaniyaExternalPush({
           toPhones: [squadOwnerPhone],
           type: "join_request",
-          title: "طلب دخول قريب",
-          body: `${cleanName || "أحد الربع"} عند الديوانية وناطر موافقتك.`,
+          ...diwaniyaPushText("join_request"),
           squadId: String(squadId),
           url: "/?showSquads=true"
         });
@@ -3790,8 +3788,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
             void sendDiwaniyaExternalPush({
               toPhones: recipients,
               type: "presence_in",
-              title: "واحد من الربع وصل",
-              body: `${name || "أحد الربع"} دش ديوانية ${squad?.name || "الربع"}.`,
+              ...diwaniyaPushText("presence_in"),
               squadId: String(squadId),
               url: "/?showSquads=true"
             });
@@ -3799,8 +3796,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
             void sendDiwaniyaExternalPush({
               toPhones: recipients,
               type: "wobble_alert",
-              title: `نداء من ديوانية ${squad?.name || "الربع"}`,
-              body: message || `${name || "أحد الربع"} ينادي الربع.`,
+              ...diwaniyaPushText("wobble_alert"),
               squadId: String(squadId),
               url: "/?showSquads=true"
             });
@@ -4107,8 +4103,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
        void sendDiwaniyaExternalPush({
          toPhones: [ownerPhone],
          type: "join_request",
-         title: "طلب دخول جديد",
-         body: `${name || "أحد الربع"} ناطر موافقة المعزب.`,
+         ...diwaniyaPushText("join_request"),
          squadId: String(squadId),
          url: "/?showSquads=true"
        });
@@ -5238,8 +5233,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
       if (!isReviewOrder && (newOrder.paymentStatus === "paid" || String(newOrder.status || "").startsWith("تم الدفع"))) {
         void sendAdminPushDirectOnce({
           eventId: `safe-worker-payment-paid-${newOrder.id}`,
-          title: "✅ تم دفع طلب",
-          body: `تم دفع الطلب ${newOrder.id}${Number(newOrder.total) ? ` — القيمة ${Number(newOrder.total).toFixed(3)} د.ك` : ""}`,
+          ...adminPushText("payment_paid"),
           alertType: "payment_paid",
           orderId: newOrder.id,
         });
@@ -5248,8 +5242,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
         void sendDiwaniyaExternalPush({
           toPhones: qatyaExternalPushPhones,
           type: "qatya_request",
-          title: `قطية ${squadName || newOrder.squadName || "الديوانية"} جاهزة`,
-          body: "دش وحدد قطيتك.",
+          ...diwaniyaPushText("qatya_request"),
           orderId: newOrder.id,
           squadId: squadId || "",
           url: `/split/${newOrder.id}`
@@ -5930,8 +5923,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
         void sendDiwaniyaExternalPush({
           toPhones: roulettePushPhones,
           type: "roulette_result",
-          title: "طلعت نتيجة وهق غيرك 🎰",
-          body: `طاحت الفاتورة براس ${loserName}${rouletteSquadName ? ` بديوانية ${rouletteSquadName}` : ""}! 💸`,
+          ...diwaniyaPushText("roulette_result"),
           orderId: id,
           squadId: rouletteSquadId,
           url: `/track/${id}`,
