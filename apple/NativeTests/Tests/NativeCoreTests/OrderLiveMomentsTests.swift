@@ -201,3 +201,38 @@ final class OrderLiveMomentsTests: XCTestCase {
         }
     }
 }
+
+/// Review follow-ups: the card never claims a state that is behind it.
+final class OrderLiveFollowUpTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)   // 11:00 in Kuwait
+    private func state(_ extra: [String: Any], kind: String = "paid") throws -> OrderLiveState {
+        var order: [String: Any] = ["id": "A", "ref": "1", "status": ["text": "قيد التجهيز", "kind": kind]]
+        order["live"] = extra
+        let o = try JSONDecoder().decode(OOrder.self, from: JSONSerialization.data(withJSONObject: order))
+        return OrderLiveBuild.state(for: o, others: 0, english: true, now: now)
+    }
+
+    func testAppointmentNeverSaysArrivesTodayAboutAPastTime() throws {
+        let at = Int(now.timeIntervalSince1970)
+        let ahead = try state(["appointmentAt": at + 3600])
+        XCTAssertEqual(OrderLiveFace.summary(for: ahead, now: now, stale: false).title, "Arrives today")
+        // An hour after it: neutral wording. Past midnight (Kuwait) with a far appointment day: neutral again.
+        let later = now.addingTimeInterval(2 * 3600)
+        XCTAssertEqual(OrderLiveFace.summary(for: ahead, now: later, stale: false).title, "Delivery time")
+        XCTAssertEqual(OrderLiveFace.summary(for: ahead, now: now.addingTimeInterval(86_400 * 3), stale: false).title, "Delivery time")
+    }
+
+    func testCompactAppointmentValueIsTwentyFourHour() throws {
+        // 1_800_000_000 + 8.5 h = 19:30 in Kuwait
+        let s = try state(["appointmentAt": 1_800_000_000 + 30_600])
+        XCTAssertEqual(OrderLiveFace.summary(for: s, now: now, stale: false).compactValue, "19:30")
+        XCTAssertEqual(OrderLiveFace.clock24(1_800_000_000 + 30_600 + 43_200), "07:30")
+    }
+
+    func testOverCopyIsSoftAndALongOverCardBecomesThePlainOrderCard() throws {
+        let over = try state(["endsAt": Int(now.timeIntervalSince1970) - 60], kind: "qatya")
+        XCTAssertEqual(OrderLiveFace.summary(for: over, now: now, stale: false).footnote, "Checking the order")
+        let order = try JSONDecoder().decode(OOrder.self, from: Data("{\"id\":\"Q\",\"ref\":\"2\",\"createdAt\":\"2027-01-15T07:00:00Z\",\"status\":{\"text\":\"قيد تجميع القطية\",\"kind\":\"qatya\"},\"live\":{\"endsAt\":\(Int(now.timeIntervalSince1970) - 1200)}}".utf8))
+        XCTAssertEqual(OrderLiveMoments.choose([order], english: true, now: now)?.state.moment, .track)
+    }
+}

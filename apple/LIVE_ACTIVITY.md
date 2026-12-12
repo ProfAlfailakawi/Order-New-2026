@@ -72,3 +72,9 @@ cd apple/NativeTests && LIVE_GALLERY_DIR=<scratch folder> ~/.appstoreconnect/rel
 ```
 
 The timers are frozen at a fixed moment so the pictures repeat. Without the variable the smoke test still renders every state on every surface in both languages.
+
+### Review follow-ups
+- A share collection whose time passed is ended by the server at the `endsAt + 5 s` wake (dismissal 10 minutes later, no alert); the copy while it shows is «انتهى وقت القطّية · نراجع حالة الطلب». In the app a card more than ten minutes past its time is the plain order card again.
+- The 15-minute alert is not sent to a person whose own share is paid.
+- The one-card gate for remote starts reads only active cards (two equality filters, no composite index); a start that waited behind another card goes out without the «وصلنا الدفع» alert (tracked in memory per instance).
+- The delivery card says «موعد التوصيل» / «Delivery time» once the appointment passed or is more than a day away; the island shows it in 24-hour.

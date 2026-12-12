@@ -90,6 +90,15 @@ enum OrderLiveFace {
         return f.string(from: Date(timeIntervalSince1970: Double(at)))
     }
 
+    /// «19:30»: the appointment's clock in Kuwait, 24-hour, Latin digits.
+    static func clock24(_ at: Int) -> String {
+        let f = DateFormatter()
+        f.timeZone = TimeZone(secondsFromGMT: OrderLiveClock.kuwaitOffset)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "HH:mm"
+        return f.string(from: Date(timeIntervalSince1970: Double(at)))
+    }
+
     private static func isOver(_ s: OrderLiveState, now: Date) -> Bool {
         guard let endsAt = s.endsAt else { return false }
         return s.zone == "over" || now.timeIntervalSince1970 >= Double(endsAt)
@@ -136,8 +145,9 @@ enum OrderLiveFace {
         case .qatya:
             let endsAt = Date(timeIntervalSince1970: Double(s.endsAt ?? 0))
             if isOver(s, now: now) {
+                // Between the server's two timeouts the order can still be paid before it sweeps: say the time is up, not that it failed.
                 return LivePatternSummary(pattern: .deadline, hero: LiveWords.pick(en, "انتهى وقت القطّية", "Share time is up"), title: order,
-                                          footnote: shareLine(s), compactValue: "", compactGlyph: "exclamationmark", tone: .urgent,
+                                          footnote: LiveWords.pick(en, "نراجع حالة الطلب", "Checking the order"), compactValue: "", compactGlyph: "exclamationmark", tone: .attention,
                                           progress: LiveProgressData(fraction: 0))
             }
             let deadline = LiveDeadline(since: endsAt.addingTimeInterval(-QatyaWindow.seconds), target: endsAt,
@@ -162,10 +172,15 @@ enum OrderLiveFace {
             return summary
         case .appointment:
             let at = s.appointmentAt ?? 0
-            let day = s.appointmentDay == "tomorrow" ? LiveWords.pick(en, "غداً", "tomorrow") : LiveWords.pick(en, "اليوم", "today")
+            // The day is worked out again at drawing time: after the appointment passed, or past midnight, the card never says
+            // «arrives today» about a time that is behind it.
+            let passed = now.timeIntervalSince1970 >= Double(at)
+            let day = OrderLiveClock.appointmentDay(at, now: now)
+            let word = day == "tomorrow" ? LiveWords.pick(en, "غداً", "tomorrow") : LiveWords.pick(en, "اليوم", "today")
+            let title = passed || day == nil ? LiveWords.pick(en, "موعد التوصيل", "Delivery time") : LiveWords.pick(en, "يصلك \(word)", "Arrives \(word)")
             let clock = clockText(at, english: en)
-            let short = clock.split(separator: " ").first.map(String.init) ?? clock
-            return LivePatternSummary(pattern: .approvalPath, hero: clock, title: LiveWords.pick(en, "يصلك \(day)", "Arrives \(day)"),
+            let short = clock24(at)   // 24-hour in the island: no AM/PM to drop
+            return LivePatternSummary(pattern: .approvalPath, hero: clock, title: title,
                                       footnote: s.headline, compactValue: short, tone: .calm, progress: steps(s))
         case .track:
             switch s.kind {

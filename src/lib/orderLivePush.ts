@@ -52,6 +52,9 @@ export function planOrderLivePush(order: any | undefined | null, language: unkno
   if (isDeletedOrder(order)) return removedOrderPush(language);
   const state = orderLiveState(order, others, english, options);
   if (isFinishedOrderKind(state.kind)) return { event: 'end', state: { ...state, others: 0 } };
+  // A share collection whose time passed does not sit on screen until the 8 hour cap: the card ends (with a short linger, see
+  // `liveActivityAps`). If the order is paid afterwards its stage changes and the app or the next start brings its card back.
+  if (state.zone === 'over' && state.stage === 'qatya') return { event: 'end', state: { ...state, others: 0 } };
   return { event: 'update', state };
 }
 
@@ -227,6 +230,8 @@ export const LIVE_ACTIVITY_MAX_MS = 8 * 60 * 60 * 1000;
 export const LIVE_DELIVERED_LINGER_S = 15 * 60;
 /** The share collection's card goes stale this long after its time, if nothing newer reached it. */
 export const QATYA_STALE_GRACE_S = 10;
+/** How long the «time is up» card stays after it ended (the server may still be about to sweep the order). */
+export const QATYA_OVER_LINGER_S = 10 * 60;
 
 /** Higher wins the Dynamic Island and the top of the Lock Screen when several cards are up. */
 export function liveRelevance(state: Pick<OrderLiveState, 'stage'> & Partial<Pick<OrderLiveState, 'zone'>>): number {
@@ -271,7 +276,8 @@ export function decideLivePush(record: LivePushRecord, plan: OrderLivePush, hash
   // No alert for a card whose stage was never recorded: the person has just seen it in the app. Entering the last quarter
   // hour of a share collection is the only change inside one stage that makes a sound, and only once (`near` never repeats).
   const stageAlert = record.lastStage && record.lastStage !== stage ? liveAlert(stage, plan.state.english) : undefined;
-  const zoneAlert = record.lastStage && stage === 'qatya' && zone === 'near' && (record.lastZone ?? null) !== 'near' && plan.event === 'update'
+  // One sound only for who it concerns: not for a person whose own share is already paid.
+  const zoneAlert = record.lastStage && stage === 'qatya' && zone === 'near' && (record.lastZone ?? null) !== 'near' && plan.event === 'update' && plan.state.myShare !== 'paid'
     ? liveAlert(stage, plan.state.english, 'near') : undefined;
   const alert = stageAlert ?? zoneAlert;
   return { priority: important ? 10 : 5, heartbeat: false, ...(alert ? { alert } : {}) };
@@ -285,7 +291,7 @@ export function nextLiveWake(endsAtSeconds: Array<number | undefined>, nowMs: nu
   let next: number | undefined;
   for (const endsAt of endsAtSeconds) {
     if (endsAt === undefined || !Number.isFinite(endsAt)) continue;
-    for (const at of [endsAt * 1000 - QATYA_NEAR_MS, endsAt * 1000 + 5000]) {
+    for (const at of [endsAt * 1000 - QATYA_NEAR_MS + 1000, endsAt * 1000 + 5000]) {
       if (at > nowMs + 2000 && (next === undefined || at < next)) next = at;
     }
   }
@@ -306,7 +312,7 @@ export function liveActivityAps(
   const timestamp = Math.floor((options.now ?? Date.now()) / 1000);
   const aps: Record<string, unknown> = { timestamp, event, 'content-state': state };
   if (event === 'end') {
-    aps['dismissal-date'] = timestamp + (state.kind === 'delivered' ? LIVE_DELIVERED_LINGER_S : 0);
+    aps['dismissal-date'] = timestamp + (state.kind === 'delivered' ? LIVE_DELIVERED_LINGER_S : state.zone === 'over' ? QATYA_OVER_LINGER_S : 0);
   } else {
     // A card that counts down to a time goes «possibly old» at that time, so the system never leaves a frozen 0:00 on screen.
     const normalStale = timestamp + LIVE_STALE_AFTER_MS / 1000;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
 import {
   QATYA_NEAR_MS,
   QATYA_WINDOW_MS,
@@ -10,6 +11,7 @@ import {
   qatyaZone,
 } from '../native/orderStatus';
 import {
+  QATYA_OVER_LINGER_S,
   QATYA_STALE_GRACE_S,
   decideLivePush,
   liveActivityAps,
@@ -84,10 +86,18 @@ describe('order Live Activity moments: the share countdown', () => {
     expect(decideLivePush(record, nearPlan, hash(nearPlan.state), NOW)).toMatchObject({ priority: 10, alert: { title: 'باقي ربع ساعة على القطّية' } });
     // Already told: no second sound, and the changes after it are silent priority 5.
     expect(decideLivePush({ ...record, lastZone: 'near' }, nearPlan, 'new', NOW)).toEqual({ priority: 5, heartbeat: false });
-    // The time passing rewrites the card silently at priority 5.
+    // Someone whose own share is paid hears nothing: one sound only for who it concerns.
+    const paidPlan = planOrderLivePush(qatya(80 * 60_000, { splitPayments: [{ status: 'paid', phone: '12345678' }] }), 'ar', 0, { now: NOW, viewer: (p) => p === '12345678' })!;
+    expect(paidPlan.state.myShare).toBe('paid');
+    expect(decideLivePush(record, paidPlan, 'new', NOW)!.alert).toBeUndefined();
+    // The time passing ends the card (it must not sit on «time is up» for hours), with a short linger and no alert.
     const overPlan = planOrderLivePush(qatya(100 * 60_000), 'ar', 0, { now: NOW })!;
     expect(overPlan.state.zone).toBe('over');
-    expect(decideLivePush({ ...record, lastZone: 'near' }, overPlan, 'new', NOW)).toEqual({ priority: 5, heartbeat: false });
+    expect(overPlan.event).toBe('end');
+    expect(decideLivePush({ ...record, lastZone: 'near' }, overPlan, 'new', NOW)!.alert).toBeUndefined();
+    const endAps = liveActivityAps('end', overPlan.state, { now: NOW });
+    expect(endAps['dismissal-date']).toBe(Math.floor(NOW / 1000) + QATYA_OVER_LINGER_S);
+    expect(QATYA_OVER_LINGER_S).toBeLessThanOrEqual(15 * 60);
     // A card whose stage was never recorded (the person has just seen it in the app) gets no alert.
     expect(decideLivePush({ lastPushHash: 'h', lastPushAt: new Date(NOW).toISOString(), createdAt: iso(60_000) }, nearPlan, 'new', NOW)!.alert).toBeUndefined();
     expect(farPlan.state.zone).toBeUndefined();
@@ -97,12 +107,13 @@ describe('order Live Activity moments: the share countdown', () => {
 describe('order Live Activity moments: the wake chain', () => {
   const end = Math.floor(NOW / 1000) + 3600;
   it('books the next boundary only: fifteen minutes before, then a few seconds after', () => {
-    expect(nextLiveWake([end], NOW)).toBe(end * 1000 - QATYA_NEAR_MS);
-    expect(nextLiveWake([end], end * 1000 - QATYA_NEAR_MS)).toBe(end * 1000 + 5000);
+    // A second of padding so the run lands inside the last quarter hour, not on its edge.
+    expect(nextLiveWake([end], NOW)).toBe(end * 1000 - QATYA_NEAR_MS + 1000);
+    expect(nextLiveWake([end], end * 1000 - QATYA_NEAR_MS + 1000)).toBe(end * 1000 + 5000);
     expect(nextLiveWake([end], end * 1000 + 5000)).toBeUndefined();
   });
   it('takes the earliest of several and ignores cards with no time', () => {
-    expect(nextLiveWake([undefined, end + 7200, end, NaN], NOW)).toBe(end * 1000 - QATYA_NEAR_MS);
+    expect(nextLiveWake([undefined, end + 7200, end, NaN], NOW)).toBe(end * 1000 - QATYA_NEAR_MS + 1000);
     expect(nextLiveWake([], NOW)).toBeUndefined();
     expect(nextLiveWake([undefined], NOW)).toBeUndefined();
   });
@@ -114,6 +125,18 @@ describe('order Live Activity moments: one card per person', () => {
     expect(mayStartRemoteCard([{ orderId: 'a', active: true }], 'a')).toBe(true);
     expect(mayStartRemoteCard([{ orderId: 'a', active: true }], 'b')).toBe(false);
     expect(mayStartRemoteCard([{ orderId: 'a', active: false }], 'b')).toBe(true);
+  });
+});
+
+describe('order Live Activity moments: server rules read from the code', () => {
+  const server = fs.readFileSync('server.ts', 'utf8');
+  it('counts the share window from createdAt only, like the server expiry', () => {
+    expect(orderLiveState({ id: 'q', status: 'قيد تجميع القطية', date: iso(5 * 60_000) }, 0, false, { now: NOW }).endsAt).toBeUndefined();
+  });
+  it('the one-card gate reads only active cards, and a deferred start sends no «payment received»', () => {
+    expect(server).toMatch(/collection\("orderLiveActivities"\)\.where\("phoneHash", "==", [^\n]*\.where\("active", "==", true\)/);
+    expect(server).toContain('orderLiveDeferred.delete(waitKey)');
+    expect(server).toMatch(/\.\.\.\(deferred \? \{\} : \{ alert:/);
   });
 });
 

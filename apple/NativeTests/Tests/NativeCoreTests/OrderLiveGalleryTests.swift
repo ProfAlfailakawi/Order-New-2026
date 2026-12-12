@@ -40,7 +40,7 @@ enum OrderGalleryCatalog {
                                                  splits: "[{\"status\":\"paid\"},{\"status\":\"paid\"},{\"status\":\"paid\"},{\"status\":\"pending\"}]"), english: en) }),
         ("qatya-near-plus2", false, { en in state(order(kind: "qatya", text: en ? "Collecting shares" : "قيد تجميع القطية", live: "{\"endsAt\":\(at(600))}"), others: 2, english: en) }),
         ("qatya-over", false, { en in state(order(kind: "qatya", text: en ? "Collecting shares" : "قيد تجميع القطية", live: "{\"endsAt\":\(at(-120))}"), english: en) }),
-        ("qatya-stale", true, { en in state(order(kind: "qatya", text: en ? "Collecting shares" : "قيد تجميع القطية", live: "{\"endsAt\":\(at(-7200))}"), english: en) }),
+        ("qatya-stale", true, { en in state(order(kind: "qatya", text: en ? "Collecting shares" : "قيد تجميع القطية", live: "{\"endsAt\":\(at(-300))}"), english: en) }),
         ("lottery-waiting", false, { en in state(order(kind: "qatya", text: en ? "The draw" : "القرعة", live: "{\"lottery\":\"waiting\",\"joined\":4}"), english: en) }),
         ("lottery-ready", false, { en in state(order(kind: "qatya", text: en ? "The draw" : "القرعة", live: "{\"lottery\":\"ready\",\"joined\":4}"), english: en) }),
         ("appointment-today", false, { en in state(order(kind: "paid", text: en ? "Paid" : "تم الدفع بنجاح", steps: road, live: "{\"appointmentAt\":\(at(5400))}"), english: en) }),

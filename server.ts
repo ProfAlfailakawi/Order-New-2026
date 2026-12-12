@@ -1801,9 +1801,12 @@ async function dispatchOrderLiveStarts(orders: any[], invoices: any[] | null, co
         const entry = doc.data();
         if (Date.now() - Number(entry.updatedAt || 0) > START_TOKEN_TTL_MS) { await doc.ref.delete(); return; }
         // One card per person: while another order's card is up for this phone, this one waits (it is the «+1» on that card).
-        const up = await adminDb!.collection("orderLiveActivities").where("phoneHash", "==", String(entry.phoneHash || "")).limit(5).get();
+        const up = await adminDb!.collection("orderLiveActivities").where("phoneHash", "==", String(entry.phoneHash || "")).where("active", "==", true).limit(20).get();
         const sameDevice = up.docs.map((card) => card.data()).filter((card) => !card.deviceId || card.deviceId === String(entry.deviceId || doc.id));
-        if (!mayStartRemoteCard(sameDevice, orderId)) return;
+        const waitKey = `${entry.deviceId || doc.id}:${orderId}`;
+        if (!mayStartRemoteCard(sameDevice, orderId)) { if (orderLiveDeferred.size > 2000) orderLiveDeferred.clear(); orderLiveDeferred.add(waitKey); return; }
+        // A start that waited behind another card is not «payment received» any more when it finally goes out: no alert.
+        const deferred = orderLiveDeferred.delete(waitKey);
         const english = entry.language === "en";
         const state = orderLiveState(order, otherActiveOrders(active.get(String(entry.phoneHash)), orderId), english);
         if (contact) state.contact = contact;
@@ -1811,7 +1814,7 @@ async function dispatchOrderLiveStarts(orders: any[], invoices: any[] | null, co
           () => sendActivityKitPush(String(entry.token || ""), liveActivityAps("start", state, {
             identity: { ref: orderReference(order).slice(0, 24), orderId },
             pushToken: Number(entry.os) >= 18,
-            alert: english ? { title: "Payment received", body: "Follow your order from here." } : { title: "وصلنا الدفع", body: "تابع طلبك من هنا." },
+            ...(deferred ? {} : { alert: english ? { title: "Payment received", body: "Follow your order from here." } : { title: "وصلنا الدفع", body: "تابع طلبك من هنا." } }),
           }), 10));
         if (!result) return;
         if (result.dead) await doc.ref.delete();
@@ -1826,6 +1829,8 @@ async function dispatchOrderLiveStarts(orders: any[], invoices: any[] | null, co
 // (no minute polling, no always-on CPU). Without the two variables nothing is booked.
 let orderLiveHeartbeatBooked = 0;
 let orderLiveWakeBooked = 0;
+/** Remote starts that waited behind another card on the same device (this instance only). */
+const orderLiveDeferred = new Set<string>();
 /** One Cloud Task on the heartbeat queue at `at` (ms). A name per instant: booking the same instant twice is answered 409 and is fine. */
 async function bookOrderLiveTask(at: number, name: string): Promise<boolean> {
   const queue = process.env.LIVE_HEARTBEAT_QUEUE;

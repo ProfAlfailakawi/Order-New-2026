@@ -64,7 +64,9 @@ enum OrderLiveMoments {
     static func candidates(_ orders: [OOrder], english: Bool, now: Date) -> [OrderLiveCandidate] {
         OOrders.sorted(orders).enumerated().compactMap { index, order in
             guard OOrders.isActive(order), !order.id.isEmpty else { return nil }
-            let state = OrderLiveBuild.state(for: order, others: 0, english: english, now: now)
+            var state = OrderLiveBuild.state(for: order, others: 0, english: english, now: now)
+            // A share collection ended more than ten minutes ago is the plain order card again (the server ends its countdown card).
+            if let endsAt = state.endsAt, now.timeIntervalSince1970 > Double(endsAt) + 600 { state.endsAt = nil; state.zone = nil }
             let p = priority(of: state)
             let moment = state.moment
             return OrderLiveCandidate(

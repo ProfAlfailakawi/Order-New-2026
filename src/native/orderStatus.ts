@@ -190,7 +190,8 @@ export function orderLiveMoment(order: any, view: OrderStatusView, viewer?: (pho
       moment.joined = joined;
       return moment;
     }
-    const created = parseTime(order?.createdAt || order?.date);
+    // Only `createdAt`: it is what the server's expiry reads, so the card never counts down for an order the server will not expire.
+    const created = parseTime(order?.createdAt);
     if (Number.isFinite(created)) moment.endsAt = Math.floor((created + QATYA_WINDOW_MS) / 1000);
     if (viewer) {
       const mine = safeSplits(order).find((sp: any) => sp?.phone && viewer(String(sp.phone)));
