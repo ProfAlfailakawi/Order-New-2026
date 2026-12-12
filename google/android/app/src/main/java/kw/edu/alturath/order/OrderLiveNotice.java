@@ -11,6 +11,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.app.PendingIntent;
+import android.app.Notification;
 import android.util.Log;
 import androidx.core.app.NotificationChannelCompat;
 import androidx.core.app.NotificationCompat;
@@ -156,7 +157,7 @@ final class OrderLiveNotice {
         Intent hide = new Intent(context, OrderLiveHideReceiver.class).putExtra(OrderLiveHideReceiver.ORDER_ID, card.orderId);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         String line = OrderLiveLogic.line(card);
-        NotificationCompat notificationForLockScreen = new NotificationCompat.Builder(context, CHANNEL)
+        Notification notificationForLockScreen = new NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher_foreground)
             .setContentTitle(card.english ? "Order update" : "تحديث الطلب")
             .setContentText(card.english ? "You have an update" : "لديك تحديث")
