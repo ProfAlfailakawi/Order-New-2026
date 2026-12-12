@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { manifestOf } from '../../apple/LiveActivityKit/verify.mjs';
 
 // LiveActivityKit is copied byte for byte into every app (apple/LiveActivityKit/README.md).
@@ -27,5 +30,144 @@ describe('LiveActivityKit has not drifted', () => {
       if (!file.endsWith('.swift')) continue;
       expect(fs.readFileSync(`apple/LiveActivityKit/${file}`, 'utf8'), file).not.toMatch(/Order(Live|Palette|Link|Config|Native)|alturath/);
     }
+  });
+});
+
+// The calm charter (apple/LiveActivityKit/CALM.md): the rules are pure, and the settings page themes through the app.
+describe('LiveActivityKit calm charter', () => {
+  const read = (f: string) => fs.readFileSync(`apple/LiveActivityKit/Sources/${f}`, 'utf8');
+  it('keeps the rule files free of ActivityKit and of the network', () => {
+    for (const f of ['LiveKitCalm.swift', 'LiveKitCalmState.swift']) {
+      expect(read(f), f).not.toMatch(/import (ActivityKit|WidgetKit|UIKit|AppKit)|URLSession/);
+    }
+  });
+  it('builds the settings page from system colours and symbols only, with no logo or fixed colour', () => {
+    // Comments are removed first so a word in a comment cannot hide or trigger a match.
+    const view = read('LiveKitControlCenter.swift').replace(/\/\/.*$/gm, '');
+    expect(view).not.toMatch(/\bColor\b|\bUIColor\b|\bNSColor\b|#colorLiteral|UIImage|NSImage|Image\((?!systemName:)/);
+    expect(view).not.toMatch(/\.(red|blue|green|orange|yellow|purple|pink|black|white|gray|brown|indigo|teal|mint|cyan)\b/);
+    expect(view).toMatch(/foregroundStyle\(\.secondary\)/);
+  });
+  it('lets no app project adopt the new sources by accident: no Xcode project under apple/ lists them', () => {
+    const found: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory() && !['node_modules', 'Pods', '.build', 'DerivedData'].includes(e.name)) walk(p);
+        else if (e.isFile() && e.name === 'project.pbxproj') found.push(p);
+      }
+    };
+    walk('apple');
+    expect(found.length).toBeGreaterThan(0);
+    for (const f of found) expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/LiveKitCalm|LiveKitControlCenter/);
+  });
+});
+
+describe('sync-live-activity-kit', () => {
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, stdio: 'pipe' });
+  const makeRepo = (branch = 'feature') => {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'kit-sync-'));
+    git(repo, 'init', '-q', '-b', branch);
+    fs.writeFileSync(path.join(repo, 'README'), 'x');
+    git(repo, 'add', '.');
+    git(repo, 'commit', '-q', '-m', 'init');
+    return repo;
+  };
+  const commitAll = (repo: string) => {
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'more');
+  };
+  const kit = (repo: string) => path.join(repo, 'apple/LiveActivityKit');
+  const load = () => import('../../scripts/sync-live-activity-kit.mjs');
+  const cleanup: string[] = [];
+  const tmp = (repo: string) => (cleanup.push(repo), repo);
+  afterEach(() => {
+    for (const d of cleanup.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+  });
+
+  it('copies the kit byte for byte, removes strays and emptied folders, and compare sees a change', async () => {
+    const { sync, compare, SOURCE } = await load();
+    const repo = tmp(makeRepo());
+    fs.mkdirSync(path.join(kit(repo), 'Sources/Gone/Deeper'), { recursive: true });
+    fs.writeFileSync(path.join(kit(repo), 'Sources/Gone/Deeper/Old.swift'), 'stray');
+    fs.writeFileSync(path.join(kit(repo), 'Sources/LiveKitCore.swift'), 'edited');
+    commitAll(repo);
+    expect(compare(SOURCE, kit(repo)).length).toBeGreaterThan(0);
+    expect(sync(SOURCE, repo)).toEqual([]);
+    expect(compare(SOURCE, kit(repo))).toEqual([]);
+    expect(fs.existsSync(path.join(kit(repo), 'Sources/Gone'))).toBe(false);
+    expect(manifestOf(kit(repo))).toBe(manifestOf('apple/LiveActivityKit'));
+    expect(fs.readFileSync(path.join(kit(repo), 'MANIFEST.sha256'), 'utf8')).toBe(fs.readFileSync('apple/LiveActivityKit/MANIFEST.sha256', 'utf8'));
+    fs.appendFileSync(path.join(kit(repo), 'README.md'), 'x');
+    expect(compare(SOURCE, kit(repo))).toEqual(['differs README.md']);
+  });
+
+  it('never follows a symbolic link: a linked folder inside the kit is removed, what it points to survives', async () => {
+    const { sync, compare, SOURCE } = await load();
+    const repo = tmp(makeRepo());
+    const outside = tmp(fs.mkdtempSync(path.join(os.tmpdir(), 'kit-outside-')));
+    fs.writeFileSync(path.join(outside, 'precious.txt'), 'keep');
+    fs.writeFileSync(path.join(outside, 'LiveKitCore.swift'), 'outside file');
+    fs.mkdirSync(path.join(kit(repo), 'Sources'), { recursive: true });
+    fs.symlinkSync(outside, path.join(kit(repo), 'Sources/dirlink'));
+    fs.symlinkSync(path.join(outside, 'LiveKitCore.swift'), path.join(kit(repo), 'Sources/LiveKitCore.swift'));
+    commitAll(repo);
+    expect(compare(SOURCE, kit(repo))).toContain('extra Sources/dirlink');
+    expect(fs.readFileSync(path.join(outside, 'precious.txt'), 'utf8')).toBe('keep');
+    expect(sync(SOURCE, repo)).toEqual([]);
+    expect(fs.readFileSync(path.join(outside, 'precious.txt'), 'utf8')).toBe('keep');
+    expect(fs.readFileSync(path.join(outside, 'LiveKitCore.swift'), 'utf8')).toBe('outside file');
+    expect(fs.lstatSync(path.join(kit(repo), 'Sources/dirlink', '..')).isDirectory()).toBe(true);
+    expect(fs.existsSync(path.join(kit(repo), 'Sources/dirlink'))).toBe(false);
+    expect(fs.lstatSync(path.join(kit(repo), 'Sources/LiveKitCore.swift')).isSymbolicLink()).toBe(false);
+  });
+
+  it('writes nothing through a linked sub-folder that the kit itself needs', async () => {
+    const { sync, SOURCE } = await load();
+    const repo = tmp(makeRepo());
+    const outside = tmp(fs.mkdtempSync(path.join(os.tmpdir(), 'kit-outside-')));
+    fs.mkdirSync(path.join(kit(repo)), { recursive: true });
+    fs.symlinkSync(outside, path.join(kit(repo), 'Sources'));
+    commitAll(repo);
+    expect(sync(SOURCE, repo)).toEqual([]);
+    expect(fs.readdirSync(outside)).toEqual([]);
+    expect(fs.lstatSync(path.join(kit(repo), 'Sources')).isDirectory()).toBe(true);
+  });
+
+  it('refuses a kit folder or parent that is a symbolic link, or a repository that is not a git checkout', async () => {
+    const { sync, SOURCE } = await load();
+    const outside = tmp(fs.mkdtempSync(path.join(os.tmpdir(), 'kit-outside-')));
+    fs.writeFileSync(path.join(outside, 'precious.txt'), 'keep');
+    const a = tmp(makeRepo());
+    fs.mkdirSync(path.join(a, 'apple'));
+    fs.symlinkSync(outside, path.join(a, 'apple/LiveActivityKit'));
+    commitAll(a);
+    expect(() => sync(SOURCE, a)).toThrow(/symbolic link/);
+    const b = tmp(makeRepo());
+    fs.symlinkSync(outside, path.join(b, 'apple'));
+    commitAll(b);
+    expect(() => sync(SOURCE, b)).toThrow(/symbolic link/);
+    expect(fs.readdirSync(outside)).toEqual(['precious.txt']);
+    const dir = tmp(fs.mkdtempSync(path.join(os.tmpdir(), 'kit-sync-')));
+    expect(() => sync(SOURCE, dir)).toThrow(/not a git checkout/);
+    expect(() => sync(SOURCE, path.resolve(SOURCE, '../..'))).toThrow(/the destination is the source/);
+  });
+
+  it('refuses main and master, and uncommitted changes in the kit folder, unless forced', async () => {
+    const { sync, SOURCE } = await load();
+    const main = tmp(makeRepo('main'));
+    expect(() => sync(SOURCE, main)).toThrow(/on main/);
+    expect(fs.existsSync(kit(main))).toBe(false);
+    expect(sync(SOURCE, main, { force: true })).toEqual([]);
+    const master = tmp(makeRepo('master'));
+    expect(() => sync(SOURCE, master)).toThrow(/on master/);
+    const dirty = tmp(makeRepo());
+    fs.mkdirSync(kit(dirty), { recursive: true });
+    fs.writeFileSync(path.join(kit(dirty), 'mine.txt'), 'uncommitted');
+    expect(() => sync(SOURCE, dirty)).toThrow(/uncommitted/);
+    expect(fs.existsSync(path.join(kit(dirty), 'mine.txt'))).toBe(true);
+    expect(sync(SOURCE, dirty, { force: true })).toEqual([]);
+    expect(fs.existsSync(path.join(kit(dirty), 'mine.txt'))).toBe(false);
   });
 });
