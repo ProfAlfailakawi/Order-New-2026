@@ -379,3 +379,26 @@ describe('order Live Activity: an order that has really left the data', () => {
     expect(dispatch.indexOf('if (!missing.end) return;')).toBeLessThan(dispatch.indexOf('plan = removedOrderPush(entry.language);'));
   });
 });
+
+describe('order Live Activity: the app side cannot be wiped by an empty or cached reading, or confuse two orders', () => {
+  const controller = fs.readFileSync('apple/ios/App/App/Screens/OrderLiveController.swift', 'utf8');
+  const companion = fs.readFileSync('apple/ios/App/App/Screens/OrderCompanion.swift', 'utf8');
+  const data = fs.readFileSync('apple/ios/App/App/Screens/OrderData.swift', 'utf8');
+
+  it('an empty list leaves the card and its registration alone', () => {
+    expect(controller).toMatch(/guard !orders\.isEmpty else \{ return \}/);
+    expect(companion).toContain('forgetOrders(keepLiveActivity: true)');
+    expect(companion).toContain('OrderLiveBuild.canSync(orders: orders, fresh: fresh)');
+  });
+
+  it('a reading from the offline cache does not move the card', () => {
+    expect(data).toMatch(/case \.loaded\(_, false, _\) = track\.state/);
+    expect(data).toContain('fresh: fresh');
+  });
+
+  it('the card is keyed by the order id, because the short number is only the last four characters', () => {
+    expect(controller).toContain('OrderLiveBuild.key(attributes.identity)');
+    expect(controller).toContain('desired: now?.id');
+    expect(controller).not.toMatch(/desired: now\?\.ref/);
+  });
+});

@@ -84,13 +84,15 @@ final class OrderLive {
     func sync(orders: [OOrder], english: Bool) {
         #if canImport(ActivityKit)
         guard #available(iOS 16.2, *) else { return }
+        // An empty list never clears the card or its registration (see OrderLiveBuild.canSync).
+        guard !orders.isEmpty else { return }
         let kit = host.kit
         guard kit.enabled else { kit.endAll(); return }
         let phone = OrderNative.shared.phone ?? ""
         let known = defaults.string(forKey: Key.phone)
         // A different person: nothing of the last one stays.
         if let known, phone != known { forget() }
-        var now: (id: String, ref: String, state: OrderLiveState)?
+        var now: (id: String, ref: String, state: OrderLiveState)?   // the card's key is the order's id: `ref` is only its last four characters
         if phone.count == 8 {
             defaults.set(phone, forKey: Key.phone)
             defaults.set(english, forKey: Key.english)
@@ -98,13 +100,13 @@ final class OrderLive {
             now = OrderLiveBuild.active(orders, english: english)
         }
         // The person pressed «إخفاء» for this order: no card, and no more server pushes for it, until another order.
-        if let ref = now?.ref, LiveHide.isHidden(key: ref, stored: defaults.string(forKey: Key.hidden)) { now = nil }
+        if now != nil, LiveHide.isHidden(key: now?.id ?? "", stored: defaults.string(forKey: Key.hidden)) { now = nil }
 
-        let plan = LiveReconcile.plan(kit.cards(), desired: now?.ref)
+        let plan = LiveReconcile.plan(kit.cards(), desired: now?.id)
         for id in plan.forget { kit.unregister(id) }
         for id in plan.end {
             let card = kit.activity(id)
-            let last = card.flatMap { OrderLiveBuild.finished(ref: $0.attributes.identity.ref, in: orders, english: english) }
+            let last = card.flatMap { OrderLiveBuild.finished(ref: $0.attributes.identity.ref, orderId: $0.attributes.identity.orderId, in: orders, english: english) }
             kit.end(card, final: last, linger: last?.lingerAfterEnd ?? 0)
         }
         if let now {
@@ -137,9 +139,11 @@ final class OrderLive {
         #if canImport(ActivityKit)
         guard #available(iOS 16.2, *) else { return }
         let kit = host.kit
-        defaults.set(ref, forKey: Key.hidden)
+        let cards = kit.activities.filter { $0.attributes.identity.ref == ref }
+        // Remembered by the order's id, so another order that shares the short number is not hidden with it.
+        defaults.set(cards.first.map { OrderLiveBuild.key($0.attributes.identity) } ?? ref, forKey: Key.hidden)
         var waits: [Task<Void, Never>] = []
-        for card in kit.activities where card.attributes.identity.ref == ref {
+        for card in cards {
             if let wait = kit.end(card) { waits.append(wait) }
         }
         for wait in waits { await wait.value }
@@ -170,7 +174,7 @@ final class OrderLive {
                 "os": String(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)]
     }
 
-    fileprivate func swiped(ref: String) { defaults.set(ref, forKey: Key.hidden) }
+    fileprivate func swiped(key: String) { defaults.set(key, forKey: Key.hidden) }
     #endif
 }
 
@@ -188,7 +192,7 @@ final class OrderLiveHost: LiveHost {
                          prefix: "order.live"),
         transport: LiveTransport(baseURL: OrderConfig.baseURL))
 
-    func liveKey(_ attributes: OrderLiveAttributes) -> String { attributes.identity.ref }
+    func liveKey(_ attributes: OrderLiveAttributes) -> String { OrderLiveBuild.key(attributes.identity) }
 
     func registration(_ activity: Activity<OrderLiveAttributes>, token: String) -> [String: String]? {
         OrderLive.shared.registrationBody(ref: activity.attributes.identity.ref, orderID: activity.attributes.identity.orderId,
@@ -197,6 +201,6 @@ final class OrderLiveHost: LiveHost {
 
     func startRegistration(token: String) -> [String: String]? { OrderLive.shared.startBody(token: token) }
 
-    func dismissedByPerson(key: String) { OrderLive.shared.swiped(ref: key) }
+    func dismissedByPerson(key: String) { OrderLive.shared.swiped(key: key) }
 }
 #endif
