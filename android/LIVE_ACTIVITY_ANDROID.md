@@ -7,3 +7,5 @@ The lock screen public version contains only “Order update / You have an updat
 Rollback: disable the server's live-state response for this client or ship the prior Android build. No FCM sender or server deployment is introduced here.
 
 Android SDK/device, FCM delivery, Doze and Android 16 promotion still require CI and device validation.
+
+An active order notice expires after 30 minutes without a fresh reading, so Doze or an outage does not leave an old state indefinitely.

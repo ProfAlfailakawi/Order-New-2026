@@ -178,7 +178,9 @@ final class OrderLiveNotice {
             builder.setAutoCancel(true).setTimeoutAfter(15 * 60 * 1000L);
         } else {
             // Android 16 Live Updates where the system grants it; an ordinary ongoing notification elsewhere.
-            builder.setProgress(100, OrderLiveLogic.progress(card), false).setRequestPromotedOngoing(true);
+            builder.setProgress(100, OrderLiveLogic.progress(card), false)
+                .setRequestPromotedOngoing(true)
+                .setTimeoutAfter(30 * 60 * 1000L);
         }
         try {
             manager.notify(ID, builder.build());
