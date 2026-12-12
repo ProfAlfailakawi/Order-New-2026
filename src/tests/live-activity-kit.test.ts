@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -169,5 +169,27 @@ describe('sync-live-activity-kit', () => {
     expect(fs.existsSync(path.join(kit(dirty), 'mine.txt'))).toBe(true);
     expect(sync(SOURCE, dirty, { force: true })).toEqual([]);
     expect(fs.existsSync(path.join(kit(dirty), 'mine.txt'))).toBe(false);
+  });
+});
+
+// The shared patterns (apple/LiveActivityKit/PATTERNS.md): pure models, and views that carry no logo, sound or payment control.
+describe('LiveActivityKit shared patterns', () => {
+  const strip = (f: string) => fs.readFileSync(`apple/LiveActivityKit/Sources/${f}`, 'utf8').replace(/\/\/.*$/gm, '');
+  it('keeps the pattern models free of UI, ActivityKit, the network, sound and payment words', () => {
+    const models = strip('LiveKitPatterns.swift');
+    expect(models).not.toMatch(/import (ActivityKit|WidgetKit|UIKit|AppKit|SwiftUI|AVFoundation|AppIntents)|URLSession|AVAudio|AVSpeech/);
+    expect(models).not.toMatch(/\b(pay|payment|price|amount|loyalty|checkout|cart|settle)/i);
+  });
+  it('draws with SF Symbols only: no image, no logo, no sound, no link and no payment control in the views', () => {
+    const views = strip('LiveKitPatternViews.swift');
+    expect(views).not.toMatch(/UIImage|NSImage|Image\((?!systemName:)|Asset|Bundle|AppIcon|Logo/i);
+    expect(views).not.toMatch(/AVFoundation|AVAudio|AVSpeech|Button\(|Link\(|openURL|URLSession|\bpay\b|payment|loyalty|price|amount|\bcart\b|checkout/i);
+    expect(views).not.toMatch(/import (ActivityKit|WidgetKit|UIKit|AppKit)/);
+  });
+  it('is not listed in any Xcode project yet (adopted per app, later)', () => {
+    // `git grep` exits 1 when nothing matches, which is the wanted answer.
+    const run = spawnSync('git', ['grep', '-l', 'LiveKitPattern', '--', '*.pbxproj', '*.xcodeproj', 'apple-release'], { encoding: 'utf8' });
+    expect(run.status).toBe(1);
+    expect(run.stdout.trim()).toBe('');
   });
 });
