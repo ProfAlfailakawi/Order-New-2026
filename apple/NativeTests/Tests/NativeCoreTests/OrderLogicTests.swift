@@ -441,6 +441,34 @@ final class OrderLogicTests: XCTestCase {
         XCTAssertEqual(OrderLiveState(headline: "", kind: "waiting", stepLabel: "", done: 0, total: 0, others: 0, english: false).progress, 0)
     }
 
+    func testLiveActivityKeyIsTheOrderIdSoTwoOrdersWithTheSameShortNumberStayApart() throws {
+        // Two orders whose short numbers are the same (the number is only the last four characters of the id).
+        let t = try decode(OTrackPayload.self, #"""
+        {"orders":[
+          {"id":"A-1234","ref":"ORD-1234","createdAt":"2026-12-01T10:00:00Z","status":{"text":"تم التوصيل","kind":"delivered"}},
+          {"id":"B-1234","ref":"ORD-1234","createdAt":"2026-12-02T10:00:00Z","status":{"text":"قيد التحضير","kind":"waiting"}}]}
+        """#)
+        let live = try XCTUnwrap(OrderLiveBuild.active(t.orders, english: false))
+        XCTAssertEqual(live.id, "B-1234")
+        let a = OrderLiveIdentity(ref: "ORD-1234", orderId: "A-1234"), b = OrderLiveIdentity(ref: "ORD-1234", orderId: "B-1234")
+        XCTAssertNotEqual(OrderLiveBuild.key(a), OrderLiveBuild.key(b))
+        XCTAssertEqual(OrderLiveBuild.key(OrderLiveIdentity(ref: "ORD-1234")), "ORD-1234")
+        XCTAssertEqual(OrderLiveBuild.key(OrderLiveIdentity(ref: "ORD-1234", orderId: "")), "ORD-1234")
+        // The delivered one is found by its id, not by the number the other order shares.
+        XCTAssertEqual(try XCTUnwrap(OrderLiveBuild.finished(ref: "ORD-1234", orderId: "A-1234", in: t.orders, english: false)).headline, "تم التوصيل")
+        XCTAssertNil(OrderLiveBuild.finished(ref: "ORD-1234", orderId: "B-1234", in: t.orders, english: false))
+        // A card from an older build (no id) still finds its order by number.
+        XCTAssertNotNil(OrderLiveBuild.finished(ref: "ORD-1234", in: try decode(OTrackPayload.self, #"{"orders":[{"id":"A-1234","ref":"ORD-1234","status":{"kind":"delivered"}}]}"#).orders, english: false))
+    }
+
+    func testOnlyAFreshNonEmptyReadingMayMoveTheLiveActivity() throws {
+        let some = try decode(OTrackPayload.self, #"{"orders":[{"id":"B","ref":"8","status":{"kind":"waiting"}}]}"#).orders
+        XCTAssertTrue(OrderLiveBuild.canSync(orders: some, fresh: true))
+        XCTAssertFalse(OrderLiveBuild.canSync(orders: some, fresh: false))   // from the offline cache
+        XCTAssertFalse(OrderLiveBuild.canSync(orders: [], fresh: true))      // an empty list must not clear the card
+        XCTAssertFalse(OrderLiveBuild.canSync(orders: [], fresh: false))
+    }
+
     func testWidgetLinksNameOnlyKnownDestinations() {
         XCTAssertEqual(OrderLink.destination(from: URL(string: "alturath://open/track")!), "track")
         XCTAssertNil(OrderLink.destination(from: URL(string: "https://x.test/open/track")!))

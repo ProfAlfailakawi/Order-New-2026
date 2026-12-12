@@ -64,7 +64,12 @@ final class OrderData: ObservableObject {
             try await native.api.get("/native/track", query: ["phone": phone], as: OTrackPayload.self)
         }
         // The widget and Spotlight show the person's OWN orders only: a lookup of another number never reaches them.
-        if phone == native.phone, let orders = track.value?.orders { OrderCompanion.shared.update(orders: orders, english: native.english) }
+        // `fresh`: a reading shown from the offline cache must not move the card back over a newer push.
+        if phone == native.phone, let orders = track.value?.orders {
+            var fresh = false
+            if case .loaded(_, false, _) = track.state { fresh = true }
+            OrderCompanion.shared.update(orders: orders, english: native.english, fresh: fresh)
+        }
     }
 
     func loadProfile(phone: String, force: Bool = false) async {

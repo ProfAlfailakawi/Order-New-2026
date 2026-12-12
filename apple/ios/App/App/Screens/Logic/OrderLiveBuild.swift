@@ -12,10 +12,24 @@ enum OrderLiveBuild {
     }
 
     /// The last word on an order that was being followed (delivered, cancelled or failed); nil while it is still on its way or unknown.
-    static func finished(ref: String, in orders: [OOrder], english: Bool) -> OrderLiveState? {
-        guard let o = orders.first(where: { reference($0) == ref }), !OOrders.isActive(o) else { return nil }
+    /// The order's id names it when the card knows it: the short number (`ref`) is only its last four characters and two orders can share it.
+    static func finished(ref: String, orderId: String? = nil, in orders: [OOrder], english: Bool) -> OrderLiveState? {
+        let found: OOrder?
+        if let orderId, !orderId.isEmpty { found = orders.first { $0.id == orderId } }
+        else { found = orders.first { reference($0) == ref } }
+        guard let o = found, !OOrders.isActive(o) else { return nil }
         return state(for: o, others: 0, english: english)
     }
+
+    /// What tells one card from another: the order's id (the short number can repeat between two orders), else the short number.
+    static func key(_ identity: OrderLiveIdentity) -> String {
+        if let id = identity.orderId, !id.isEmpty { return id }
+        return identity.ref
+    }
+
+    /// Only a fresh, non-empty reading of the person's own orders may move the card. An empty list is how a failed or partial
+    /// answer looks, and a reading from the offline cache can be older than the push the card already holds.
+    static func canSync(orders: [OOrder], fresh: Bool) -> Bool { fresh && !orders.isEmpty }
 
     static func reference(_ o: OOrder) -> String { String((o.ref.isEmpty ? o.invoiceId : o.ref).prefix(24)) }
 
