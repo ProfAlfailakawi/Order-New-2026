@@ -92,6 +92,24 @@ The customer-facing ordering site for Al-Turath (مطبخ التراث): menu, c
 - Test suites in [src/tests/](src/tests/), e.g. [payment-verification](src/tests/payment-verification.test.ts), [price-calculation](src/tests/price-calculation.test.ts), [security-hardening](src/tests/security-hardening.test.ts), [review-2026-10-28](src/tests/review-2026-10-28.test.ts) (customer-data leak fixes), [store-availability](src/tests/store-availability.test.ts), [kuwait-address](src/tests/kuwait-address.test.ts), [audit](src/tests/audit.test.ts), [duo-audit](src/tests/duo-audit.test.ts).
 - [scripts/ai-order-service.test.ts](scripts/ai-order-service.test.ts) is a separate script (`npx tsx scripts/ai-order-service.test.ts`) and is **not** part of `npm test` or CI.
 
+## Notification privacy
+
+Regular pushes carry words only: no names, typed messages, amounts or order/invoice numbers. The text is chosen on the server from the event type in [src/lib/pushPrivacy.ts](src/lib/pushPrivacy.ts), never from the data; the detail stays in the app after opening (the Diwaniya inbox keeps its full text behind the phone login). Ids, routes, `thread-id`, tags and dedupe keys are unchanged. Live Activity alerts are a separate path ([src/lib/orderLivePush.ts](src/lib/orderLivePush.ts) `liveAlert`) and are already generic. Tests: [src/tests/push-privacy.test.ts](src/tests/push-privacy.test.ts).
+
+| Push | Audience | Arabic (title / body) | English |
+|---|---|---|---|
+| `payment_paid`, `invoice_paid` | owner | ✅ وصلت دفعة جديدة / افتح اللوحة. | not sent (owner is Arabic) |
+| `qatia_completed` | owner | ✅ اكتملت قطية / افتح اللوحة. | not sent |
+| `payment_failed`, `invoice_payment_failed` | owner | ❌ تعذّرت عملية دفع / افتح اللوحة. | not sent |
+| `join_request` | squad owner | طلب انضمام بانتظارك / افتح التطبيق للمراجعة. | A join request is waiting / Open the app to review. |
+| `presence_in` | squad | وصل أحد الربع / افتح الديوانية. | Someone has arrived / Open the diwaniya. |
+| `wobble_alert` | squad | نداء جديد في ديوانيتك / افتح الديوانية. | New call in your diwaniya / Open the diwaniya. |
+| `qatya_request` | squad | قطيتك جاهزة / دش وحدد قطيتك. | Your share is ready / Open to choose your share. |
+| `roulette_result` | squad | ظهرت نتيجة الوهق / افتح الطلب. | The roulette result is in / Open the order. |
+| any other type | - | لديك تحديث جديد في الديوانية / افتح التطبيق. | You have a new update in the diwaniya / Open the app. |
+
+Diwaniya push tokens do not store a language yet, so Diwaniya pushes go out in Arabic; the English column is ready for when they do.
+
 ## Deployment
 
 - **Frontend (Firebase Hosting)** has two routes:
