@@ -20,12 +20,15 @@ final class OrderLiveContractTests: XCTestCase {
     }
 
     func testEveryServerFieldIsReadAndTheAppBuildsTheSameState() throws {
-        let cases = try XCTUnwrap(fixture()["cases"] as? [[String: Any]])
-        XCTAssertGreaterThanOrEqual(cases.count, 18)
+        let fixture = try fixture()
+        let cases = try XCTUnwrap(fixture["cases"] as? [[String: Any]])
+        XCTAssertGreaterThanOrEqual(cases.count, 34)
+        // The server built every state at this moment; so does the app (the zone and the appointment's day depend on it).
+        let now = Date(timeIntervalSince1970: try XCTUnwrap(fixture["now"] as? Double))
         for raw in cases {
             let c = try decode(Case.self, raw)
             try assertNothingLost(OrderLiveState.self, try XCTUnwrap(raw["state"]), c.name)
-            XCTAssertEqual(OrderLiveBuild.state(for: c.order, others: 1, english: c.language == "en"), c.state, c.name)
+            XCTAssertEqual(OrderLiveBuild.state(for: c.order, others: 1, english: c.language == "en", now: now), c.state, c.name)
         }
     }
 

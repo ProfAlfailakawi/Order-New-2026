@@ -398,7 +398,7 @@ describe('order Live Activity: the app side cannot be wiped by an empty or cache
 
   it('the card is keyed by the order id, because the short number is only the last four characters', () => {
     expect(controller).toContain('OrderLiveBuild.key(attributes.identity)');
-    expect(controller).toContain('desired: now?.id');
-    expect(controller).not.toMatch(/desired: now\?\.ref/);
+    expect(controller).toContain('desired: choice?.id');
+    expect(controller).not.toMatch(/desired: (now|choice)\?\.ref/);
   });
 });

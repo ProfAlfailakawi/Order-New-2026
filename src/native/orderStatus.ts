@@ -127,7 +127,102 @@ export type OrderLiveState = {
   sharesTotal?: number;
   /** رقم المطعم إن كان مسجّلاً في إعدادات المتجر فقط. */
   contact?: string;
+  /** القطّية الجارية: متى ينتهي وقتها (ثوانٍ منذ 1970). لا مبلغ ولا اسم. */
+  endsAt?: number;
+  /** `near` في آخر ربع ساعة، `over` بعد أن مضى الوقت ولم تتغيّر حالة الطلب بعد. */
+  zone?: 'near' | 'over';
+  /** القرعة: بانتظار المنضمّين، أو ظهرت النتيجة. بلا اسم من خسر. */
+  lottery?: 'waiting' | 'ready';
+  /** كم انضمّ للقرعة (عدد فقط). */
+  joined?: number;
+  /** حصة صاحب الجهاز في القطّية: دُفعت أم لا (متابعة فقط، بلا مبلغ). */
+  myShare?: 'paid' | 'unpaid';
+  /** موعد التوصيل الذي ضبطته الإدارة (ثوانٍ منذ 1970)، ويومه بتوقيت الكويت. */
+  appointmentAt?: number;
+  appointmentDay?: 'today' | 'tomorrow';
 };
+
+// MARK: - لحظات الطلب (القطّية، القرعة، موعد التوصيل): متابعة فقط، من حقول الطلب المخزّنة
+
+/**
+ * وقت القطّية: أقصر المهلتين في الخادم (server.ts: 90 دقيقة عند أي طلب تتبّع، و120 دقيقة في المهمة الخلفية).
+ * العدّاد لا يَعد بأكثر مما قد يحدث فعلاً، فيبلغ الصفر قبل الإلغاء لا بعده.
+ */
+export const QATYA_WINDOW_MS = 90 * 60 * 1000;
+/** آخر ربع ساعة: اللحظة الحاسمة الوحيدة في بطاقة القطّية. */
+export const QATYA_NEAR_MS = 15 * 60 * 1000;
+/** موعد التوصيل يبقى معروضاً بعد حلوله حتى هذا الحد، ثم يسكت. */
+export const APPOINTMENT_GRACE_MS = 2 * 60 * 60 * 1000;
+const KUWAIT_OFFSET_MS = 3 * 60 * 60 * 1000;
+
+/** ما تأخذه البطاقة من الطلب الخام، بلا زمن حاضر: يُحسب منه `zone` واليوم لاحقاً بساعة واحدة. */
+export type OrderLiveMoment = {
+  endsAt?: number;
+  lottery?: 'waiting' | 'ready';
+  joined?: number;
+  myShare?: 'paid' | 'unpaid';
+  appointmentAt?: number;
+};
+
+const parseTime = (value: unknown) => {
+  const at = typeof value === 'number' ? value : Date.parse(String(value || ''));
+  return Number.isFinite(at) ? at : NaN;
+};
+
+/** «2026-12-12» و«19:30» بتوقيت الكويت (بلا توقيت صيفي). فارغ أو غير صالح: لا موعد. */
+export function appointmentSeconds(order: any): number | undefined {
+  const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(order?.deliveryDate || '').trim());
+  const time = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(order?.deliveryTime || '').trim());
+  if (!date || !time) return undefined;
+  const at = Date.UTC(+date[1], +date[2] - 1, +date[3], +time[1], +time[2]) - KUWAIT_OFFSET_MS;
+  return Number.isFinite(at) ? Math.floor(at / 1000) : undefined;
+}
+
+/**
+ * @param viewer true لرقم المشارك الذي تُبنى له البطاقة (يُعرف به صاحب الحصة). بدونه لا سطر «حصتك».
+ */
+export function orderLiveMoment(order: any, view: OrderStatusView, viewer?: (phone: string) => boolean): OrderLiveMoment {
+  const moment: OrderLiveMoment = {};
+  if (view.kind === 'qatya') {
+    if (String(order?.splitType || '') === 'roulette') {
+      const joined = Array.isArray(order?.splitParticipants) ? order.splitParticipants.length : 0;
+      moment.lottery = order?.rouletteLoser ? 'ready' : 'waiting';
+      moment.joined = joined;
+      return moment;
+    }
+    const created = parseTime(order?.createdAt || order?.date);
+    if (Number.isFinite(created)) moment.endsAt = Math.floor((created + QATYA_WINDOW_MS) / 1000);
+    if (viewer) {
+      const mine = safeSplits(order).find((sp: any) => sp?.phone && viewer(String(sp.phone)));
+      if (mine) moment.myShare = mine.status === 'paid' ? 'paid' : 'unpaid';
+    }
+    return moment;
+  }
+  const stage = liveStage(view);
+  if (stage === 'paid' || stage === 'preparing' || stage === 'onTheWay') {
+    const appointment = appointmentSeconds(order);
+    if (appointment !== undefined) moment.appointmentAt = appointment;
+  }
+  return moment;
+}
+
+/** `near` / `over` للقطّية؛ بلا قيمة بعيداً عن الموعد. */
+export function qatyaZone(endsAt: number | undefined, nowMs: number): 'near' | 'over' | undefined {
+  if (endsAt === undefined) return undefined;
+  const left = endsAt * 1000 - nowMs;
+  if (left < 1000) return 'over';
+  return left <= QATYA_NEAR_MS ? 'near' : undefined;
+}
+
+/** يوم الموعد بتوقيت الكويت، أو لا شيء إن مضى بأكثر من مهلته أو كان بعد غد (لا يُعرض). */
+export function appointmentDay(appointmentAt: number | undefined, nowMs: number): 'today' | 'tomorrow' | undefined {
+  if (appointmentAt === undefined) return undefined;
+  const at = appointmentAt * 1000;
+  if (nowMs - at > APPOINTMENT_GRACE_MS) return undefined;
+  const dayOf = (ms: number) => Math.floor((ms + KUWAIT_OFFSET_MS) / 86_400_000);
+  const diff = dayOf(at) - dayOf(nowMs);
+  return diff <= 0 ? 'today' : diff === 1 ? 'tomorrow' : undefined;
+}
 
 /** مرآة `OrderBriefing.fallback(kind:english:)`: تُستعمل فقط إن خلا نص الحالة. */
 const liveFallback = (kind: StatusKind, english: boolean) => {
@@ -179,7 +274,9 @@ export function liveStage(view: OrderStatusView): OrderLiveStage {
 }
 
 /** مرآة `OrderLiveBuild.state(for:others:english:)`: العنوان نص الصفحة، والخطوة هي الخطوة الجارية. */
-export function orderLiveState(order: any, others: number, english: boolean): OrderLiveState {
+export type LiveStateOptions = { viewer?: (phone: string) => boolean; now?: number };
+
+export function orderLiveState(order: any, others: number, english: boolean, options: LiveStateOptions = {}): OrderLiveState {
   const view = orderStatusView(order);
   const words = view.text.trim();
   const stage = liveStage(view);
@@ -208,5 +305,16 @@ export function orderLiveState(order: any, others: number, english: boolean): Or
     state.sharesPaid = splits.filter((sp: any) => sp?.status === 'paid').length;
     state.sharesTotal = splits.length;
   }
+  const moment = orderLiveMoment(order, view, options.viewer);
+  const nowMs = options.now ?? Date.now();
+  if (moment.endsAt !== undefined) {
+    state.endsAt = moment.endsAt;
+    const zone = qatyaZone(moment.endsAt, nowMs);
+    if (zone) state.zone = zone;
+  }
+  if (moment.lottery) { state.lottery = moment.lottery; state.joined = moment.joined ?? 0; }
+  if (moment.myShare) state.myShare = moment.myShare;
+  const day = appointmentDay(moment.appointmentAt, nowMs);
+  if (moment.appointmentAt !== undefined && day) { state.appointmentAt = moment.appointmentAt; state.appointmentDay = day; }
   return state;
 }

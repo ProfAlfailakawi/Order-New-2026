@@ -132,7 +132,17 @@ describe('order Live Activity: contract with Swift', () => {
     ['delivered', { status: 'تم التوصيل' }],
     ['cancelled', { status: 'ملغي' }],
     ['failed', { status: 'فشل في عملية الدفع' }],
+    // Phase 7 moments (kept after the originals: the aps cases below index into the list above).
+    ['qatyaNear', { status: 'قيد تجميع القطية', createdAt: iso(80 * 60_000), splitPayments: [{ status: 'paid', phone: '+965 1234 5678' }, { status: 'pending', phone: '99999999' }] }],
+    ['qatyaFar', { status: 'قيد تجميع القطية', createdAt: iso(10 * 60_000), splitPayments: [{ status: 'pending', phone: '12345678' }] }],
+    ['qatyaOver', { status: 'قيد تجميع القطية', createdAt: iso(100 * 60_000) }],
+    ['lotteryWaiting', { status: 'قيد تجميع القطية', splitType: 'roulette', splitParticipants: [{}, {}, {}] }],
+    ['lotteryReady', { status: 'قيد تجميع القطية', splitType: 'roulette', splitParticipants: [{}, {}, {}, {}], rouletteLoser: 'x' }],
+    ['appointmentToday', { status: 'تم الدفع بنجاح', deliveryDate: '2026-12-11', deliveryTime: '19:30' }],
+    ['appointmentTomorrow', { status: 'قيد التجهيز', deliveryDate: '2026-12-12', deliveryTime: '10:00' }],
+    ['appointmentLater', { status: 'قيد التجهيز', deliveryDate: '2026-12-20', deliveryTime: '10:00' }],
   ];
+  const viewer = (phone: string) => clean(phone) === '12345678';
 
   it('matches the committed fixture', () => {
     const cases = samples.flatMap(([name, raw]) => ['ar', 'en'].map((language) => {
@@ -140,12 +150,14 @@ describe('order Live Activity: contract with Swift', () => {
       return {
         name: `${name}-${language}`,
         language,
-        order: slimOrder(order, orderStatusText),
-        state: orderLiveState(order, 1, language === 'en'),
+        order: slimOrder(order, orderStatusText, viewer),
+        state: orderLiveState(order, 1, language === 'en', { now: NOW, viewer }),
       };
     }));
     const state = { ...cases[2].state, contact: '+96550000000' };
     const contract = {
+      // The moment the states were built at: the Swift test builds its own with the same clock.
+      now: Math.floor(NOW / 1000),
       cases,
       aps: {
         start: liveActivityAps('start', state, { now: NOW, identity: { ref: 'ORD-1042', orderId: 'id-paid' }, pushToken: true, alert: { title: 't', body: 'b' } }),
