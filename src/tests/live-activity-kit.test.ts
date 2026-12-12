@@ -183,12 +183,12 @@ describe('LiveActivityKit shared patterns', () => {
   it('draws with SF Symbols only: no image, no logo, no sound, no link and no payment control in the views', () => {
     const views = strip('LiveKitPatternViews.swift');
     expect(views).not.toMatch(/UIImage|NSImage|Image\((?!systemName:)|Asset|Bundle|AppIcon|Logo/i);
-    expect(views).not.toMatch(/AVFoundation|AVAudio|AVSpeech|Button\(|Link\(|openURL|URLSession|\bpay\b|payment|loyalty/i);
+    expect(views).not.toMatch(/AVFoundation|AVAudio|AVSpeech|Button\(|Link\(|openURL|URLSession|\bpay\b|payment|loyalty|price|amount|\bcart\b|checkout/i);
     expect(views).not.toMatch(/import (ActivityKit|WidgetKit|UIKit|AppKit)/);
   });
   it('is not listed in any Xcode project yet (adopted per app, later)', () => {
     // `git grep` exits 1 when nothing matches, which is the wanted answer.
-    const run = spawnSync('git', ['grep', '-l', 'LiveKitPatterns', '--', '*.pbxproj', '*.xcodeproj', 'apple-release'], { encoding: 'utf8' });
+    const run = spawnSync('git', ['grep', '-l', 'LiveKitPattern', '--', '*.pbxproj', '*.xcodeproj', 'apple-release'], { encoding: 'utf8' });
     expect(run.status).toBe(1);
     expect(run.stdout.trim()).toBe('');
   });

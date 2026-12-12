@@ -12,13 +12,13 @@ LIVE_GALLERY_DIR=<scratch folder> ~/.appstoreconnect/rel/heavy.sh swift test --f
 open <scratch folder>/index.html
 ```
 
-It writes `<pattern>-<state>/<surface>-<light|dark>-<ar|en>.png` (2x) and one `index.html` contact sheet, and nothing else
+It writes `<pattern>-<state>/<surface>-<light|dark>-<ar|en>.png` (2x), plus `<surface>-light-<ar|en>-<ax1|ax3>.png` for the accessibility text sizes, and one `index.html` contact sheet, and nothing else
 outside that folder. Without `LIVE_GALLERY_DIR` the writing test is skipped. A smoke test that renders every state on every
 surface in both languages, checks each picture is a real, non-blank PNG, and that Arabic and English differ, runs in every
 `swift test`.
 
 ## What a catalog entry is
-`LiveGalleryEntry(pattern:state:make:)`; `make(surface, english)` returns the card. The catalog already covers the six patterns that
+`LiveGalleryEntry(pattern:state:make:)`; `make(surface, english)` returns the bare card; `LiveGalleryChrome.framed` adds the picture frame (size, background, language, appearance, text size). The catalog already covers the six patterns that
 have a view, with example themes for all nine progress shapes. The example colours and symbols are for the gallery only.
 
 ## How an app PR attaches its gallery

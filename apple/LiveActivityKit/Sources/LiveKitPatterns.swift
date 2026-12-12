@@ -93,6 +93,13 @@ struct LivePatternSummary: Equatable, Sendable {
     var chip: String?
     /// The number is old (rule 13): drawn dimmed and never as current.
     var isOld: Bool = false
+    /// One word for the state a colour or a shape shows («عاجل», «Near»), so it is not carried by colour alone.
+    var stateWord: String?
+
+    /// The card as one sentence, for VoiceOver: title, hero, state, footnote, chip. Shapes and symbols add nothing to it.
+    func spoken(english: Bool) -> String {
+        [title, hero, stateWord, footnote, chip].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: english ? ", " : "، ")
+    }
 
     func withChip(from pick: LivePick, english: Bool) -> LivePatternSummary {
         var copy = self
@@ -391,7 +398,8 @@ extension LiveQueue: LivePatternModel {
         return LivePatternSummary(
             pattern: .queue, hero: "\(count)", title: LiveWords.pick(english, "بانتظارك", "Waiting for you"),
             footnote: footnote, compactValue: "\(count)", tone: old ? .muted : heat.tone,
-            progress: LiveProgressData(heat: heat, active: !old), isOld: old)
+            progress: LiveProgressData(heat: heat, active: !old), isOld: old,
+            stateWord: old ? nil : (heat == .hot ? LiveWords.pick(english, "عاجل", "Urgent") : (heat == .warm ? LiveWords.pick(english, "يطول انتظاره", "Waiting longer") : nil)))
     }
 }
 
@@ -505,7 +513,7 @@ struct LiveDeadline: Equatable, Sendable {
         guard let target else { return nil }
         switch zone(now: now) {
         case .comfortable: return target.addingTimeInterval(-max(0, policy.nearWithin))
-        case .near: return target
+        case .near: return target.addingTimeInterval(-0.5)   // the display flips to «past due» when under one second is left
         case .overdue: return nil
         }
     }
@@ -523,7 +531,8 @@ extension LiveDeadline: LivePatternModel {
             let text = LiveFormat.remaining(left, english: english) ?? ""
             if let f = progress.fraction { progress.fraction = 1 - f }   // a draining gauge shows what is left
             return LivePatternSummary(pattern: .deadline, hero: text, title: LiveWords.pick(english, "باقي", "Left"), footnote: nil,
-                                      compactValue: LiveFormat.remainingShort(left, english: english) ?? "", tone: zone.tone, progress: progress)
+                                      compactValue: LiveFormat.remainingShort(left, english: english) ?? "", tone: zone.tone, progress: progress,
+                                      stateWord: zone == .near ? LiveWords.pick(english, "قريب", "Near") : nil)
         case .reached:
             progress.fraction = 0
             progress.markFraction = progress.markFraction == nil ? nil : 1
@@ -625,10 +634,29 @@ struct LiveAudio: Equatable, Sendable {
         let left = duration - currentPosition(now: now)
         return left >= 1 ? left : nil
     }
+
+    /// The item has played to its end (a known length, less than a second left). The card says so; it never jumps back to the full length.
+    func isFinished(now: Date) -> Bool {
+        guard let duration, duration.isFinite, duration >= 1 else { return false }
+        return remaining(now: now) == nil
+    }
+
+    /// Playing, but nobody said when `position` was true: the card cannot move it on honestly, so it shows no time at all
+    /// (a frozen number would look current). An app that plays must pass `positionAsOf`.
+    var positionIsUnknown: Bool { isPlaying && positionAsOf == nil }
 }
 
 extension LiveAudio: LivePatternModel {
     func summary(now: Date, english: Bool) -> LivePatternSummary {
+        if positionIsUnknown {
+            return LivePatternSummary(pattern: .audio, hero: "—", title: title ?? LiveWords.pick(english, "يعمل", "Playing"), footnote: nil,
+                                      compactValue: "—", tone: .muted, progress: LiveProgressData(active: false), isOld: true)
+        }
+        if isFinished(now: now) {
+            return LivePatternSummary(pattern: .audio, hero: LiveWords.pick(english, "انتهى", "Finished"), title: title, footnote: nil,
+                                      compactValue: "", compactGlyph: "checkmark", tone: .done,
+                                      progress: LiveProgressData(fraction: 1, active: false))
+        }
         let pos = currentPosition(now: now)
         let fraction = duration.flatMap { $0 > 0 ? pos / $0 : nil }
         let progress = LiveProgressData(fraction: fraction, active: isPlaying)
@@ -690,8 +718,11 @@ enum LiveHandoff {
 /// A broadcast channel, one per group (a committee). Its id is a static label, never a person's id or name.
 struct LiveBroadcastChannel: Equatable, Sendable {
     let id: String
-    init?(_ raw: String) {
+    /// `allowed`: the channels the app registered. When given, any other id is refused: the shape check alone lets a plain word
+    /// that happens to be a name through.
+    init?(_ raw: String, allowed: Set<String>? = nil) {
         guard let clean = LiveMetrics.cleanKind(raw) else { return nil }
+        if let allowed, !allowed.contains(clean) { return nil }
         id = clean
     }
 }
@@ -717,18 +748,27 @@ struct LiveBroadcastGate: Codable, Equatable, Sendable {
             if sequence == last { return .skip(.duplicate) }
             if sequence < last { return .skip(.older) }
         }
-        if let at = lastSentAt[channel.id], now.timeIntervalSince(at) < minInterval {
-            return .skip(.tooSoon(retryAt: at.addingTimeInterval(minInterval)))
+        if let stored = lastSentAt[channel.id] {
+            let at = min(stored, now)   // a time in the future (clock skew) counts as now: the wait is never longer than `minInterval`
+            if now.timeIntervalSince(at) < minInterval { return .skip(.tooSoon(retryAt: at.addingTimeInterval(minInterval))) }
         }
         return .send
     }
 
+    /// Records a batch that went out. When the table is full the channel that sent least recently is forgotten, so the newest
+    /// channel is always remembered (the gate never fails open: a channel it cannot remember would be sent twice).
+    /// Returns true when an older channel was forgotten to make room.
     @discardableResult
     mutating func recordSent(channel: LiveBroadcastChannel, sequence: Int, now: Date) -> Bool {
-        guard lastSequence[channel.id] != nil || lastSequence.count < Self.maxChannels else { return false }
+        var evicted = false
+        if lastSequence[channel.id] == nil, lastSequence.count >= Self.maxChannels {
+            let oldest = lastSentAt.min { ($0.value, $0.key) < ($1.value, $1.key) }?.key
+                ?? lastSequence.keys.sorted().first
+            if let oldest { lastSequence[oldest] = nil; lastSentAt[oldest] = nil; evicted = true }
+        }
         lastSequence[channel.id] = max(sequence, lastSequence[channel.id] ?? sequence)
         lastSentAt[channel.id] = now
-        return true
+        return evicted
     }
 
     /// Splits a recipient list into batches no larger than `maximum` (a platform or cost limit the app knows). Keeps order, drops

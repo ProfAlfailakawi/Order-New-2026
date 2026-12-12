@@ -200,7 +200,8 @@ final class LiveKitPatternsTests: XCTestCase {
         XCTAssertEqual(far.zone(now: t0), .comfortable)
         XCTAssertEqual(far.nextZoneChange(now: t0), at(2 * 86_400))
         XCTAssertEqual(d.zone(now: t0), .near, "10 hours is inside 24 hours")
-        XCTAssertEqual(d.nextZoneChange(now: t0), at(10 * 3600))
+        XCTAssertEqual(d.nextZoneChange(now: t0), at(10 * 3600 - 0.5), "the display flips when under a second is left")
+        XCTAssertEqual(d.zone(now: at(10 * 3600 - 0.5)), .overdue)
         XCTAssertEqual(d.zone(now: at(10 * 3600)), .overdue)
         XCTAssertNil(d.nextZoneChange(now: at(10 * 3600 + 1)))
         XCTAssertEqual(d.mustRewriteBy(), at(10 * 3600 + 5))
@@ -300,6 +301,33 @@ final class LiveKitPatternsTests: XCTestCase {
         XCTAssertEqual(LiveAudio(position: 0, isPlaying: false).summary(now: t0, english: true).hero, "0:00", "elapsed time is not a frozen countdown")
     }
 
+    func testAudioFinishesInsteadOfJumpingBackToTheFullLength() {
+        let done = LiveAudio(title: "T", position: 299.5, duration: 300, isPlaying: true, positionAsOf: t0)
+        XCTAssertTrue(done.isFinished(now: t0))
+        let s = done.summary(now: t0, english: true)
+        XCTAssertEqual(s.hero, "Finished"); XCTAssertEqual(s.compactGlyph, "checkmark"); XCTAssertEqual(s.tone, .done)
+        XCTAssertEqual(LiveAudio(position: 400, duration: 300, isPlaying: false).summary(now: t0, english: false).hero, "انتهى")
+        XCTAssertFalse(LiveAudio(position: 10, duration: 300, isPlaying: false).isFinished(now: t0))
+        XCTAssertFalse(LiveAudio(position: 10, isPlaying: false).isFinished(now: t0), "an unknown length never finishes")
+        XCTAssertFalse(LiveAudio(position: 0, duration: 0.5, isPlaying: false).isFinished(now: t0))
+    }
+
+    func testAudioPlayingWithoutATimestampShowsNoTime() {
+        let a = LiveAudio(position: 100, duration: 300, isPlaying: true, positionAsOf: nil)
+        XCTAssertTrue(a.positionIsUnknown)
+        let s = a.summary(now: t0, english: true)
+        XCTAssertEqual(s.hero, "—"); XCTAssertTrue(s.isOld)
+        XCTAssertFalse(LiveAudio(position: 100, duration: 300, isPlaying: false).positionIsUnknown, "paused: the position is true")
+    }
+
+    func testTheSpokenSentenceHasTheHeroTheStateAndNothingElse() {
+        let q = LiveQueue(count: 9, oldestSince: at(-47 * 60)).summary(now: t0, english: true).withChip(from: LivePriorityEngine.pick([
+            LiveCandidate(key: "a", kind: "x", priority: .needsYou), LiveCandidate(key: "b", kind: "x", priority: .followOnly)]), english: true)
+        XCTAssertEqual(q.spoken(english: true), "Waiting for you, 9, Urgent, Oldest 47 min, +1 more")
+        XCTAssertEqual(LiveDeadline(target: at(5 * 3600)).summary(now: t0, english: false).spoken(english: false), "باقي، 5س 0د، قريب")
+        XCTAssertEqual(LiveLongJob(stages: ["a"], isReady: true).summary(now: t0, english: true).spoken(english: true), "Ready")
+    }
+
     // MARK: (7) handoff to the widget
 
     func testHandoffReloadsTheWidgetWhenTheFinalCardLeaves() {
@@ -340,7 +368,7 @@ final class LiveKitPatternsTests: XCTestCase {
         let ch = try XCTUnwrap(LiveBroadcastChannel("committee.4"))
         var gate = LiveBroadcastGate()
         XCTAssertEqual(gate.decide(channel: ch, sequence: 1, now: t0), .send)
-        XCTAssertTrue(gate.recordSent(channel: ch, sequence: 1, now: t0))
+        gate.recordSent(channel: ch, sequence: 1, now: t0)
         XCTAssertEqual(gate.decide(channel: ch, sequence: 1, now: at(60)), .skip(.duplicate))
         XCTAssertEqual(gate.decide(channel: ch, sequence: 0, now: at(60)), .skip(.older))
         XCTAssertEqual(gate.decide(channel: ch, sequence: 2, now: at(2)), .skip(.tooSoon(retryAt: at(5))))
@@ -355,13 +383,32 @@ final class LiveKitPatternsTests: XCTestCase {
         XCTAssertEqual(copy, gate)
     }
 
-    func testBroadcastGateIsBounded() throws {
+    func testBroadcastGateIsBoundedAndNeverFailsOpen() throws {
         var gate = LiveBroadcastGate()
         for i in 0..<LiveBroadcastGate.maxChannels {
-            XCTAssertTrue(gate.recordSent(channel: try XCTUnwrap(LiveBroadcastChannel("c.\(i)x")), sequence: 1, now: t0))
+            XCTAssertFalse(gate.recordSent(channel: try XCTUnwrap(LiveBroadcastChannel("c.\(i)x")), sequence: 1, now: at(Double(i))), "room: nothing forgotten")
         }
-        XCTAssertFalse(gate.recordSent(channel: try XCTUnwrap(LiveBroadcastChannel("one.more")), sequence: 1, now: t0))
-        XCTAssertTrue(gate.recordSent(channel: try XCTUnwrap(LiveBroadcastChannel("c.0x")), sequence: 2, now: t0), "a known channel still updates")
+        // the 65th channel is remembered, and the one that sent least recently (c.0x) is forgotten
+        let extra = try XCTUnwrap(LiveBroadcastChannel("one.more"))
+        XCTAssertTrue(gate.recordSent(channel: extra, sequence: 1, now: at(1000)))
+        XCTAssertEqual(gate.decide(channel: extra, sequence: 1, now: at(2000)), .skip(.duplicate), "the newest channel is never sent twice")
+        XCTAssertEqual(gate.decide(channel: try XCTUnwrap(LiveBroadcastChannel("c.1x")), sequence: 1, now: at(2000)), .skip(.duplicate))
+        XCTAssertEqual(gate.decide(channel: try XCTUnwrap(LiveBroadcastChannel("c.0x")), sequence: 1, now: at(2000)), .send, "only the oldest was forgotten")
+        XCTAssertFalse(gate.recordSent(channel: try XCTUnwrap(LiveBroadcastChannel("c.1x")), sequence: 2, now: at(2001)), "a known channel evicts nothing")
+    }
+
+    func testBroadcastClockSkewCannotPushTheRetryFarOut() throws {
+        let ch = try XCTUnwrap(LiveBroadcastChannel("committee.4"))
+        var gate = LiveBroadcastGate()
+        gate.recordSent(channel: ch, sequence: 1, now: at(100_000))   // a clock that was a day ahead
+        XCTAssertEqual(gate.decide(channel: ch, sequence: 2, now: t0), .skip(.tooSoon(retryAt: at(5))))
+    }
+
+    func testBroadcastChannelCanBeLimitedToTheRegisteredOnes() {
+        XCTAssertNotNil(LiveBroadcastChannel("committee.4", allowed: ["committee.4"]))
+        XCTAssertNil(LiveBroadcastChannel("committee.5", allowed: ["committee.4"]))
+        XCTAssertNil(LiveBroadcastChannel("ahmad", allowed: ["committee.4"]))
+        XCTAssertNotNil(LiveBroadcastChannel("ahmad"), "the shape check alone cannot know a name: apps register their channels")
     }
 
     func testBroadcastBatches() {

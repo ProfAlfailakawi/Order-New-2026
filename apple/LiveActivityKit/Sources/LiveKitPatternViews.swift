@@ -90,19 +90,55 @@ enum LiveSurface: String, CaseIterable, Sendable {
     }
 }
 
+// MARK: - Compact and minimal island: separate regions, because ActivityKit supplies them separately
+
+/// The compact island's leading region: the app's symbol. No words.
+struct LiveCompactLeading: View {
+    let summary: LivePatternSummary
+    let theme: LiveTheme
+    var body: some View {
+        Image(systemName: theme.symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(theme.color(summary.tone))
+    }
+}
+
+/// The compact island's trailing region: one value (or one glyph for done and overdue). No words.
+struct LiveCompactTrailing: View {
+    let summary: LivePatternSummary
+    let theme: LiveTheme
+    var body: some View {
+        if let glyph = summary.compactGlyph {
+            Image(systemName: glyph).font(.system(size: 16, weight: .bold)).foregroundStyle(theme.color(summary.tone))
+        } else {
+            Text(verbatim: summary.compactValue)
+                .font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(theme.color(summary.tone))
+                .lineLimit(1).minimumScaleFactor(0.6).monospacedDigit()
+        }
+    }
+}
+
+/// The minimal island (two activities share it): one thing.
+struct LiveMinimal: View {
+    let summary: LivePatternSummary
+    let theme: LiveTheme
+    var body: some View {
+        Image(systemName: summary.compactGlyph ?? theme.symbol).font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(theme.color(summary.tone))
+    }
+}
+
 // MARK: - The one renderer
 
-/// Draws a `LivePatternSummary` on a surface. `accessory` is the action slot (the queue's button, the audio controls); it is
-/// shown only where there is room: Lock Screen, expanded island and stand.
+/// Draws a `LivePatternSummary` for a surface. It has no frame, background or forced environment of its own: it takes the width the
+/// system gives the region, follows the layout direction and colour scheme of its environment (the app or the gallery sets them),
+/// and caps text at the first accessibility size. For the island's compact and minimal regions use `LiveCompactLeading`,
+/// `LiveCompactTrailing` and `LiveMinimal`; `.compact` and `.minimal` here only compose them for previews.
+/// `accessory` is the action slot, shown on the Lock Screen, expanded island and stand only.
 struct LivePatternView<Accessory: View>: View {
     let summary: LivePatternSummary
     let theme: LiveTheme
     let surface: LiveSurface
     let english: Bool
     let accessory: Accessory
-
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(summary: LivePatternSummary, theme: LiveTheme, surface: LiveSurface, english: Bool,
          @ViewBuilder accessory: () -> Accessory) {
@@ -113,60 +149,50 @@ struct LivePatternView<Accessory: View>: View {
         self.accessory = accessory()
     }
 
+    var body: some View {
+        LivePatternBody(summary: summary, theme: theme, surface: surface, accessory: accessory)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            // One sentence, not a pile of shapes and numbers.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: summary.spoken(english: english)))
+    }
+}
+
+/// The drawing. Separate from `LivePatternView` so the Dynamic Type cap applies before `@ScaledMetric` reads the size.
+struct LivePatternBody<Accessory: View>: View {
+    let summary: LivePatternSummary
+    let theme: LiveTheme
+    let surface: LiveSurface
+    let accessory: Accessory
+
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.layoutDirection) private var direction
+    /// Grows with the person's text size (up to the cap above); every font and fixed size is multiplied by it.
+    @ScaledMetric(relativeTo: .body) private var unit: CGFloat = 1
+
     private var dimmed: Bool { surface == .alwaysOn }
-    private var rtl: Bool { !english }
-    private var effectiveScheme: ColorScheme { surface.forcesDark ? .dark : scheme }
+    private var rtl: Bool { direction == .rightToLeft }
+    private var onDark: Bool { dimmed || surface.forcesDark || scheme == .dark }
     private var tint: Color { dim(theme.color(summary.tone)) }
     private func dim(_ c: Color) -> Color { dimmed ? c.opacity(0.65) : c }
-    private var primary: Color { dimmed ? Color.white.opacity(0.75) : (effectiveScheme == .dark ? .white : Color(white: 0.08)) }
-    private var secondary: Color { dimmed ? Color.white.opacity(0.5) : (effectiveScheme == .dark ? Color(white: 0.7) : Color(white: 0.35)) }
-    private var background: Color {
-        if dimmed || surface.forcesDark { return surface == .small ? Color(white: 0.09) : .black }
-        return effectiveScheme == .dark ? Color(white: 0.13) : Color(white: 0.95)
-    }
+    private var primary: Color { dimmed ? Color.white.opacity(0.75) : (surface.forcesDark ? .white : .primary) }
+    private var secondary: Color { dimmed ? Color.white.opacity(0.5) : (surface.forcesDark ? Color(white: 0.7) : .secondary) }
+    private var track: Color { secondary.opacity(0.3) }
+    private var s: CGFloat { min(unit, 1.6) }
 
     var body: some View {
-        content
-            .frame(width: surface.designSize.width, height: surface.designSize.height)
-            .background(background)
-            .environment(\.layoutDirection, english ? .leftToRight : .rightToLeft)
-            .environment(\.locale, Locale(identifier: english ? "en_US_POSIX" : "ar_KW@numbers=latn"))
-            .environment(\.colorScheme, effectiveScheme)
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-    }
-
-    @ViewBuilder private var content: some View {
         switch surface {
-        case .compact: compact
-        case .minimal: minimal
+        case .compact:
+            HStack(spacing: 0) {
+                LiveCompactLeading(summary: summary, theme: theme)
+                Spacer(minLength: 70)   // the camera sits between the two regions
+                LiveCompactTrailing(summary: summary, theme: theme)
+            }
+            .padding(.horizontal, 14)
+        case .minimal: LiveMinimal(summary: summary, theme: theme)
         case .small: small
         case .lockScreen, .expanded, .alwaysOn: full(scale: 1)
         case .stand: full(scale: 2.4)
-        }
-    }
-
-    // MARK: Compact island: an icon on one side, one value on the other, no words
-
-    private var compact: some View {
-        HStack(spacing: 0) {
-            Image(systemName: theme.symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(tint)
-            Spacer(minLength: 70)   // the camera sits between the two sides
-            value(size: 16)
-        }
-        .padding(.horizontal, 14)
-    }
-
-    private var minimal: some View {
-        Image(systemName: summary.compactGlyph ?? theme.symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(tint)
-    }
-
-    @ViewBuilder private func value(size: CGFloat) -> some View {
-        if let glyph = summary.compactGlyph {
-            Image(systemName: glyph).font(.system(size: size, weight: .bold)).foregroundStyle(tint)
-        } else {
-            Text(verbatim: summary.compactValue)
-                .font(.system(size: size, weight: .semibold, design: .rounded)).foregroundStyle(tint)
-                .lineLimit(1).minimumScaleFactor(0.6).monospacedDigit()
         }
     }
 
@@ -175,14 +201,14 @@ struct LivePatternView<Accessory: View>: View {
     private var small: some View {
         HStack(spacing: 10) {
             if theme.progress == .giantRing || theme.progress == .orbitRing {
-                LiveRingShape(style: theme.progress, data: summary.progress, color: tint, track: secondary.opacity(0.25),
+                LiveRingShape(style: theme.progress, data: summary.progress, color: tint, track: track,
                               symbol: theme.symbol, rtl: rtl, lineWidth: 6)
                     .frame(width: 52, height: 52)
             } else {
-                Image(systemName: theme.symbol).font(.system(size: 20, weight: .semibold)).foregroundStyle(tint)
+                Image(systemName: theme.symbol).font(.system(size: 20 * s, weight: .semibold)).foregroundStyle(tint)
             }
             VStack(alignment: .leading, spacing: 6) {
-                heroText(size: 28)
+                heroText(size: 28 * min(s, 1.3))
                 if !isRing { bar(height: 10) }
             }
             Spacer(minLength: 0)
@@ -193,34 +219,43 @@ struct LivePatternView<Accessory: View>: View {
     // MARK: Lock Screen, expanded island, Always-On and stand
 
     private var isRing: Bool { theme.progress == .giantRing || theme.progress == .orbitRing }
-    private var roomForSecondary: Bool { !typeSize.isAccessibilitySize }
 
+    /// The full card. When the region is too short it gives up the footnote first, then the title, never the hero or the shape.
     private func full(scale: CGFloat) -> some View {
+        ViewThatFits(in: .vertical) {
+            card(scale: scale, title: true, footnote: true)
+            card(scale: scale, title: true, footnote: false)
+            card(scale: scale, title: false, footnote: false)
+        }
+    }
+
+    private func card(scale: CGFloat, title: Bool, footnote: Bool) -> some View {
         let pad = 14 * scale
+        let text = scale * s
         let heroSize: CGFloat = surface == .stand
-            ? CGFloat(LiveStandScale.heroSize(width: Double(surface.designSize.width) - 2 * Double(pad) - 190,
-                                              height: Double(surface.designSize.height), characters: summary.hero.count, floor: 40, ceiling: 140))
-            : (surface == .expanded ? 30 : 34)
+            ? CGFloat(LiveStandScale.heroSize(width: 640 - 2 * Double(pad) - 190, height: 360, characters: summary.hero.count, floor: 40, ceiling: 140))
+            : (surface == .expanded ? 30 : 34) * min(s, 1.3)
         return VStack(alignment: .leading, spacing: 8 * scale) {
             HStack(alignment: .center, spacing: 12 * scale) {
                 lead(scale: scale)
                 VStack(alignment: .leading, spacing: 2 * scale) {
-                    if let title = summary.title {
-                        Text(verbatim: title).font(.system(size: 12 * scale, weight: .medium)).foregroundStyle(secondary).lineLimit(1)
+                    if title, let t = summary.title {
+                        Text(verbatim: t).font(.system(size: 12 * text, weight: .medium)).foregroundStyle(secondary).lineLimit(1)
                     }
                     if theme.progress != .giantRing { heroText(size: heroSize) }
-                    if roomForSecondary, let footnote = summary.footnote {
-                        Text(verbatim: footnote).font(.system(size: 11 * scale)).foregroundStyle(secondary).lineLimit(1)
+                    if footnote, let f = summary.footnote {
+                        Text(verbatim: f).font(.system(size: 11 * text)).foregroundStyle(secondary).lineLimit(1)
                     }
                 }
                 Spacer(minLength: 8 * scale)
-                if let chip = summary.chip { chipView(chip, scale: scale) }
+                if let chip = summary.chip { chipView(chip, scale: text) }
             }
             if showsBar { bar(height: 16 * scale) }
             if Accessory.self != EmptyView.self { accessory.frame(maxWidth: .infinity, alignment: .leading) }
         }
         .padding(.horizontal, pad)
         .padding(.vertical, 10 * scale)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .opacity(summary.isOld ? 0.85 : 1)
     }
 
@@ -231,21 +266,21 @@ struct LivePatternView<Accessory: View>: View {
         switch theme.progress {
         case .giantRing:
             ZStack {
-                LiveRingShape(style: .giantRing, data: summary.progress, color: tint, track: secondary.opacity(0.25),
+                LiveRingShape(style: .giantRing, data: summary.progress, color: tint, track: track,
                               symbol: theme.symbol, rtl: rtl, lineWidth: 8 * scale)
-                heroText(size: 22 * scale).padding(10 * scale)
+                heroText(size: 22 * scale * min(s, 1.3)).padding(10 * scale)
             }
-            .frame(width: 84 * scale, height: 84 * scale)
+            .frame(width: 84 * scale * s, height: 84 * scale * s)
         case .orbitRing:
-            LiveRingShape(style: .orbitRing, data: summary.progress, color: tint, track: secondary.opacity(0.25),
+            LiveRingShape(style: .orbitRing, data: summary.progress, color: tint, track: track,
                           symbol: theme.symbol, rtl: rtl, lineWidth: 4 * scale)
-                .frame(width: 58 * scale, height: 58 * scale)
+                .frame(width: 58 * scale * s, height: 58 * scale * s)
         case .severityBadge:
-            LiveSeverityBadge(symbol: summary.compactGlyph ?? theme.symbol, color: tint, scale: scale)
+            LiveSeverityBadge(symbol: summary.compactGlyph ?? theme.symbol, color: tint, scale: scale * s)
         default:
             Image(systemName: summary.compactGlyph ?? theme.symbol)
-                .font(.system(size: 20 * scale, weight: .semibold)).foregroundStyle(tint)
-                .frame(width: 36 * scale, height: 36 * scale)
+                .font(.system(size: 20 * scale * s, weight: .semibold)).foregroundStyle(tint)
+                .frame(width: 36 * scale * s, height: 36 * scale * s)
                 .background(Circle().fill(tint.opacity(dimmed ? 0.1 : 0.16)))
         }
     }
@@ -267,7 +302,6 @@ struct LivePatternView<Accessory: View>: View {
     }
 
     @ViewBuilder private func bar(height: CGFloat) -> some View {
-        let track = secondary.opacity(0.25)
         switch theme.progress {
         case .dotsTrail:
             LiveDotsTrail(data: summary.progress, color: tint, track: track, symbol: theme.symbol, rtl: rtl).frame(height: height)
@@ -290,6 +324,15 @@ struct LivePatternView<Accessory: View>: View {
 extension LivePatternView where Accessory == EmptyView {
     init(summary: LivePatternSummary, theme: LiveTheme, surface: LiveSurface, english: Bool) {
         self.init(summary: summary, theme: theme, surface: surface, english: english) { EmptyView() }
+    }
+}
+
+extension View {
+    /// The direction and digits of the language the card's words are written in (the Dynamic Island does not inherit them).
+    /// An app applies it once, around the card; the gallery does the same.
+    func liveCardLanguage(english: Bool) -> some View {
+        environment(\.layoutDirection, english ? .leftToRight : .rightToLeft)
+            .environment(\.locale, Locale(identifier: english ? "en_US_POSIX" : "ar_KW@numbers=latn"))
     }
 }
 
@@ -402,6 +445,8 @@ struct LiveAudioControls<Control: View>: View {
                 if model.isEnabled(c) { control(c) }
             }
         }
+        // A transport row keeps the order of a tape deck (back, play, forward, next) in Arabic too.
+        .environment(\.layoutDirection, .leftToRight)
     }
 }
 
@@ -559,6 +604,7 @@ struct LiveAudioWave: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height)
+            .environment(\.layoutDirection, .leftToRight)   // the wave belongs to the transport: played part on the left
         }
     }
 }
@@ -583,9 +629,15 @@ struct LiveNumberedSteps: View {
                     let done = i < data.step
                     let current = i == data.step
                     ZStack {
-                        Circle().fill(current ? (data.returned ? returned : color) : (done ? color.opacity(0.85) : track))
-                        Text(verbatim: "\(i + 1)").font(.system(size: d * 0.5, weight: .bold, design: .rounded))
-                            .foregroundStyle(current || done ? Color.white : textColor.opacity(0.7))
+                        if current && data.returned {
+                            // Sent back: an outlined circle with a return arrow, not a lit number and not a done step.
+                            Circle().stroke(returned, lineWidth: 2.5)
+                            Image(systemName: "arrow.uturn.backward").font(.system(size: d * 0.46, weight: .bold)).foregroundStyle(returned)
+                        } else {
+                            Circle().fill(current ? color : (done ? color.opacity(0.85) : track))
+                            Text(verbatim: "\(i + 1)").font(.system(size: d * 0.5, weight: .bold, design: .rounded))
+                                .foregroundStyle(current || done ? Color.white : textColor.opacity(0.7))
+                        }
                     }
                     .frame(width: d, height: d).position(x: xs[i], y: geo.size.height / 2)
                 }

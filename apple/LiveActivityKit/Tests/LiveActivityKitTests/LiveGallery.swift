@@ -106,7 +106,37 @@ enum LiveGalleryCatalog {
                 })
             })
         }
+        out.append(LiveGalleryEntry(pattern: "audio", state: "finished") { surface, english in
+            let model = LiveAudio(title: english ? "Episode 12" : "الحلقة 12", position: 1500, duration: 1500, isPlaying: false, hasNext: true)
+            return AnyView(LiveAudioView(model, theme: sound, surface: surface, english: english, now: now) { control in
+                LiveAudioGlyph(control: control, isPlaying: false, color: .pink)
+            })
+        })
         return out
+    }
+}
+
+/// The picture frame the gallery puts around a card: size, background, language, appearance and text size. This is harness
+/// only; an app's card gets its width, background and environment from the system.
+enum LiveGalleryChrome {
+    /// The accessibility sizes the gallery also renders (the card caps text at accessibility1, so 3 shows the cap holds).
+    static let accessibilitySizes: [(name: String, size: DynamicTypeSize)] = [("ax1", .accessibility1), ("ax3", .accessibility3)]
+    static let accessibilitySurfaces: [LiveSurface] = [.lockScreen, .expanded, .small, .stand]
+
+    @MainActor
+    static func framed(_ card: AnyView, surface: LiveSurface, english: Bool, scheme: ColorScheme,
+                       typeSize: DynamicTypeSize = .large) -> AnyView {
+        let size = surface.designSize
+        // At large text a banner is still at most 160 points tall (the system's cap), so the check uses that height.
+        let height = typeSize.isAccessibilitySize && [.lockScreen, .expanded, .alwaysOn].contains(surface) ? 160 : size.height
+        let background: Color = surface == .small ? Color(white: 0.09)
+            : (surface.forcesDark ? .black : (scheme == .dark ? Color(white: 0.13) : Color(white: 0.95)))
+        return AnyView(card
+            .frame(width: size.width, height: height)
+            .background(background)
+            .liveCardLanguage(english: english)
+            .environment(\.colorScheme, surface.forcesDark ? .dark : scheme)
+            .environment(\.dynamicTypeSize, typeSize))
     }
 }
 
@@ -139,7 +169,7 @@ enum LiveGalleryRenderer {
                 for scheme in [ColorScheme.light, .dark] where schemes.contains(scheme) {
                     for english in [false, true] {
                         let name = "\(surface.rawValue)-\(scheme == .dark ? "dark" : "light")-\(english ? "en" : "ar").png"
-                        let view = entry.make(surface, english).environment(\.colorScheme, scheme)
+                        let view = LiveGalleryChrome.framed(entry.make(surface, english), surface: surface, english: english, scheme: scheme)
                         guard let data = png(view) else { throw CocoaError(.fileWriteUnknown) }
                         try data.write(to: folder.appendingPathComponent(name))
                         html += "<td><img src=\"\(entry.id)/\(name)\"></td>"
@@ -147,6 +177,20 @@ enum LiveGalleryRenderer {
                     }
                 }
                 html += "</tr>"
+            }
+            for (name, size) in LiveGalleryChrome.accessibilitySizes {
+                for surface in LiveGalleryChrome.accessibilitySurfaces {
+                    html += "<tr><th>\(surface.rawValue) \(name)</th>"
+                    for english in [false, true] {
+                        let file = "\(surface.rawValue)-light-\(english ? "en" : "ar")-\(name).png"
+                        let view = LiveGalleryChrome.framed(entry.make(surface, english), surface: surface, english: english, scheme: .light, typeSize: size)
+                        guard let data = png(view) else { throw CocoaError(.fileWriteUnknown) }
+                        try data.write(to: folder.appendingPathComponent(file))
+                        html += "<td><img src=\"\(entry.id)/\(file)\"></td>"
+                        count += 1
+                    }
+                    html += "</tr>"
+                }
             }
             html += "</table>"
         }
@@ -163,7 +207,8 @@ final class LiveGalleryTests: XCTestCase {
             throw XCTSkip("Set LIVE_GALLERY_DIR to a scratch folder to write the gallery.")
         }
         let n = try LiveGalleryRenderer.writeAll(LiveGalleryCatalog.entries, to: URL(fileURLWithPath: path, isDirectory: true))
-        XCTAssertEqual(n, LiveGalleryCatalog.entries.count * LiveSurface.allCases.count * 4)
+        let perEntry = LiveSurface.allCases.count * 4 + LiveGalleryChrome.accessibilitySizes.count * LiveGalleryChrome.accessibilitySurfaces.count * 2
+        XCTAssertEqual(n, LiveGalleryCatalog.entries.count * perEntry)
     }
 
     /// Smoke test: every state renders on every surface in Arabic and English, and the picture is not blank.
@@ -173,7 +218,7 @@ final class LiveGalleryTests: XCTestCase {
             for surface in LiveSurface.allCases {
                 var seen: [Bool: Data] = [:]
                 for english in [false, true] {
-                    let view = entry.make(surface, english).environment(\.colorScheme, .light)
+                    let view = LiveGalleryChrome.framed(entry.make(surface, english), surface: surface, english: english, scheme: .light)
                     let data = try XCTUnwrap(LiveGalleryRenderer.png(view, scale: 1), "\(entry.id) \(surface) \(english)")
                     XCTAssertGreaterThan(data.count, 100, "\(entry.id) \(surface)")
                     XCTAssertEqual(Array(data.prefix(4)), [0x89, 0x50, 0x4E, 0x47])
@@ -183,6 +228,22 @@ final class LiveGalleryTests: XCTestCase {
                 // The two languages differ on every surface that has text (the minimal and compact islands may be equal).
                 if surface == .lockScreen || surface == .stand {
                     XCTAssertNotEqual(seen[true], seen[false], "\(entry.id) \(surface): Arabic and English look the same")
+                }
+            }
+        }
+    }
+
+    /// The accessibility sizes render too, and the card still draws something in its frame.
+    @MainActor
+    func testAccessibilitySizesRenderOnTheSurfacesThatHaveRoom() throws {
+        for entry in LiveGalleryCatalog.entries {
+            for (name, size) in LiveGalleryChrome.accessibilitySizes {
+                for surface in LiveGalleryChrome.accessibilitySurfaces {
+                    for english in [false, true] {
+                        let view = LiveGalleryChrome.framed(entry.make(surface, english), surface: surface, english: english, scheme: .light, typeSize: size)
+                        let data = try XCTUnwrap(LiveGalleryRenderer.png(view, scale: 1), "\(entry.id) \(surface) \(name)")
+                        XCTAssertGreaterThan(Self.distinctColours(data), 2, "blank picture: \(entry.id) \(surface) \(name)")
+                    }
                 }
             }
         }
