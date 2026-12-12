@@ -27,15 +27,18 @@ struct LiveTheme: Equatable, Sendable {
     var warm: Color
     var hot: Color
     var done: Color
+    /// A season's touch (Phase 10): one small symbol and a tint. nil is the default; set it with `LiveTheme.seasoned(_:)`.
+    var season: LiveSeasonVisual?
 
     init(accent: Color = .accentColor, symbol: String = "circle.fill", progress: LiveProgressStyle = .drainGauge,
-         warm: Color = .orange, hot: Color = .red, done: Color = .green) {
+         warm: Color = .orange, hot: Color = .red, done: Color = .green, season: LiveSeasonVisual? = nil) {
         self.accent = accent
         self.symbol = symbol
         self.progress = progress
         self.warm = warm
         self.hot = hot
         self.done = done
+        self.season = season
     }
 
     static let neutral = LiveTheme()
@@ -167,14 +170,26 @@ struct LivePatternBody<Accessory: View>: View {
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.layoutDirection) private var direction
+    @Environment(\.liveRenderStyle) private var style
+    @Environment(\.liveCelebrationPhase) private var celebration
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Grows with the person's text size (up to the cap above); every font and fixed size is multiplied by it.
     @ScaledMetric(relativeTo: .body) private var unit: CGFloat = 1
 
     private var dimmed: Bool { surface == .alwaysOn }
     private var rtl: Bool { direction == .rightToLeft }
     private var onDark: Bool { dimmed || surface.forcesDark || scheme == .dark }
-    private var tint: Color { dim(theme.color(summary.tone)) }
+    private var tint: Color { dim(styled(theme.color(summary.tone))) }
     private func dim(_ c: Color) -> Color { dimmed ? c.opacity(0.65) : c }
+    /// Tinted and clear looks (Phase 10, best effort): the system draws everything in one colour, so ours becomes the plain text colour
+    /// (legible on a light or a dark background whatever the system does) and the tone is carried by the state word, the glyph and the
+    /// shape, never by colour alone. Full colour is untouched.
+    private func styled(_ c: Color, level: Double = 1) -> Color { style.isFullColor ? c : Color.primary.opacity(level) }
+    /// The season's colour for this surface and appearance, or the tint when none or when the system recolours everything.
+    private var seasonColor: Color? {
+        guard let season = theme.season, style.isFullColor else { return nil }
+        return dim(onDark ? season.dark.color : season.light.color)
+    }
     private var primary: Color { dimmed ? Color.white.opacity(0.75) : (surface.forcesDark ? .white : .primary) }
     private var secondary: Color { dimmed ? Color.white.opacity(0.5) : (surface.forcesDark ? Color(white: 0.7) : .secondary) }
     private var track: Color { secondary.opacity(0.3) }
@@ -248,6 +263,10 @@ struct LivePatternBody<Accessory: View>: View {
                     }
                 }
                 Spacer(minLength: 8 * scale)
+                if let season = theme.season {
+                    Image(systemName: season.symbol).font(.system(size: 13 * text, weight: .semibold))
+                        .foregroundStyle(seasonColor ?? secondary).accessibilityHidden(true)
+                }
                 if let chip = summary.chip { chipView(chip, scale: text) }
             }
             if showsBar { bar(height: 16 * scale) }
@@ -278,10 +297,15 @@ struct LivePatternBody<Accessory: View>: View {
         case .severityBadge:
             LiveSeverityBadge(symbol: summary.compactGlyph ?? theme.symbol, color: tint, scale: scale * s)
         default:
+            let peak = celebration == .peak
             Image(systemName: summary.compactGlyph ?? theme.symbol)
                 .font(.system(size: 20 * scale * s, weight: .semibold)).foregroundStyle(tint)
                 .frame(width: 36 * scale * s, height: 36 * scale * s)
-                .background(Circle().fill(tint.opacity(dimmed ? 0.1 : 0.16)))
+                .background(Circle().fill((seasonColor ?? tint).opacity(dimmed ? 0.1 : (seasonColor == nil ? 0.16 : 0.24))))
+                // The one celebration moment: a soft halo and a small bounce, then rest. Never continuous.
+                .background(Circle().fill(tint.opacity(peak ? 0.30 : 0)).scaleEffect(peak ? 1.4 : 1))
+                .scaleEffect(peak ? 1.18 : 1)
+                .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.55), value: celebration)
         }
     }
 
@@ -306,7 +330,8 @@ struct LivePatternBody<Accessory: View>: View {
         case .dotsTrail:
             LiveDotsTrail(data: summary.progress, color: tint, track: track, symbol: theme.symbol, rtl: rtl).frame(height: height)
         case .heatTiles:
-            LiveHeatTiles(heat: summary.progress.heat, calm: dim(theme.accent), warm: dim(theme.warm), hot: dim(theme.hot), track: track)
+            LiveHeatTiles(heat: summary.progress.heat, calm: dim(styled(theme.accent, level: 0.5)), warm: dim(styled(theme.warm, level: 0.75)),
+                          hot: dim(styled(theme.hot)), track: track)
                 .frame(height: height)
         case .timelineNow:
             LiveTimelineNow(data: summary.progress, color: tint, track: track, rtl: rtl).frame(height: height)
