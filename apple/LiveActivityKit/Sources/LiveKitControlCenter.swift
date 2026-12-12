@@ -82,6 +82,7 @@ struct LiveControlStrings: Equatable {
 }
 
 /// The page's state. The app creates one, loads `settings` from `LiveCalmStore`, and saves them in `onChange`.
+@MainActor
 final class LiveControlCenterModel: ObservableObject {
     @Published var settings: LiveCalmSettings {
         didSet { if settings != oldValue { onChange(settings) } }

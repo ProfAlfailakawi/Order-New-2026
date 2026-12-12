@@ -4,7 +4,7 @@ import Foundation
 // What the calm charter remembers between launches: hidden events, the person's switches, and the counters.
 // All of it is small JSON in UserDefaults (standard, or a suite the app names, like `LiveOutbox`). Nothing here leaves the device.
 
-/// A small Codable value in UserDefaults under `<prefix>.calm.<name>`.
+/// A small Codable value in UserDefaults under `<prefix>.calm.<name>`. Each value is small enough to keep whole.
 struct LiveCalmStore {
     let defaults: UserDefaults
     let prefix: String
@@ -19,6 +19,9 @@ struct LiveCalmStore {
     }
 
     private func key(_ name: String) -> String { "\(prefix).calm.\(name)" }
+
+    // Not atomic across values: each `save` writes one JSON value, and a read-change-write from two places at once (the app
+    // and an extension, two tasks) can lose one change. Keep one writer per name, on the main actor.
 
     func load<T: Codable>(_ name: String, as type: T.Type = T.self, default fallback: T) -> T {
         guard let data = defaults.data(forKey: key(name)) else { return fallback }
@@ -46,7 +49,8 @@ struct LiveHideMemory: Codable, Equatable {
     static let maxRemembered = 300
     static let rememberFor: TimeInterval = 60 * 24 * 3600
 
-    /// event key -> when it was hidden. A hidden event never shows again; a new event key shows.
+    /// `memoryKey(kind:eventKey:)` -> when it was hidden. A hidden event never shows again; a new event key shows.
+    /// Keyed by kind too: two kinds that happen to share an event key do not hide each other.
     var hiddenEvents: [String: Date] = [:]
     /// kind -> how many different events of it were hidden.
     var hideCounts: [String: Int] = [:]
@@ -65,18 +69,25 @@ struct LiveHideMemory: Codable, Equatable {
     }
     private enum Keys: String, CodingKey { case hiddenEvents, hideCounts, asked, stopped }
 
-    func isHidden(eventKey: String) -> Bool { !eventKey.isEmpty && hiddenEvents[eventKey] != nil }
+    static func memoryKey(kind: String, eventKey: String) -> String { "\(kind)\u{1F}\(eventKey)" }
+
+    func isHidden(eventKey: String, kind: String) -> Bool {
+        !eventKey.isEmpty && !kind.isEmpty && hiddenEvents[Self.memoryKey(kind: kind, eventKey: eventKey)] != nil
+    }
 
     /// False for a hidden event and for a kind the person stopped.
-    func allows(eventKey: String, kind: String) -> Bool { !isHidden(eventKey: eventKey) && !stopped.contains(kind) }
+    func allows(eventKey: String, kind: String) -> Bool { !isHidden(eventKey: eventKey, kind: kind) && !stopped.contains(kind) }
 
     mutating func hide(eventKey: String, kind: String, now: Date) -> LiveHideOutcome {
         guard !eventKey.isEmpty, !kind.isEmpty else { return .ignored }
-        guard hiddenEvents[eventKey] == nil else { return .alreadyHidden }
-        hiddenEvents[eventKey] = now
+        let memory = Self.memoryKey(kind: kind, eventKey: eventKey)
+        guard hiddenEvents[memory] == nil else { return .alreadyHidden }
+        hiddenEvents[memory] = now
         prune(now: now)
         let count = min((hideCounts[kind] ?? 0) + 1, 1_000_000)
         hideCounts[kind] = count
+        // `asked` is written here, at the third hide, before the app has shown the question. If the app dies first, the question
+        // is not asked again: at most one question per kind, ever, is the rule, and a missed one is cheaper than a repeated one.
         if count >= Self.askAfter, !asked.contains(kind), !stopped.contains(kind) {
             asked.insert(kind)
             return .askToStop(kind: kind)
@@ -97,7 +108,8 @@ struct LiveHideMemory: Codable, Equatable {
     mutating func prune(now: Date) {
         hiddenEvents = hiddenEvents.filter { now.timeIntervalSince($0.value) < Self.rememberFor }
         if hiddenEvents.count > Self.maxRemembered {
-            let drop = hiddenEvents.sorted { $0.value < $1.value }.prefix(hiddenEvents.count - Self.maxRemembered)
+            // Oldest first; the key settles equal times, so the same table always loses the same entries.
+            let drop = hiddenEvents.sorted { ($0.value, $0.key) < ($1.value, $1.key) }.prefix(hiddenEvents.count - Self.maxRemembered)
             for (k, _) in drop { hiddenEvents.removeValue(forKey: k) }
         }
     }
@@ -149,7 +161,8 @@ struct LiveKindCounters: Codable, Equatable {
     var tapped = 0
 }
 
-/// What leaves the device if the owner asks for it: counts per kind of card, nothing else. No ids, no times, no event keys.
+/// What leaves the device if the owner asks for it: counts per kind of card, nothing else. No ids, no times, no event keys
+/// (kinds are the app's static labels; see `LiveMetrics.cleanKind`).
 struct LiveMetricsExport: Codable, Equatable {
     struct Row: Codable, Equatable {
         var kind: String
@@ -176,19 +189,33 @@ struct LiveMetrics: Codable, Equatable {
     }
     private enum Keys: String, CodingKey { case kinds }
 
-    /// A kind is a short code: lower-case letters, digits, `.`, `-`, `_`, up to 40. Anything else (a name, an e-mail, free
-    /// text) is refused, so a mistake in an app cannot put a person into the counters.
+    /// How many different kinds are counted. A new kind beyond this is dropped, so a mistake cannot grow the table.
+    static let maxKinds = 32
+
+    /// A kind is a static category label chosen by the app («order», «queue.admin»), never an id, a name or free text.
+    /// The shape check is a safety net, not a guarantee: a letter first, then lower-case letters, digits, `.`, `-`, `_`, at
+    /// most 40 in all, and no run of three digits (so ids and phone numbers are refused). A plain word that happens to be a
+    /// name would still pass; apps register their kinds (`allowed`) to close that.
     static func cleanKind(_ raw: String) -> String? {
         guard !raw.isEmpty, raw.utf8.count <= 40 else { return nil }
-        let ok = raw.unicodeScalars.allSatisfy {
-            ($0.value >= 97 && $0.value <= 122) || ($0.value >= 48 && $0.value <= 57) || $0 == "." || $0 == "-" || $0 == "_"
+        var digits = 0
+        for (i, u) in raw.unicodeScalars.enumerated() {
+            let letter = u.value >= 97 && u.value <= 122
+            let digit = u.value >= 48 && u.value <= 57
+            guard letter || digit || u == "." || u == "-" || u == "_" else { return nil }
+            if i == 0 && !letter { return nil }
+            digits = digit ? digits + 1 : 0
+            if digits >= 3 { return nil }
         }
-        return ok ? raw : nil
+        return raw
     }
 
+    /// `allowed`: the kinds the app registered. When given, any other kind is refused.
     @discardableResult
-    mutating func record(_ event: Event, kind: String) -> Bool {
+    mutating func record(_ event: Event, kind: String, allowed: Set<String>? = nil) -> Bool {
         guard let kind = Self.cleanKind(kind) else { return false }
+        if let allowed, !allowed.contains(kind) { return false }
+        guard kinds[kind] != nil || kinds.count < Self.maxKinds else { return false }
         var n = kinds[kind] ?? LiveKindCounters()
         switch event {
         case .shown: n.shown = min(n.shown + 1, Self.cap)

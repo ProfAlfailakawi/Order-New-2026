@@ -9,7 +9,7 @@ sources until it adopts them.
 | 1, 2 One card per person, a written order | `LivePriorityEngine.pick` picks exactly one `primary` and `othersCount`; `LivePick.chip(english:)` gives «و2 غيرها» / «+2 more». `LiveReconcile.plan(_:picking:)` ends every live card but the primary's. | `LiveKitCalm.swift` |
 | 3 One sound, at the decisive moment | `LiveAlertPolicy.verdict` returns `.alert` only for a decisive moment that the person has not muted and that is not in quiet hours. | `LiveKitCalm.swift` |
 | 5, 13 End in time, never lie | `LiveLifetime.state` (live, stale, lingering, dismissed), `LiveLifetimePolicy` (linger, capped at 30 minutes), `LiveFreshness.display` (fresh, old, hidden), `LiveCountdown` (`.reached` instead of `0:00`, `mustRewriteBy`). | `LiveKitCalm.swift` |
-| 6 «Hide» is remembered | `LiveHideMemory`: a hidden event never shows again, a new event key shows, the third hidden event of a kind returns `.askToStop` once. | `LiveKitCalmState.swift` |
+| 6 «Hide» is remembered | `LiveHideMemory`: a hidden event (per kind) never shows again, a new event key shows, the third hidden event of a kind returns `.askToStop` once. | `LiveKitCalmState.swift` |
 | 7 Control centre | `LiveControlCenterView` driven by `LiveControlCenterModel` and `LiveCalmSettings`. | `LiveKitControlCenter.swift` |
 | 8 Permission at its moment | `LivePermissionState.decide(worthyEvent:status:)`: one question, at the first worthy event, never otherwise. | `LiveKitCalm.swift` |
 | 9 Quiet hours | `LiveQuietHours` (off by default, may wrap midnight); `extraQuiet` windows can be injected (see below). | `LiveKitCalm.swift` |
@@ -34,8 +34,14 @@ sources until it adopts them.
 - The question text is generic. Whether to ask about notifications or Live Activities, and in which screen, is per app.
 - Which moments are «decisive», and each role's `rank`, are the apps' tables (charter section 6).
 - Counters stay on the device. Sending them anywhere is the owner's decision; the export shape has `schema`, and per kind:
-  `kind`, `shown`, `hidden`, `tapped`, `hideRate`, `tapRate`. A kind must be a short code (`[a-z0-9._-]`, at most 40), so a
-  name or an e-mail cannot get in.
+  `kind`, `shown`, `hidden`, `tapped`, `hideRate`, `tapRate`. A kind is a **static category label chosen by the app**
+  («order», «queue.admin»), never an id, a name or free text. As a safety net the kit refuses a kind that does not start with
+  a letter, is not `[a-z0-9._-]`, is longer than 40, or holds three digits in a row, and it counts at most 32 different kinds
+  (new ones beyond that are dropped). That cannot recognise a plain word that is someone's name, so an app should also pass
+  its registered kinds as `allowed:` to `LiveMetrics.record`.
+- `LiveHideMemory` marks a kind as «asked» at the third hide, before the app shows the question. If the app dies in between,
+  the question is not asked again (at most one per kind, ever). `LiveCalmStore` is not atomic across values: keep one writer
+  per name, on the main actor.
 
 ## Feasibility note: staying silent at the time of the adhan (rule 9)
 Not code. Written from what the kit and Apple's documentation allow; not tried on a device.

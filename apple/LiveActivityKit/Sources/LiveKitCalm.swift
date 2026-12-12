@@ -66,7 +66,8 @@ enum LivePriorityEngine {
         if a.rank != b.rank { return a.rank < b.rank }
         if a.tiebreak != b.tiebreak { return a.tiebreak < b.tiebreak }
         if a.key != b.key { return a.key < b.key }
-        return a.kind < b.kind
+        if a.kind != b.kind { return a.kind < b.kind }
+        return a.eventKey < b.eventKey
     }
 
     /// Picks exactly one primary. `allowing` drops what the person hid or switched off (see `LiveHideMemory`,
@@ -102,6 +103,8 @@ struct LiveLifetimePolicy: Equatable {
 }
 
 enum LiveLifetime {
+    static let maxSkew: TimeInterval = 5 * 60
+
     enum State: Equatable {
         case live
         /// Its content is old: show it as old, never as fresh (and update it if possible).
@@ -112,11 +115,13 @@ enum LiveLifetime {
     }
 
     /// `finalAt` is when the final state happened. A final card without it is dismissed: unknown time must not keep a card forever.
+    /// A `finalAt` a little in the future (clock skew, up to `maxSkew`) counts as `now`, so a linger is never longer than the
+    /// policy's; one further ahead is a bad payload or a wrong clock, and the card is dismissed.
     static func state(isFinal: Bool, finalAt: Date?, staleDate: Date?, now: Date,
                       policy: LiveLifetimePolicy = LiveLifetimePolicy()) -> State {
         if isFinal {
-            guard let finalAt else { return .dismissed }
-            let at = finalAt.addingTimeInterval(policy.linger)
+            guard let finalAt, finalAt <= now.addingTimeInterval(maxSkew) else { return .dismissed }
+            let at = min(finalAt, now).addingTimeInterval(policy.linger)
             return now >= at ? .dismissed : .lingering(dismissAt: at)
         }
         if let staleDate, now >= staleDate { return .stale }
@@ -124,8 +129,8 @@ enum LiveLifetime {
     }
 
     /// The date to give `ActivityUIDismissalPolicy.after(_:)` when ending a card on its final state.
-    static func dismissalDate(finalAt: Date, policy: LiveLifetimePolicy = LiveLifetimePolicy()) -> Date {
-        finalAt.addingTimeInterval(policy.linger)
+    static func dismissalDate(finalAt: Date, now: Date = Date(), policy: LiveLifetimePolicy = LiveLifetimePolicy()) -> Date {
+        min(finalAt, now).addingTimeInterval(policy.linger)
     }
 }
 
@@ -155,6 +160,7 @@ enum LiveCountdown {
     static func display(target: Date?, now: Date) -> Display {
         guard let target else { return .unknown }
         let left = target.timeIntervalSince(now)
+        guard left.isFinite else { return .unknown }
         return left < 1 ? .reached : .remaining(left)
     }
 
@@ -162,10 +168,10 @@ enum LiveCountdown {
     /// the card by this date.
     static func mustRewriteBy(target: Date, grace: TimeInterval = 5) -> Date { target.addingTimeInterval(grace) }
 
-    /// `m:ss`, or `h:mm:ss` from an hour. Latin digits. A value under one second is `nil`: that is `.reached`, not `0:00`.
+    /// `m:ss`, or `h:mm:ss` from an hour. Latin digits. A value under one second (or not a number) is `nil`: that is `.reached`, not `0:00`.
     static func clock(_ seconds: TimeInterval) -> String? {
-        guard seconds >= 1 else { return nil }
-        let s = Int(seconds.rounded(.down))
+        guard seconds.isFinite, seconds >= 1 else { return nil }
+        let s = Int(min(seconds, 359_999).rounded(.down))   // the display stops at 99:59:59
         let (h, m, r) = (s / 3600, (s % 3600) / 60, s % 60)
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, r) : String(format: "%d:%02d", m, r)
     }

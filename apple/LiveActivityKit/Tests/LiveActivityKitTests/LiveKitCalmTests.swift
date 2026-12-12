@@ -112,7 +112,17 @@ final class LiveKitCalmTests: XCTestCase {
         let p = LiveLifetimePolicy(finalLinger: 5 * 60)
         XCTAssertEqual(LiveLifetime.state(isFinal: true, finalAt: t0, staleDate: nil, now: at(299), policy: p), .lingering(dismissAt: at(300)))
         XCTAssertEqual(LiveLifetime.state(isFinal: true, finalAt: t0, staleDate: nil, now: at(300), policy: p), .dismissed)
-        XCTAssertEqual(LiveLifetime.dismissalDate(finalAt: t0, policy: p), at(300))
+        XCTAssertEqual(LiveLifetime.dismissalDate(finalAt: t0, now: at(10), policy: p), at(300))
+    }
+
+    func testAFinalTimeInTheFutureNeverLingersLongerThanThePolicy() {
+        let p = LiveLifetimePolicy(finalLinger: 10 * 60)
+        let skewed = at(60)
+        XCTAssertEqual(LiveLifetime.state(isFinal: true, finalAt: skewed, staleDate: nil, now: t0, policy: p), .lingering(dismissAt: at(600)))
+        XCTAssertEqual(LiveLifetime.dismissalDate(finalAt: skewed, now: t0, policy: p), at(600))
+        let future = at(24 * 3600)
+        XCTAssertEqual(LiveLifetime.state(isFinal: true, finalAt: future, staleDate: nil, now: t0, policy: p), .dismissed)
+        XCTAssertEqual(LiveLifetime.dismissalDate(finalAt: future, now: t0, policy: p), at(600))
     }
 
     func testALingerIsClampedAndAnUnknownFinalTimeDoesNotLingerForever() {
@@ -147,6 +157,10 @@ final class LiveKitCalmTests: XCTestCase {
         XCTAssertEqual(LiveCountdown.clock(59.9), "0:59")
         XCTAssertNil(LiveCountdown.clock(0.9))
         XCTAssertNil(LiveCountdown.clock(0))
+        XCTAssertNil(LiveCountdown.clock(.infinity))
+        XCTAssertNil(LiveCountdown.clock(.nan))
+        XCTAssertEqual(LiveCountdown.clock(1e30), "99:59:59")
+        XCTAssertEqual(LiveCountdown.display(target: .distantFuture, now: .distantPast).self, LiveCountdown.display(target: .distantFuture, now: .distantPast))
         XCTAssertEqual(LiveCountdown.mustRewriteBy(target: t0), at(5))
     }
 
@@ -157,13 +171,15 @@ final class LiveKitCalmTests: XCTestCase {
         XCTAssertTrue(m.allows(eventKey: "o1", kind: "order"))
         XCTAssertEqual(m.hide(eventKey: "o1", kind: "order", now: t0), .hidden)
         XCTAssertFalse(m.allows(eventKey: "o1", kind: "order"))
-        XCTAssertTrue(m.isHidden(eventKey: "o1"))
+        XCTAssertTrue(m.isHidden(eventKey: "o1", kind: "order"))
+        XCTAssertFalse(m.isHidden(eventKey: "o1", kind: "other"))   // another kind's event with the same key is not hidden
+        XCTAssertTrue(m.allows(eventKey: "o1", kind: "other"))
         XCTAssertTrue(m.allows(eventKey: "o2", kind: "order"))
         XCTAssertEqual(m.hide(eventKey: "o1", kind: "order", now: at(10)), .alreadyHidden)
         XCTAssertEqual(m.hideCounts["order"], 1)
         XCTAssertEqual(m.hide(eventKey: "", kind: "order", now: t0), .ignored)
         XCTAssertEqual(m.hide(eventKey: "x", kind: "", now: t0), .ignored)
-        XCTAssertFalse(m.isHidden(eventKey: ""))
+        XCTAssertFalse(m.isHidden(eventKey: "", kind: "order"))
     }
 
     func testThirdHiddenEventOfAKindAsksOnceOnly() {
@@ -206,15 +222,31 @@ final class LiveKitCalmTests: XCTestCase {
         var big = LiveHideMemory()
         for i in 0..<(LiveHideMemory.maxRemembered + 40) { _ = big.hide(eventKey: "e\(i)", kind: "k", now: at(Double(i))) }
         XCTAssertEqual(big.hiddenEvents.count, LiveHideMemory.maxRemembered)
-        XCTAssertNil(big.hiddenEvents["e0"])
+        XCTAssertNil(big.hiddenEvents[LiveHideMemory.memoryKey(kind: "k", eventKey: "e0")])
         _ = big.hide(eventKey: "late", kind: "k", now: at(LiveHideMemory.rememberFor + 1e6))
-        XCTAssertEqual(big.hiddenEvents.keys.sorted(), ["late"])
+        XCTAssertEqual(big.hiddenEvents.keys.sorted(), [LiveHideMemory.memoryKey(kind: "k", eventKey: "late")])
         // Bad data falls back to an empty memory instead of crashing.
         d.set(Data("nope".utf8), forKey: "app.calm.hide")
         XCTAssertEqual(store.load("hide", default: LiveHideMemory()), LiveHideMemory())
         // A stored value from an older shape still loads.
         d.set(Data("{\"hiddenEvents\":{}}".utf8), forKey: "app.calm.hide")
         XCTAssertEqual(store.load("hide", default: LiveHideMemory()), LiveHideMemory())
+    }
+
+    func testPruningLosesTheSameEntriesWhenTimesAreEqual() {
+        var a = LiveHideMemory(), b = LiveHideMemory()
+        for i in 0..<(LiveHideMemory.maxRemembered + 10) { a.hiddenEvents["k\u{1F}e\(i)"] = t0 }
+        for i in (0..<(LiveHideMemory.maxRemembered + 10)).reversed() { b.hiddenEvents["k\u{1F}e\(i)"] = t0 }
+        a.prune(now: t0); b.prune(now: t0)
+        XCTAssertEqual(a, b)
+        XCTAssertEqual(a.hiddenEvents.count, LiveHideMemory.maxRemembered)
+    }
+
+    func testTheEventKeyIsTheLastTiebreak() {
+        let a = LiveCandidate(key: "k", kind: "q", priority: .needsYou, eventKey: "e2")
+        let b = LiveCandidate(key: "k", kind: "q", priority: .needsYou, eventKey: "e1")
+        XCTAssertEqual(LivePriorityEngine.pick([a, b]).primary, b)
+        XCTAssertEqual(LivePriorityEngine.pick([b, a]).primary, b)
     }
 
     // MARK: (d) rule 8
@@ -333,11 +365,29 @@ final class LiveKitCalmTests: XCTestCase {
 
     func testAKindThatIsNotAShortCodeIsRefused() {
         var m = LiveMetrics()
-        for bad in ["ahmad@example.com", "Order 123", "طلب", "A", "", String(repeating: "a", count: 41), "a/b"] {
+        for bad in ["ahmad@example.com", "Order 123", "طلب", "A", "", String(repeating: "a", count: 41), "a/b",
+                    "96550123456", "order.48213", "9order", "-order", "a123"] {
             XCTAssertFalse(m.record(.shown, kind: bad), bad)
         }
         XCTAssertTrue(m.kinds.isEmpty)
         XCTAssertTrue(m.record(.shown, kind: "a-b_c.9"))
+        XCTAssertTrue(m.record(.shown, kind: "queue.v2"))
+    }
+
+    func testOnlyRegisteredKindsAreCountedWhenTheAppRegistersThem() {
+        var m = LiveMetrics()
+        XCTAssertTrue(m.record(.shown, kind: "order", allowed: ["order"]))
+        XCTAssertFalse(m.record(.shown, kind: "ahmad", allowed: ["order"]))
+        XCTAssertEqual(Array(m.kinds.keys), ["order"])
+    }
+
+    func testTheNumberOfDifferentKindsIsCapped() {
+        var m = LiveMetrics()
+        for i in 0..<LiveMetrics.maxKinds { XCTAssertTrue(m.record(.shown, kind: "k\(i % 10)-\(String(UnicodeScalar(UInt8(97 + i / 10))))\(String(UnicodeScalar(UInt8(97 + i % 10))))")) }
+        XCTAssertEqual(m.kinds.count, LiveMetrics.maxKinds)
+        XCTAssertFalse(m.record(.shown, kind: "one-more"))
+        XCTAssertTrue(m.record(.hidden, kind: "k0-aa"))   // an existing kind still counts
+        XCTAssertEqual(m.kinds.count, LiveMetrics.maxKinds)
     }
 
     func testRatesAreEmptyBeforeAnythingIsShownAndNeverAboveOne() {
@@ -399,6 +449,7 @@ final class LiveKitCalmTests: XCTestCase {
         XCTAssertEqual(LiveMinuteOfDay.minute(of: LiveMinuteOfDay.date(1500, calendar: utc, reference: clock(12, 0)), calendar: utc), 60)
     }
 
+    @MainActor
     func testTheControlModelWritesSettingsBackAndTellsTheApp() {
         var saved: [LiveCalmSettings] = []
         let model = LiveControlCenterModel(
