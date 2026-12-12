@@ -15,3 +15,6 @@ test*.js
 test*.cjs
 test*.ts
 *dump*.json
+
+# Native Firebase config stays in Google Drive, never in Git.
+/google/android/app/google-services.json

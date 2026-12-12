@@ -11,6 +11,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.app.PendingIntent;
+import android.app.Notification;
 import android.util.Log;
 import androidx.core.app.NotificationChannelCompat;
 import androidx.core.app.NotificationCompat;
@@ -156,13 +157,18 @@ final class OrderLiveNotice {
         Intent hide = new Intent(context, OrderLiveHideReceiver.class).putExtra(OrderLiveHideReceiver.ORDER_ID, card.orderId);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         String line = OrderLiveLogic.line(card);
+        Notification notificationForLockScreen = new NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.mipmap.ic_launcher_foreground)
+            .setContentTitle(card.english ? "Order update" : "تحديث الطلب")
+            .setContentText(card.english ? "You have an update" : "لديك تحديث")
+            .build();
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, alert ? ALERTS : CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher_foreground)
-            .setContentTitle(card.headline)
-            .setContentText(line.isEmpty() ? "#" + card.ref : line)
-            .setSubText("#" + card.ref)
+            .setContentTitle(OrderLiveLogic.title(card))
+            .setContentText(line)
             .setContentIntent(PendingIntent.getActivity(context, 0, open, flags))
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(notificationForLockScreen)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setOnlyAlertOnce(!alert)
             .setShowWhen(true)
@@ -172,7 +178,9 @@ final class OrderLiveNotice {
             builder.setAutoCancel(true).setTimeoutAfter(15 * 60 * 1000L);
         } else {
             // Android 16 Live Updates where the system grants it; an ordinary ongoing notification elsewhere.
-            builder.setProgress(100, OrderLiveLogic.progress(card), false).setRequestPromotedOngoing(true);
+            builder.setProgress(100, OrderLiveLogic.progress(card), false)
+                .setRequestPromotedOngoing(true)
+                .setTimeoutAfter(30 * 60 * 1000L);
         }
         try {
             manager.notify(ID, builder.build());

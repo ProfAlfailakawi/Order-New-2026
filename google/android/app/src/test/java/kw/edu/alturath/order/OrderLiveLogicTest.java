@@ -15,8 +15,15 @@ public class OrderLiveLogicTest {
     @Test
     public void theLineShowsSharesThenTheNextStep() {
         assertEquals("دفع 3 من 5", OrderLiveLogic.line(card("qatya", "تم الدفع", 1, 4, 3, 5, false)));
-        assertEquals("Next: Delivered", OrderLiveLogic.line(card("onTheWay", "Delivered", 3, 5, 0, 0, true)));
-        assertEquals("", OrderLiveLogic.line(card("delivered", "", 5, 5, 0, 0, true)));
+        assertEquals("Track your order", OrderLiveLogic.line(card("onTheWay", "Delivered", 3, 5, 0, 0, true)));
+        assertEquals("Track your order", OrderLiveLogic.line(card("delivered", "", 5, 5, 0, 0, true)));
+    }
+
+    @Test
+    public void serverWordsNeverBecomeNotificationWords() {
+        OrderLiveLogic.Card unsafe = new OrderLiveLogic.Card("id", "REF", "private name", "onTheWay", "private address", 1, 2, 0, 0, 0, true);
+        assertEquals("On the way", OrderLiveLogic.title(unsafe));
+        assertEquals("Track your order", OrderLiveLogic.line(unsafe));
     }
 
     @Test
