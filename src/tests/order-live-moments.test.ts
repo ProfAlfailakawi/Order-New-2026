@@ -57,6 +57,20 @@ describe('order Live Activity moments: the share countdown', () => {
     expect(orderLiveMoment(order, view).myShare).toBeUndefined();
   });
 
+  it('the delivered end push carries its own time for the one celebration, no other push does', () => {
+    const t = Math.floor(NOW / 1000);
+    const delivered = orderLiveState({ id: 'a', status: 'تم التوصيل' }, 0, false, { now: NOW });
+    expect(delivered.kind).toBe('delivered');
+    expect(delivered.finalAt).toBeUndefined();
+    const end = liveActivityAps('end', delivered, { now: NOW });
+    expect((end['content-state'] as any).finalAt).toBe(t);
+    // The state object itself is not mutated, and an update or a cancelled end never carries it.
+    expect(delivered.finalAt).toBeUndefined();
+    expect((liveActivityAps('update', delivered, { now: NOW })['content-state'] as any).finalAt).toBeUndefined();
+    const cancelled = orderLiveState({ id: 'b', status: 'ملغي' }, 0, false, { now: NOW });
+    expect((liveActivityAps('end', cancelled, { now: NOW })['content-state'] as any).finalAt).toBeUndefined();
+  });
+
   it('a card with a time goes stale seconds after it, never 45 minutes later and never in the past', () => {
     const state = orderLiveState(qatya(80 * 60_000), 0, false, { now: NOW });
     const t = Math.floor(NOW / 1000);

@@ -10,6 +10,8 @@ import UniformTypeIdentifiers
 // at `galleryNow`, so the pictures are the same on every run. See apple/LiveActivityKit/GALLERY.md and apple/LIVE_ACTIVITY.md.
 
 let orderGalleryNow = Date(timeIntervalSince1970: 1_800_000_000)
+/// 12 Feb 2027 noon UTC (Ramadan 1448 began 8 Feb 2027, Umm al-Qura).
+let orderGalleryRamadan = Date(timeIntervalSince1970: 1_802_433_600)
 
 struct OrderGalleryEntry {
     var id: String
@@ -48,6 +50,9 @@ enum OrderGalleryCatalog {
         ("track-preparing", false, { en in state(order(kind: "waiting", text: en ? "Preparing" : "قيد التجهيز", steps: road), english: en) }),
         ("track-on-the-way", false, { en in state(order(kind: "paid", text: en ? "On the way" : "في الطريق", steps: way), others: 1, english: en) }),
         ("track-delivered", false, { en in state(order(kind: "delivered", text: en ? "Delivered" : "تم التوصيل", steps: way), english: en) }),
+        // Phase 10 frames: the delivered card at the peak of its one celebration, and a road card on a Ramadan day (12 Feb 2027).
+        ("track-delivered-celebration", false, { en in state(order(kind: "delivered", text: en ? "Delivered" : "تم التوصيل", steps: way), english: en) }),
+        ("track-on-the-way-ramadan", false, { en in state(order(kind: "paid", text: en ? "On the way" : "في الطريق", steps: way), english: en) }),
         ("track-cancelled", false, { en in state(order(kind: "cancelled", text: en ? "Cancelled" : "ملغي"), english: en) }),
         ("track-stale", true, { en in state(order(kind: "waiting", text: en ? "Preparing" : "قيد التجهيز", steps: road), english: en) }),
     ]
@@ -56,10 +61,12 @@ enum OrderGalleryCatalog {
     @MainActor
     static func card(_ entry: (id: String, stale: Bool, make: (Bool) -> OrderLiveState), surface: LiveSurface, english: Bool) -> AnyView {
         let s = entry.make(english)
+        let day = entry.id == "track-on-the-way-ramadan" ? orderGalleryRamadan : orderGalleryNow
         if [.lockScreen, .expanded, .alwaysOn].contains(surface) {
-            return AnyView(OrderLiveCard(state: s, stale: entry.stale, surface: surface, now: orderGalleryNow, frozenAt: orderGalleryNow) {
+            let card = OrderLiveCard(state: s, stale: entry.stale, surface: surface, now: day, frozenAt: orderGalleryNow) {
                 OrderActionRow(state: s) { _, label in label }
-            })
+            }
+            return entry.id == "track-delivered-celebration" ? AnyView(card.environment(\.liveCelebrationPhase, .peak)) : AnyView(card)
         }
         if surface == .compact {
             return AnyView(HStack(spacing: 0) {
@@ -69,7 +76,8 @@ enum OrderGalleryCatalog {
             }.padding(.horizontal, 14))
         }
         if surface == .minimal { return AnyView(OrderLiveMinimal(state: s, stale: entry.stale, now: orderGalleryNow)) }
-        return AnyView(OrderLiveCard(state: s, stale: entry.stale, surface: surface, now: orderGalleryNow, frozenAt: orderGalleryNow))
+        let plain = OrderLiveCard(state: s, stale: entry.stale, surface: surface, now: day, frozenAt: orderGalleryNow)
+        return entry.id == "track-delivered-celebration" ? AnyView(plain.environment(\.liveCelebrationPhase, .peak)) : AnyView(plain)
     }
 }
 

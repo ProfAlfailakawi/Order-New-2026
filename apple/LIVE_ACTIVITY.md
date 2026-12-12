@@ -78,3 +78,14 @@ The timers are frozen at a fixed moment so the pictures repeat. Without the vari
 - The 15-minute alert is not sent to a person whose own share is paid.
 - The one-card gate for remote starts reads only active cards (two equality filters, no composite index); a start that waited behind another card goes out without the «وصلنا الدفع» alert (tracked in memory per instance).
 - The delivery card says «موعد التوصيل» / «Delivery time» once the appointment passed or is more than a day away; the island shows it in 24-hour.
+
+## Phase 10: «تم التوصيل» celebration, Ramadan touch, tinted/clear (charter 4.4, 4.6)
+
+- **What celebrates:** only the delivered card («تم التوصيل» / "Delivered"), prompt 4.4. Never the share collection, the draw, a payment stage, the road, a cancel or a failure, and never a stale card. The card is the existing delivered final state; there is no delivery tracking and nothing new is claimed (the alerts «طلبك خرج للتوصيل» / «وصل طلبك» are unchanged words).
+- **How it knows the delivery is fresh:** the server's `end` push for a delivered order adds `finalAt` (the push's own time, seconds since 1970) to the content state (`liveActivityAps`, `OrderLiveState.finalAt`). A card without it (an older server, or the app's own local end of the card) never celebrates. The kit plays it only when `finalAt` is at most 90 seconds old, once per order and presentation (Lock Screen and expanded island each once), off under Reduce Motion and on the dimmed Always-On display. The compact and minimal islands never celebrate.
+- **Look:** one 1.2 s bounce of the check glyph with a soft halo, no confetti, no sound, no speech. Payment amounts and names never appear.
+- **Switches:** `OrderLiveBeauty.celebrationEnabled` and `seasonsEnabled` (both on) in `Shared/OrderLive.swift` are compile-time kill flags: setting one to `false` removes the feature. A per-person toggle is not built: the widget extension cannot read the app's settings (no App Groups) and Order mounts no Live Activity control page; the person's own control is the system's Reduce Motion.
+- **Seasons:** Ramadan only, computed on the device by the kit's embedded Umm al-Qura table (a small moon on the road, delivery and result cards; none on the countdown/clock face, the compact and minimal islands). No exam or competition dates exist in Order, so none are injected.
+- **Tinted/clear:** `LiveRenderStyleReader` wraps the Lock Screen card, the expanded island and the compact/minimal islands (best effort: a no-op if iOS never gives a Live Activity a tinted mode).
+- **Finished card:** «تتبّع» is no longer shown on a delivered, cancelled or failed card (nothing left to track); «إخفاء» stays.
+- Gallery adds `track-delivered-celebration` (the peak frame) and `track-on-the-way-ramadan`.

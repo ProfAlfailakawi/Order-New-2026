@@ -34,6 +34,7 @@ struct OrderLiveActions: View {
 @available(iOS 16.2, *)
 struct OrderLiveLockCard: View {
     let ref: String
+    var orderId: String? = nil
     let state: OrderLiveState
     let stale: Bool
     @Environment(\.isLuminanceReduced) private var dimmed
@@ -45,6 +46,8 @@ struct OrderLiveLockCard: View {
                 .activityBackgroundTint(dimmed ? .black : OrderLiveFace.ground(dark: true))
         } full: {
             OrderLiveCard(state: state, stale: stale, surface: dimmed ? .alwaysOn : .lockScreen) { OrderLiveActions(ref: ref, state: state) }
+                .liveCelebration(OrderLiveBeauty.celebration(for: state, identity: OrderLiveIdentity(ref: ref, orderId: orderId), stale: stale),
+                                 store: OrderLiveBeauty.store)
                 .activityBackgroundTint(dimmed ? .black : OrderLiveFace.ground(dark: scheme == .dark))
                 .activitySystemActionForegroundColor(scheme == .dark || dimmed ? OrderLiveColors.nightGold : OrderLiveColors.dayBrass)
         }
@@ -55,10 +58,13 @@ struct OrderLiveLockCard: View {
 @available(iOS 16.2, *)
 struct OrderLiveExpanded: View {
     let ref: String
+    var orderId: String? = nil
     let state: OrderLiveState
     let stale: Bool
     var body: some View {
         OrderLiveCard(state: state, stale: stale, surface: .expanded) { OrderLiveActions(ref: ref, state: state) }
+            .liveCelebration(OrderLiveBeauty.celebration(for: state, identity: OrderLiveIdentity(ref: ref, orderId: orderId), stale: stale, slot: "expanded"),
+                             store: OrderLiveBeauty.store)
             .environment(\.colorScheme, .dark)
     }
 }

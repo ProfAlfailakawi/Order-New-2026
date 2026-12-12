@@ -40,6 +40,9 @@ struct OrderLiveState: Codable, Hashable {
     /// The delivery appointment the store set (seconds since 1970) and its day in Kuwait: today | tomorrow.
     var appointmentAt: Int? = nil
     var appointmentDay: String? = nil
+    /// The delivered card only, from the server's end push: when the order was marked delivered (seconds since 1970, the push's own
+    /// time). The celebration needs it so it never plays for an old delivery; absent for every other state and from an older server.
+    var finalAt: Int? = nil
 
     /// 0...1 for the progress bar; 0 when the page gave no steps.
     var progress: Double {
@@ -122,5 +125,31 @@ enum OrderLiveClock {
         if now.timeIntervalSince1970 * 1000 - Double(at) * 1000 > appointmentGraceMs { return nil }
         let diff = day(at) - day(Int(now.timeIntervalSince1970.rounded(.down)))
         return diff <= 0 ? "today" : diff == 1 ? "tomorrow" : nil
+    }
+}
+
+// MARK: - Phase 10: the one celebration, and the switches (charter 4.4)
+
+/// What Order's card does at its one happy ending: «تم التوصيل». Visual only (the kit has no audio or speech). The switches are
+/// compile-time kill flags: a widget extension cannot read the app's settings (there are no App Groups), so a per-person switch
+/// would need a server-side field; the person's own control is the system's Reduce Motion. Rolling back is one line each.
+enum OrderLiveBeauty {
+    static let celebrationEnabled = true
+    static let seasonsEnabled = true
+
+    /// The widget extension remembers which deliveries already celebrated in its own defaults (the kit's `LiveCelebrationGate`).
+    static var store: LiveCalmStore { LiveCalmStore(prefix: "order.live") }
+
+    /// The request for the delivered card, or nil for every other card: a share collection (qatya), the draw, a payment stage,
+    /// the road, a cancelled or failed order, a stale card, and a delivered card the server did not time-stamp. The kit then
+    /// refuses it again if the delivery is older than 90 seconds or already played (per presentation `slot`).
+    static func celebration(for state: OrderLiveState, identity: OrderLiveIdentity, stale: Bool, slot: String = "lock",
+                            enabled: Bool = celebrationEnabled) -> LiveCelebrationRequest? {
+        guard enabled, state.kind == "delivered", (state.stage ?? "delivered") == "delivered", state.moment == .track,
+              let at = state.finalAt else { return nil }
+        let id = identity.orderId.flatMap { $0.isEmpty ? nil : $0 } ?? identity.ref
+        guard !id.isEmpty else { return nil }
+        return LiveCelebrationRequest(ending: .delivered, eventKey: "order.delivered." + id, finalAt: Date(timeIntervalSince1970: Double(at)),
+                                      isOld: stale, slot: slot)
     }
 }
