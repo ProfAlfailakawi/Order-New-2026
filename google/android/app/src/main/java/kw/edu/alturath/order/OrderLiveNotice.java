@@ -156,13 +156,18 @@ final class OrderLiveNotice {
         Intent hide = new Intent(context, OrderLiveHideReceiver.class).putExtra(OrderLiveHideReceiver.ORDER_ID, card.orderId);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         String line = OrderLiveLogic.line(card);
+        NotificationCompat notificationForLockScreen = new NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.mipmap.ic_launcher_foreground)
+            .setContentTitle(card.english ? "Order update" : "تحديث الطلب")
+            .setContentText(card.english ? "You have an update" : "لديك تحديث")
+            .build();
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, alert ? ALERTS : CHANNEL)
             .setSmallIcon(R.mipmap.ic_launcher_foreground)
-            .setContentTitle(card.headline)
-            .setContentText(line.isEmpty() ? "#" + card.ref : line)
-            .setSubText("#" + card.ref)
+            .setContentTitle(OrderLiveLogic.title(card))
+            .setContentText(line)
             .setContentIntent(PendingIntent.getActivity(context, 0, open, flags))
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(notificationForLockScreen)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setOnlyAlertOnce(!alert)
             .setShowWhen(true)

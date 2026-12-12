@@ -37,8 +37,14 @@ final class OrderLiveLogic {
         if (card.sharesTotal > 0) {
             return card.english ? card.sharesPaid + " of " + card.sharesTotal + " paid" : "دفع " + card.sharesPaid + " من " + card.sharesTotal;
         }
-        if (card.next.isEmpty()) return "";
-        return (card.english ? "Next: " : "التالي: ") + card.next;
+        return card.english ? "Track your order" : "تابع طلبك";
+    }
+
+    /** Fixed words only: server supplied headlines and references never enter notification text. */
+    static String title(Card card) {
+        if (card.delivered()) return card.english ? "Delivered" : "تم التوصيل";
+        if ("onTheWay".equals(card.stage)) return card.english ? "On the way" : "في الطريق";
+        return card.english ? "Order update" : "تحديث الطلب";
     }
 
     /** 0..100 for the progress bar. */
