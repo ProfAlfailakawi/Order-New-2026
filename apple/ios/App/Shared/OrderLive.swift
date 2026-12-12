@@ -28,6 +28,18 @@ struct OrderLiveState: Codable, Hashable {
     var sharesTotal: Int? = nil
     /// The restaurant's own number, only when the store settings hold one.
     var contact: String? = nil
+    /// Share collection: when its time ends (seconds since 1970). No amount, no name.
+    var endsAt: Int? = nil
+    /// near: the last quarter of an hour. over: the time passed and the order has not changed yet.
+    var zone: String? = nil
+    /// The draw: waiting for people to join, or the result is in (never who lost).
+    var lottery: String? = nil
+    var joined: Int? = nil
+    /// This phone's own share in a split payment: paid | unpaid. Follow only.
+    var myShare: String? = nil
+    /// The delivery appointment the store set (seconds since 1970) and its day in Kuwait: today | tomorrow.
+    var appointmentAt: Int? = nil
+    var appointmentDay: String? = nil
 
     /// 0...1 for the progress bar; 0 when the page gave no steps.
     var progress: Double {
@@ -42,7 +54,18 @@ struct OrderLiveState: Codable, Hashable {
 
     /// Higher wins the Dynamic Island when several cards are up (same table as the server's `liveRelevance`).
     var relevance: Double {
-        ["onTheWay": 100, "delivered": 90, "preparing": 75, "paid": 60, "qatya": 50, "payment": 30][stage ?? "payment"] ?? 10
+        if stage == "qatya" && zone == "near" { return 95 }
+        return ["onTheWay": 100, "delivered": 90, "preparing": 75, "paid": 60, "qatya": 50, "payment": 30][stage ?? "payment"] ?? 10
+    }
+
+    /// Which face the card wears: the draw, the share collection's countdown, the delivery appointment, or the plain track.
+    enum Moment: String { case lottery, qatya, appointment, track }
+    var moment: Moment {
+        if lottery != nil { return .lottery }
+        if endsAt != nil && kind == "qatya" { return .qatya }
+        // On the road the card says so; the appointment is for the wait before it.
+        if appointmentAt != nil && !isFinished && stage != "onTheWay" { return .appointment }
+        return .track
     }
 
     /// «دفع 3 من 5», when the order is a split payment still collecting.
@@ -75,4 +98,29 @@ struct OrderLiveIdentity: Codable, Hashable {
     var ref: String
     /// The order's id, which registering a push token needs (also for a card the server started).
     var orderId: String? = nil
+}
+
+/// Kuwait time without a time-zone database: UTC+3 all year, the same arithmetic as the server (`src/native/orderStatus.ts`).
+enum OrderLiveClock {
+    static let qatyaNear: Double = 15 * 60
+    static let appointmentGraceMs: Double = 2 * 60 * 60 * 1000
+    static let kuwaitOffset = 3 * 3600
+
+    /// `near` in the last quarter of an hour, `over` once the time passed; nil far from it or when the order has no time.
+    static func qatyaZone(endsAt: Int?, now: Date) -> String? {
+        guard let endsAt else { return nil }
+        let left = Double(endsAt) - now.timeIntervalSince1970
+        if left < 1 { return "over" }
+        return left <= qatyaNear ? "near" : nil
+    }
+
+    private static func day(_ seconds: Int) -> Int { Int((Double(seconds + kuwaitOffset) / 86_400).rounded(.down)) }
+
+    /// The appointment's day in Kuwait, or nil once it passed by more than its grace or when it is after tomorrow.
+    static func appointmentDay(_ at: Int?, now: Date) -> String? {
+        guard let at else { return nil }
+        if now.timeIntervalSince1970 * 1000 - Double(at) * 1000 > appointmentGraceMs { return nil }
+        let diff = day(at) - day(Int(now.timeIntervalSince1970.rounded(.down)))
+        return diff <= 0 ? "today" : diff == 1 ? "tomorrow" : nil
+    }
 }

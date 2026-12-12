@@ -58,15 +58,25 @@ final class OrderLive {
     private func startDemo() {
         guard let stage = defaults.string(forKey: "LiveDemo") else { return }
         let english = defaults.bool(forKey: "LiveDemoEnglish")
+        let collecting = stage == "qatya" || stage.hasPrefix("lottery")
         let splits = stage == "qatya" ? [["status": "paid"], ["status": "paid"], ["status": "paid"], ["status": "pending"], ["status": "pending"]] : []
-        let steps: [(String, String)] = stage == "qatya"
+        let steps: [(String, String)] = collecting
             ? [("created", "تم إنشاء الطلب"), ("payment", "الدفع"), ("paid", "تم الدفع بنجاح"), ("delivered", "تم التوصيل")]
             : [("created", "تم إنشاء الطلب"), ("payment", "الدفع"), ("paid", "تم الدفع بنجاح"), (stage == "preparing" ? "preparing" : "on-the-way", stage == "preparing" ? "التجهيز" : "في الطريق"), ("delivered", "تم التوصيل")]
-        let current = stage == "qatya" ? 1 : 3
-        let order: [String: Any] = ["id": "demo", "ref": "ORD-1042",
-            "status": ["text": stage == "qatya" ? "قيد تجميع القطية" : "تم الدفع بنجاح", "kind": stage == "qatya" ? "qatya" : "paid",
+        let current = collecting ? 1 : 3
+        var order: [String: Any] = ["id": "demo", "ref": "ORD-1042",
+            "status": ["text": collecting ? "قيد تجميع القطية" : "تم الدفع بنجاح", "kind": collecting ? "qatya" : "paid",
                        "steps": steps.enumerated().map { ["key": $0.element.0, "label": $0.element.1, "state": $0.offset < current ? "done" : $0.offset == current ? "current" : "pending"] }],
             "splits": splits]
+        // Made-up moments for the screenshots: the share countdown, the draw, the delivery appointment.
+        let nowSeconds = Int(Date().timeIntervalSince1970)
+        switch stage {
+        case "qatya": order["live"] = ["endsAt": nowSeconds + 40 * 60, "myShare": "unpaid"]
+        case "lottery": order["live"] = ["lottery": "waiting", "joined": 4]
+        case "lotteryReady": order["live"] = ["lottery": "ready", "joined": 4]
+        case "appointment": order["live"] = ["appointmentAt": nowSeconds + 90 * 60]
+        default: break
+        }
         guard let data = try? JSONSerialization.data(withJSONObject: order), let o = try? JSONDecoder().decode(OOrder.self, from: data) else { return }
         var state = OrderLiveBuild.state(for: o, others: 1, english: english)
         state.contact = "+96500000000"
@@ -92,31 +102,38 @@ final class OrderLive {
         let known = defaults.string(forKey: Key.phone)
         // A different person: nothing of the last one stays.
         if let known, phone != known { forget() }
-        var now: (id: String, ref: String, state: OrderLiveState)?   // the card's key is the order's id: `ref` is only its last four characters
+        var choice: OrderLiveChoice?   // the card's key is the order's id: `ref` is only its last four characters
         if phone.count == 8 {
             defaults.set(phone, forKey: Key.phone)
             defaults.set(english, forKey: Key.english)
             if let newest = OOrders.sorted(orders).first?.id { defaults.set(newest, forKey: Key.orderID) }
-            now = OrderLiveBuild.active(orders, english: english)
+            // The calm charter chooses ONE moment (the share countdown, the draw, the appointment, the road) and counts the rest
+            // into «و2 غيرها». What the person hid stays hidden for the same event only; a device that pressed «إخفاء» before this
+            // version keeps that order hidden (the old key is still read).
+            let legacyHidden = defaults.string(forKey: Key.hidden)
+            let calm = OrderLiveCalm()
+            choice = OrderLiveMoments.choose(orders, english: english, now: Date(), hide: calm.hide, settings: calm.settings,
+                                             allowing: { !LiveHide.isHidden(key: $0.id, stored: legacyHidden) })
         }
-        // The person pressed «إخفاء» for this order: no card, and no more server pushes for it, until another order.
-        if now != nil, LiveHide.isHidden(key: now?.id ?? "", stored: defaults.string(forKey: Key.hidden)) { now = nil }
 
-        let plan = LiveReconcile.plan(kit.cards(), desired: now?.id)
+        let plan = LiveReconcile.plan(kit.cards(), desired: choice?.id)
         for id in plan.forget { kit.unregister(id) }
         for id in plan.end {
             let card = kit.activity(id)
             let last = card.flatMap { OrderLiveBuild.finished(ref: $0.attributes.identity.ref, orderId: $0.attributes.identity.orderId, in: orders, english: english) }
             kit.end(card, final: last, linger: last?.lingerAfterEnd ?? 0)
         }
-        if let now {
+        if let choice {
             let current = kit.activity(plan.keep)
-            var state = now.state
+            var state = choice.state
             // The restaurant's number arrives with server pushes only: a local update keeps it.
             state.contact = current?.content.state.contact
-            let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(Self.staleAfter), relevanceScore: state.relevance)
+            let content = ActivityContent(state: state, staleDate: OrderLiveBuild.staleDate(for: state, now: Date()), relevanceScore: state.relevance)
             if let current { kit.update(current, content: content) }
-            else { kit.request(OrderLiveAttributes(identity: OrderLiveIdentity(ref: now.ref, orderId: now.id)), content: content) }
+            else {
+                kit.request(OrderLiveAttributes(identity: OrderLiveIdentity(ref: choice.ref, orderId: choice.id)), content: content)
+                OrderLiveCalm().record(.shown, kind: choice.kind)
+            }
         }
         kit.refreshStartRegistration()
         #endif
@@ -130,6 +147,7 @@ final class OrderLive {
         if defaults.string(forKey: Key.phone) != nil { host.kit.removeStartRegistration(extra: ["deviceId": deviceID]) }
         // A «إخفاء» belongs to the person who pressed it: the next person starts with a clean slate.
         for key in [Key.hidden, Key.phone, Key.orderID] { defaults.removeObject(forKey: key) }
+        OrderLiveCalm().forget()
         #endif
     }
 
@@ -140,8 +158,9 @@ final class OrderLive {
         guard #available(iOS 16.2, *) else { return }
         let kit = host.kit
         let cards = kit.activities.filter { $0.attributes.identity.ref == ref }
-        // Remembered by the order's id, so another order that shares the short number is not hidden with it.
-        defaults.set(cards.first.map { OrderLiveBuild.key($0.attributes.identity) } ?? ref, forKey: Key.hidden)
+        // Remembered by the order's id and the moment shown, so another order that shares the short number is not hidden with it
+        // and the delivery that follows a share collection is a new event.
+        if let card = cards.first { rememberHidden(card) } else { defaults.set(ref, forKey: Key.hidden) }
         var waits: [Task<Void, Never>] = []
         for card in cards {
             if let wait = kit.end(card) { waits.append(wait) }
@@ -174,7 +193,19 @@ final class OrderLive {
                 "os": String(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)]
     }
 
-    fileprivate func swiped(key: String) { defaults.set(key, forKey: Key.hidden) }
+    /// The person swiped the card away: that moment of that order is hidden.
+    fileprivate func swiped(key: String) {
+        if #available(iOS 16.2, *), let card = host.kit.activities.first(where: { OrderLiveBuild.key($0.attributes.identity) == key }) {
+            rememberHidden(card)
+        } else {
+            OrderLiveCalm().hideCard(moment: .track, orderId: key)
+        }
+    }
+
+    @available(iOS 16.2, *)
+    private func rememberHidden(_ card: Activity<OrderLiveAttributes>) {
+        OrderLiveCalm().hideCard(moment: card.content.state.moment, orderId: OrderLiveBuild.key(card.attributes.identity))
+    }
     #endif
 }
 

@@ -40,6 +40,8 @@ import {
   orderLiveClientKeys,
   decideLivePush,
   liveActivityAps,
+  mayStartRemoteCard,
+  nextLiveWake,
   orderLiveReading,
   orderOwnerPhones,
   remoteStartCandidates,
@@ -1714,7 +1716,7 @@ async function registerOrderLiveActivity(input: { phone: string; orderId: string
     activityId, orderId, token, phoneHash: orderLivePhoneHash(phone), deviceId,
     language, active: true, updatedAt: new Date().toISOString(), createdAt: known?.createdAt || new Date().toISOString(),
     // What the person has just seen in the app: the next push alerts only for what changes after this.
-    lastStage: seen.stage ?? null, lastKind: seen.kind,
+    lastStage: seen.stage ?? null, lastKind: seen.kind, lastZone: seen.zone ?? null,
     lastPushAt: null, lastPushHash: null, pendingPushHash: null, pendingPushUntil: 0,
     missingReads: 0, missingSince: 0, missingAt: 0,
   }, { merge: true });
@@ -1798,6 +1800,13 @@ async function dispatchOrderLiveStarts(orders: any[], invoices: any[] | null, co
       await Promise.all(tokens.docs.map(async (doc) => {
         const entry = doc.data();
         if (Date.now() - Number(entry.updatedAt || 0) > START_TOKEN_TTL_MS) { await doc.ref.delete(); return; }
+        // One card per person: while another order's card is up for this phone, this one waits (it is the «+1» on that card).
+        const up = await adminDb!.collection("orderLiveActivities").where("phoneHash", "==", String(entry.phoneHash || "")).where("active", "==", true).limit(20).get();
+        const sameDevice = up.docs.map((card) => card.data()).filter((card) => !card.deviceId || card.deviceId === String(entry.deviceId || doc.id));
+        const waitKey = `${entry.deviceId || doc.id}:${orderId}`;
+        if (!mayStartRemoteCard(sameDevice, orderId)) { if (orderLiveDeferred.size > 2000) orderLiveDeferred.clear(); orderLiveDeferred.add(waitKey); return; }
+        // A start that waited behind another card is not «payment received» any more when it finally goes out: no alert.
+        const deferred = orderLiveDeferred.delete(waitKey);
         const english = entry.language === "en";
         const state = orderLiveState(order, otherActiveOrders(active.get(String(entry.phoneHash)), orderId), english);
         if (contact) state.contact = contact;
@@ -1805,7 +1814,7 @@ async function dispatchOrderLiveStarts(orders: any[], invoices: any[] | null, co
           () => sendActivityKitPush(String(entry.token || ""), liveActivityAps("start", state, {
             identity: { ref: orderReference(order).slice(0, 24), orderId },
             pushToken: Number(entry.os) >= 18,
-            alert: english ? { title: "Payment received", body: "Follow your order from here." } : { title: "وصلنا الدفع", body: "تابع طلبك من هنا." },
+            ...(deferred ? {} : { alert: english ? { title: "Payment received", body: "Follow your order from here." } : { title: "وصلنا الدفع", body: "تابع طلبك من هنا." } }),
           }), 10));
         if (!result) return;
         if (result.dead) await doc.ref.delete();
@@ -1819,27 +1828,43 @@ async function dispatchOrderLiveStarts(orders: any[], invoices: any[] | null, co
 // An unchanged card is refreshed before its stale date by one Cloud Task, booked only while a card is up
 // (no minute polling, no always-on CPU). Without the two variables nothing is booked.
 let orderLiveHeartbeatBooked = 0;
-async function scheduleOrderLiveHeartbeat() {
+let orderLiveWakeBooked = 0;
+/** Remote starts that waited behind another card on the same device (this instance only). */
+const orderLiveDeferred = new Set<string>();
+/** One Cloud Task on the heartbeat queue at `at` (ms). A name per instant: booking the same instant twice is answered 409 and is fine. */
+async function bookOrderLiveTask(at: number, name: string): Promise<boolean> {
   const queue = process.env.LIVE_HEARTBEAT_QUEUE;
   const url = process.env.LIVE_HEARTBEAT_URL;
   const serviceAccountEmail = process.env.LIVE_TRIGGER_SA;
-  if (!queue || !url || !serviceAccountEmail) return;
-  const slot = 5 * 60 * 1000;
-  const at = (Math.floor(Date.now() / slot) + 3) * slot; // 10 to 15 minutes from now
-  if (orderLiveHeartbeatBooked === at) return;
+  if (!queue || !url || !serviceAccountEmail) return false;
   try {
     const { access_token } = await admin.credential.applicationDefault().getAccessToken();
     const response = await fetch(`https://cloudtasks.googleapis.com/v2/${queue}/tasks`, {
       method: "POST",
       headers: { authorization: `Bearer ${access_token}`, "content-type": "application/json" },
-      body: JSON.stringify({ task: { name: `${queue}/tasks/order-live-${at}`, scheduleTime: new Date(at).toISOString(), httpRequest: { url, httpMethod: "POST", oidcToken: { serviceAccountEmail, audience: url } } } }),
+      body: JSON.stringify({ task: { name: `${queue}/tasks/${name}-${at}`, scheduleTime: new Date(at).toISOString(), httpRequest: { url, httpMethod: "POST", oidcToken: { serviceAccountEmail, audience: url } } } }),
     });
     // 409: already booked for this slot (by this or another instance).
-    if (response.ok || response.status === 409) orderLiveHeartbeatBooked = at;
-    else console.warn("[OrderLive] heartbeat not booked:", response.status);
+    if (response.ok || response.status === 409) return true;
+    console.warn("[OrderLive] task not booked:", response.status);
   } catch (error) {
-    console.warn("[OrderLive] heartbeat not booked:", error);
+    console.warn("[OrderLive] task not booked:", error);
   }
+  return false;
+}
+async function scheduleOrderLiveHeartbeat() {
+  const slot = 5 * 60 * 1000;
+  const at = (Math.floor(Date.now() / slot) + 3) * slot; // 10 to 15 minutes from now
+  if (orderLiveHeartbeatBooked === at) return;
+  if (await bookOrderLiveTask(at, "order-live")) orderLiveHeartbeatBooked = at;
+}
+
+// A share collection counts down on the phone by itself; the server only has to speak at two instants: the start of its last
+// quarter hour (the one sound) and just after its end (so the card never sits on a frozen 0:00). Same queue, same account.
+async function scheduleOrderLiveWake(endsAtSeconds: Array<number | undefined>) {
+  const at = nextLiveWake(endsAtSeconds, Date.now());
+  if (at === undefined || orderLiveWakeBooked === at) return;
+  if (await bookOrderLiveTask(at, "order-live-w")) orderLiveWakeBooked = at;
 }
 
 /** Events and heartbeats: one run at a time and 5 seconds apart. Rejects when the stored orders could not be read. */
@@ -1868,6 +1893,7 @@ async function dispatchOrderLiveActivities(orders: any[] | null) {
     if (records.empty) return;
     const byOrder = new Map(orders.map((order: any) => [String(order?.id || ""), order]));
     let activeByOwner: Map<string, Set<string>> | null = null;
+    const countdowns: Array<number | undefined> = [];
     await Promise.all(records.docs.map(async (record) => {
       const entry = record.data();
       const lastActivityAt = Date.parse(String(entry.updatedAt || entry.lastPushAt || ""));
@@ -1898,10 +1924,13 @@ async function dispatchOrderLiveActivities(orders: any[] | null) {
       if (order) {
         if (Number(entry.missingReads) > 0) await record.ref.set({ missingReads: 0, missingSince: 0, missingAt: 0 }, { merge: true });
         activeByOwner ??= activeOrderIdsByOwner(orders, cleanPhone, orderLivePhoneHash);
-        plan = planOrderLivePush(order, entry.language, otherActiveOrders(activeByOwner.get(String(entry.phoneHash || "")), orderId));
+        // The registered phone is known only as a hash: it finds this device's own share among the order's participants.
+        const viewer = (phone: string) => orderLivePhoneHash(cleanPhone(phone)) === String(entry.phoneHash || "");
+        plan = planOrderLivePush(order, entry.language, otherActiveOrders(activeByOwner.get(String(entry.phoneHash || "")), orderId), { viewer });
       }
       if (!plan) return;
       const { event, state } = plan;
+      if (event === "update") countdowns.push(state.endsAt);
       if (contact && event === "update") state.contact = contact;
       const stateHash = nodeCrypto.createHash("sha256").update(JSON.stringify({ event, state })).digest("hex");
       const decision = await adminDb!.runTransaction(async (transaction) => {
@@ -1924,7 +1953,7 @@ async function dispatchOrderLiveActivities(orders: any[] | null) {
         await adminDb!.runTransaction(async (transaction) => {
           const current = await transaction.get(record.ref);
           if (!current.exists || current.data()?.pendingPushHash !== stateHash) return;
-          transaction.set(record.ref, { lastPushHash: stateHash, lastPushAt: new Date().toISOString(), lastStage: state.stage ?? null, lastKind: state.kind, pendingPushHash: null, pendingPushUntil: 0 }, { merge: true });
+          transaction.set(record.ref, { lastPushHash: stateHash, lastPushAt: new Date().toISOString(), lastStage: state.stage ?? null, lastKind: state.kind, lastZone: state.zone ?? null, pendingPushHash: null, pendingPushUntil: 0 }, { merge: true });
         });
       } else {
         await adminDb!.runTransaction(async (transaction) => {
@@ -1941,6 +1970,7 @@ async function dispatchOrderLiveActivities(orders: any[] | null) {
       return doc.data().active && (!Number.isFinite(born) || Date.now() - born < LIVE_ACTIVITY_MAX_MS);
     });
     if (stillUp) await scheduleOrderLiveHeartbeat();
+    await scheduleOrderLiveWake(countdowns);
   } catch (error) {
     console.warn("[OrderLive] Firestore dispatch failed:", error);
   } finally {

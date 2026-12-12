@@ -7,7 +7,7 @@ import { calculateItemTotalWithAddons, getVisibleAddons } from '../utils/priceCa
 import { getMissingAddressFields, isValidKuwaitPhone, REQUIRED_ADDRESS_FIELDS } from '../utils/kuwaitAddress';
 import { json, type NativeRequestInput, type NativeRequestResult } from './nativeData';
 import { applyAction, sanitizeSelection, selectionItem, selectionView, initialSelection, type SelectionAction } from './productSelection';
-import { deriveOrderStatus, orderReference, safeSplits } from './orderStatus';
+import { deriveOrderStatus, orderLiveMoment, orderReference, safeSplits } from './orderStatus';
 import { COMMERCIAL_REGISTRATION_NUMBER, LEGAL_TRADE_NAME_AR } from '../lib/legalIdentity';
 
 const KUWAIT_PHONE_ERROR = 'رقم التلفون لازم يكون كويتي: 8 أرقام يبدأ بـ 2 أو 4 أو 5 أو 6 أو 9';
@@ -323,7 +323,7 @@ let lastRaw: any[] = [];
 const repaying = new Set<string>();
 
 /** الطلب كما يحتاجه الأصلي: بلا صور ولا حقول ثقيلة. المجاميع من دوال الصفحة. */
-export function slimOrder(order: any, statusText: (o: any) => string) {
+export function slimOrder(order: any, statusText: (o: any) => string, viewer?: (phone: string) => boolean) {
   const items: any[] = Array.isArray(order?.items) ? order.items : [];
   const text = statusText(order);
   const splits = safeSplits(order);
@@ -331,6 +331,8 @@ export function slimOrder(order: any, statusText: (o: any) => string) {
   const free = order?.deliveryType === 'free' || order?.isFreeDelivery === true || Number(order?.deliveryFee) === 0;
   const itemsTotal = items.reduce((s, i) => s + calculateItemTotalWithAddons(i), 0);
   const addr = order?.address && typeof order.address === 'object' ? order.address : {};
+  // What the Live Activity follows (qatya time, the draw, the delivery appointment): read-only facts, no name or amount.
+  const live = orderLiveMoment(order, status, viewer);
   return {
     id: String(order?.id || ''),
     ref: orderReference(order),
@@ -360,6 +362,7 @@ export function slimOrder(order: any, statusText: (o: any) => string) {
       addons: getVisibleAddons(i).map((a: any) => ({ name: String(a?.name || ''), qty: Number(a?.quantity) || 0 })),
     })),
     splits: splits.map((sp: any) => ({ name: String(sp?.name || ''), amount: Number(sp?.amount) || 0, status: String(sp?.status || '') })),
+    ...(Object.keys(live).length ? { live } : {}),
   };
 }
 
@@ -383,7 +386,8 @@ export async function routeTrackRequest(input: NativeRequestInput, ctx: TrackCtx
       const data = await ctx.fetchJson(`/api/track-orders?${q.toString()}`);
       if (!Array.isArray(data)) return json(502, { error: 'BAD_TRACK_ANSWER', code: 'BAD_TRACK_ANSWER' });
       lastRaw = data;
-      return json(200, { orders: data.map((o) => slimOrder(o, ctx.statusText)) });
+      const viewer = phone.length === 8 ? (candidate: string) => digits(candidate).slice(-8) === phone : undefined;
+      return json(200, { orders: data.map((o) => slimOrder(o, ctx.statusText, viewer)) });
     }
     if (path === '/native/track/profile') {
       const phone = digits(url.searchParams.get('phone')).slice(-8);

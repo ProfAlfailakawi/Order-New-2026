@@ -451,6 +451,22 @@ struct OSplit: Codable, Equatable, Hashable {
     enum K: String, CodingKey { case name, amount, status }
 }
 
+/// What the Live Activity follows besides the status (the server's `orderLiveMoment`): the share collection's end time, the
+/// draw, the delivery appointment, and whether this phone's own share is in. Facts only: no name, no amount.
+struct OLiveMoment: Codable, Equatable, Hashable {
+    /// Seconds since 1970.
+    var endsAt: Int?
+    /// waiting | ready
+    var lottery: String?
+    var joined: Int?
+    /// paid | unpaid
+    var myShare: String?
+    var appointmentAt: Int?
+    init(endsAt: Int? = nil, lottery: String? = nil, joined: Int? = nil, myShare: String? = nil, appointmentAt: Int? = nil) {
+        self.endsAt = endsAt; self.lottery = lottery; self.joined = joined; self.myShare = myShare; self.appointmentAt = appointmentAt
+    }
+}
+
 struct OOrder: Codable, Equatable, Identifiable, Hashable {
     var id: String
     var ref: String
@@ -470,15 +486,18 @@ struct OOrder: Codable, Equatable, Identifiable, Hashable {
     var addressText: String
     var items: [OOrderItem]
     var splits: [OSplit]
+    /// Absent from an older server.
+    var live: OLiveMoment?
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: K.self)
+        live = try? c.decode(OLiveMoment.self, forKey: .live)
         id = c.lenient(.id, ""); ref = c.lenient(.ref, ""); invoiceId = c.lenient(.invoiceId, ""); createdAt = c.lenient(.createdAt, ""); name = c.lenient(.name, "")
         phone = c.lenient(.phone, ""); notes = c.lenient(.notes, ""); addressExtra = c.lenient(.addressExtra, ""); addressText = c.lenient(.addressText, "")
         status = c.lenient(.status, OStatus())
         total = c.money(.total); itemsTotal = c.money(.itemsTotal); deliveryFee = c.money(.deliveryFee); paid = c.lenient(.paid, false)
         address = c.lenient(.address, OAddress()); items = c.lenient(.items, []); splits = c.lenient(.splits, [])
     }
-    enum K: String, CodingKey { case id, ref, invoiceId, createdAt, name, phone, notes, status, total, itemsTotal, deliveryFee, paid, address, addressExtra, addressText, items, splits }
+    enum K: String, CodingKey { case id, ref, invoiceId, createdAt, name, phone, notes, status, total, itemsTotal, deliveryFee, paid, address, addressExtra, addressText, items, splits, live }
 }
 
 struct OTrackPayload: Codable, Equatable {

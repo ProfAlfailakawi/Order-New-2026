@@ -1,4 +1,5 @@
 {
+  "now": 1796990400,
   "cases": [
     {
       "name": "waiting-ar",
@@ -213,7 +214,10 @@
             "amount": 0,
             "status": "paid"
           }
-        ]
+        ],
+        "live": {
+          "endsAt": 1796985000
+        }
       },
       "state": {
         "headline": "قيد تجميع القطية",
@@ -226,7 +230,9 @@
         "stage": "qatya",
         "next": "تم الدفع بنجاح",
         "sharesPaid": 2,
-        "sharesTotal": 3
+        "sharesTotal": 3,
+        "endsAt": 1796985000,
+        "zone": "over"
       }
     },
     {
@@ -302,7 +308,10 @@
             "amount": 0,
             "status": "paid"
           }
-        ]
+        ],
+        "live": {
+          "endsAt": 1796985000
+        }
       },
       "state": {
         "headline": "Collecting the shares",
@@ -315,7 +324,9 @@
         "stage": "qatya",
         "next": "Payment received",
         "sharesPaid": 2,
-        "sharesTotal": 3
+        "sharesTotal": 3,
+        "endsAt": 1796985000,
+        "zone": "over"
       }
     },
     {
@@ -1287,6 +1298,1276 @@
         "english": true,
         "stage": "failed"
       }
+    },
+    {
+      "name": "qatyaNear-ar",
+      "language": "ar",
+      "order": {
+        "id": "id-qatyaNear",
+        "ref": "ORD-NEAR",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T10:40:00.000Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "قيد تجميع القطية",
+          "kind": "qatya",
+          "note": "القطيّة شغالة والربع يدفعون، والفاتورة ما تتأكد لين يكمل المبلغ.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "current",
+              "badge": "1/2"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "pending"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": [
+          {
+            "name": "",
+            "amount": 0,
+            "status": "paid"
+          },
+          {
+            "name": "",
+            "amount": 0,
+            "status": "pending"
+          }
+        ],
+        "live": {
+          "endsAt": 1796991000,
+          "myShare": "paid"
+        }
+      },
+      "state": {
+        "headline": "قيد تجميع القطية",
+        "kind": "qatya",
+        "stepLabel": "الدفع",
+        "done": 1,
+        "total": 4,
+        "others": 1,
+        "english": false,
+        "stage": "qatya",
+        "next": "تم الدفع بنجاح",
+        "sharesPaid": 1,
+        "sharesTotal": 2,
+        "endsAt": 1796991000,
+        "zone": "near",
+        "myShare": "paid"
+      }
+    },
+    {
+      "name": "qatyaNear-en",
+      "language": "en",
+      "order": {
+        "id": "id-qatyaNear",
+        "ref": "ORD-NEAR",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T10:40:00.000Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "قيد تجميع القطية",
+          "kind": "qatya",
+          "note": "القطيّة شغالة والربع يدفعون، والفاتورة ما تتأكد لين يكمل المبلغ.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "current",
+              "badge": "1/2"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "pending"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": [
+          {
+            "name": "",
+            "amount": 0,
+            "status": "paid"
+          },
+          {
+            "name": "",
+            "amount": 0,
+            "status": "pending"
+          }
+        ],
+        "live": {
+          "endsAt": 1796991000,
+          "myShare": "paid"
+        }
+      },
+      "state": {
+        "headline": "Collecting the shares",
+        "kind": "qatya",
+        "stepLabel": "Payment",
+        "done": 1,
+        "total": 4,
+        "others": 1,
+        "english": true,
+        "stage": "qatya",
+        "next": "Payment received",
+        "sharesPaid": 1,
+        "sharesTotal": 2,
+        "endsAt": 1796991000,
+        "zone": "near",
+        "myShare": "paid"
+      }
+    },
+    {
+      "name": "qatyaFar-ar",
+      "language": "ar",
+      "order": {
+        "id": "id-qatyaFar",
+        "ref": "ORD-AFAR",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T11:50:00.000Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "قيد تجميع القطية",
+          "kind": "qatya",
+          "note": "القطيّة شغالة والربع يدفعون، والفاتورة ما تتأكد لين يكمل المبلغ.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "current",
+              "badge": "0/1"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "pending"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": [
+          {
+            "name": "",
+            "amount": 0,
+            "status": "pending"
+          }
+        ],
+        "live": {
+          "endsAt": 1796995200,
+          "myShare": "unpaid"
+        }
+      },
+      "state": {
+        "headline": "قيد تجميع القطية",
+        "kind": "qatya",
+        "stepLabel": "الدفع",
+        "done": 1,
+        "total": 4,
+        "others": 1,
+        "english": false,
+        "stage": "qatya",
+        "next": "تم الدفع بنجاح",
+        "sharesPaid": 0,
+        "sharesTotal": 1,
+        "endsAt": 1796995200,
+        "myShare": "unpaid"
+      }
+    },
+    {
+      "name": "qatyaFar-en",
+      "language": "en",
+      "order": {
+        "id": "id-qatyaFar",
+        "ref": "ORD-AFAR",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T11:50:00.000Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "قيد تجميع القطية",
+          "kind": "qatya",
+          "note": "القطيّة شغالة والربع يدفعون، والفاتورة ما تتأكد لين يكمل المبلغ.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "current",
+              "badge": "0/1"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "pending"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": [
+          {
+            "name": "",
+            "amount": 0,
+            "status": "pending"
+          }
+        ],
+        "live": {
+          "endsAt": 1796995200,
+          "myShare": "unpaid"
+        }
+      },
+      "state": {
+        "headline": "Collecting the shares",
+        "kind": "qatya",
+        "stepLabel": "Payment",
+        "done": 1,
+        "total": 4,
+        "others": 1,
+        "english": true,
+        "stage": "qatya",
+        "next": "Payment received",
+        "sharesPaid": 0,
+        "sharesTotal": 1,
+        "endsAt": 1796995200,
+        "myShare": "unpaid"
+      }
+    },
+    {
+      "name": "qatyaOver-ar",
+      "language": "ar",
+      "order": {
+        "id": "id-qatyaOver",
+        "ref": "ORD-OVER",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T10:20:00.000Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "قيد تجميع القطية",
+          "kind": "qatya",
+          "note": "القطيّة شغالة والربع يدفعون، والفاتورة ما تتأكد لين يكمل المبلغ.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "current"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "pending"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": [],
+        "live": {
+          "endsAt": 1796989800
+        }
+      },
+      "state": {
+        "headline": "قيد تجميع القطية",
+        "kind": "qatya",
+        "stepLabel": "الدفع",
+        "done": 1,
+        "total": 4,
+        "others": 1,
+        "english": false,
+        "stage": "qatya",
+        "next": "تم الدفع بنجاح",
+        "endsAt": 1796989800,
+        "zone": "over"
+      }
+    },
+    {
+      "name": "qatyaOver-en",
+      "language": "en",
+      "order": {
+        "id": "id-qatyaOver",
+        "ref": "ORD-OVER",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T10:20:00.000Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "قيد تجميع القطية",
+          "kind": "qatya",
+          "note": "القطيّة شغالة والربع يدفعون، والفاتورة ما تتأكد لين يكمل المبلغ.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "current"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "pending"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": [],
+        "live": {
+          "endsAt": 1796989800
+        }
+      },
+      "state": {
+        "headline": "Collecting the shares",
+        "kind": "qatya",
+        "stepLabel": "Payment",
+        "done": 1,
+        "total": 4,
+        "others": 1,
+        "english": true,
+        "stage": "qatya",
+        "next": "Payment received",
+        "endsAt": 1796989800,
+        "zone": "over"
+      }
+    },
+    {
+      "name": "lotteryWaiting-ar",
+      "language": "ar",
+      "order": {
+        "id": "id-lotteryWaiting",
+        "ref": "ORD-TING",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "قيد تجميع القطية",
+          "kind": "qatya",
+          "note": "القطيّة شغالة والربع يدفعون، والفاتورة ما تتأكد لين يكمل المبلغ.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "current"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "pending"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": [],
+        "live": {
+          "lottery": "waiting",
+          "joined": 3
+        }
+      },
+      "state": {
+        "headline": "قيد تجميع القطية",
+        "kind": "qatya",
+        "stepLabel": "الدفع",
+        "done": 1,
+        "total": 4,
+        "others": 1,
+        "english": false,
+        "stage": "qatya",
+        "next": "تم الدفع بنجاح",
+        "lottery": "waiting",
+        "joined": 3
+      }
+    },
+    {
+      "name": "lotteryWaiting-en",
+      "language": "en",
+      "order": {
+        "id": "id-lotteryWaiting",
+        "ref": "ORD-TING",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "قيد تجميع القطية",
+          "kind": "qatya",
+          "note": "القطيّة شغالة والربع يدفعون، والفاتورة ما تتأكد لين يكمل المبلغ.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "current"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "pending"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": [],
+        "live": {
+          "lottery": "waiting",
+          "joined": 3
+        }
+      },
+      "state": {
+        "headline": "Collecting the shares",
+        "kind": "qatya",
+        "stepLabel": "Payment",
+        "done": 1,
+        "total": 4,
+        "others": 1,
+        "english": true,
+        "stage": "qatya",
+        "next": "Payment received",
+        "lottery": "waiting",
+        "joined": 3
+      }
+    },
+    {
+      "name": "lotteryReady-ar",
+      "language": "ar",
+      "order": {
+        "id": "id-lotteryReady",
+        "ref": "ORD-EADY",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "قيد تجميع القطية",
+          "kind": "qatya",
+          "note": "القطيّة شغالة والربع يدفعون، والفاتورة ما تتأكد لين يكمل المبلغ.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "current"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "pending"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": [],
+        "live": {
+          "lottery": "ready",
+          "joined": 4
+        }
+      },
+      "state": {
+        "headline": "قيد تجميع القطية",
+        "kind": "qatya",
+        "stepLabel": "الدفع",
+        "done": 1,
+        "total": 4,
+        "others": 1,
+        "english": false,
+        "stage": "qatya",
+        "next": "تم الدفع بنجاح",
+        "lottery": "ready",
+        "joined": 4
+      }
+    },
+    {
+      "name": "lotteryReady-en",
+      "language": "en",
+      "order": {
+        "id": "id-lotteryReady",
+        "ref": "ORD-EADY",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "قيد تجميع القطية",
+          "kind": "qatya",
+          "note": "القطيّة شغالة والربع يدفعون، والفاتورة ما تتأكد لين يكمل المبلغ.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "current"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "pending"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": [],
+        "live": {
+          "lottery": "ready",
+          "joined": 4
+        }
+      },
+      "state": {
+        "headline": "Collecting the shares",
+        "kind": "qatya",
+        "stepLabel": "Payment",
+        "done": 1,
+        "total": 4,
+        "others": 1,
+        "english": true,
+        "stage": "qatya",
+        "next": "Payment received",
+        "lottery": "ready",
+        "joined": 4
+      }
+    },
+    {
+      "name": "appointmentToday-ar",
+      "language": "ar",
+      "order": {
+        "id": "id-appointmentToday",
+        "ref": "ORD-ODAY",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "تم الدفع بنجاح",
+          "kind": "paid",
+          "note": "تبي المندوب ينتبه لشي بالطريق أو الموقع؟ بلّغنا بالواتساب.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "done"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "done"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": true
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": [],
+        "live": {
+          "appointmentAt": 1797006600
+        }
+      },
+      "state": {
+        "headline": "تم الدفع بنجاح",
+        "kind": "paid",
+        "stepLabel": "",
+        "done": 3,
+        "total": 4,
+        "others": 1,
+        "english": false,
+        "stage": "paid",
+        "appointmentAt": 1797006600,
+        "appointmentDay": "today"
+      }
+    },
+    {
+      "name": "appointmentToday-en",
+      "language": "en",
+      "order": {
+        "id": "id-appointmentToday",
+        "ref": "ORD-ODAY",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "تم الدفع بنجاح",
+          "kind": "paid",
+          "note": "تبي المندوب ينتبه لشي بالطريق أو الموقع؟ بلّغنا بالواتساب.",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "done"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "done"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": true
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": [],
+        "live": {
+          "appointmentAt": 1797006600
+        }
+      },
+      "state": {
+        "headline": "Payment received",
+        "kind": "paid",
+        "stepLabel": "",
+        "done": 3,
+        "total": 4,
+        "others": 1,
+        "english": true,
+        "stage": "paid",
+        "appointmentAt": 1797006600,
+        "appointmentDay": "today"
+      }
+    },
+    {
+      "name": "appointmentTomorrow-ar",
+      "language": "ar",
+      "order": {
+        "id": "id-appointmentTomorrow",
+        "ref": "ORD-RROW",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "قيد التجهيز",
+          "kind": "waiting",
+          "note": "تم الدفع بنجاح",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "done"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "done"
+            },
+            {
+              "key": "preparing",
+              "label": "التجهيز",
+              "state": "current"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": [],
+        "live": {
+          "appointmentAt": 1797058800
+        }
+      },
+      "state": {
+        "headline": "قيد التجهيز",
+        "kind": "waiting",
+        "stepLabel": "التجهيز",
+        "done": 3,
+        "total": 5,
+        "others": 1,
+        "english": false,
+        "stage": "preparing",
+        "next": "تم التوصيل",
+        "appointmentAt": 1797058800,
+        "appointmentDay": "tomorrow"
+      }
+    },
+    {
+      "name": "appointmentTomorrow-en",
+      "language": "en",
+      "order": {
+        "id": "id-appointmentTomorrow",
+        "ref": "ORD-RROW",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "قيد التجهيز",
+          "kind": "waiting",
+          "note": "تم الدفع بنجاح",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "done"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "done"
+            },
+            {
+              "key": "preparing",
+              "label": "التجهيز",
+              "state": "current"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": [],
+        "live": {
+          "appointmentAt": 1797058800
+        }
+      },
+      "state": {
+        "headline": "Being prepared",
+        "kind": "waiting",
+        "stepLabel": "Preparing",
+        "done": 3,
+        "total": 5,
+        "others": 1,
+        "english": true,
+        "stage": "preparing",
+        "next": "Delivered",
+        "appointmentAt": 1797058800,
+        "appointmentDay": "tomorrow"
+      }
+    },
+    {
+      "name": "appointmentLater-ar",
+      "language": "ar",
+      "order": {
+        "id": "id-appointmentLater",
+        "ref": "ORD-ATER",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "قيد التجهيز",
+          "kind": "waiting",
+          "note": "تم الدفع بنجاح",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "done"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "done"
+            },
+            {
+              "key": "preparing",
+              "label": "التجهيز",
+              "state": "current"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": [],
+        "live": {
+          "appointmentAt": 1797750000
+        }
+      },
+      "state": {
+        "headline": "قيد التجهيز",
+        "kind": "waiting",
+        "stepLabel": "التجهيز",
+        "done": 3,
+        "total": 5,
+        "others": 1,
+        "english": false,
+        "stage": "preparing",
+        "next": "تم التوصيل"
+      }
+    },
+    {
+      "name": "appointmentLater-en",
+      "language": "en",
+      "order": {
+        "id": "id-appointmentLater",
+        "ref": "ORD-ATER",
+        "invoiceId": "",
+        "createdAt": "2026-12-11T09:00:00Z",
+        "name": "",
+        "phone": "",
+        "notes": "",
+        "status": {
+          "text": "قيد التجهيز",
+          "kind": "waiting",
+          "note": "تم الدفع بنجاح",
+          "steps": [
+            {
+              "key": "created",
+              "label": "تم إنشاء الطلب",
+              "state": "done"
+            },
+            {
+              "key": "payment",
+              "label": "الدفع",
+              "state": "done"
+            },
+            {
+              "key": "paid",
+              "label": "تم الدفع بنجاح",
+              "state": "done"
+            },
+            {
+              "key": "preparing",
+              "label": "التجهيز",
+              "state": "current"
+            },
+            {
+              "key": "delivered",
+              "label": "تم التوصيل",
+              "state": "pending"
+            }
+          ],
+          "needsPayment": false,
+          "canReorder": false
+        },
+        "total": 0,
+        "itemsTotal": 0,
+        "deliveryFee": 0,
+        "paid": false,
+        "address": {
+          "region": "",
+          "block": "",
+          "street": "",
+          "avenue": "",
+          "building": "",
+          "floor": "",
+          "apartment": ""
+        },
+        "addressExtra": "",
+        "addressText": "",
+        "items": [],
+        "splits": [],
+        "live": {
+          "appointmentAt": 1797750000
+        }
+      },
+      "state": {
+        "headline": "Being prepared",
+        "kind": "waiting",
+        "stepLabel": "Preparing",
+        "done": 3,
+        "total": 5,
+        "others": 1,
+        "english": true,
+        "stage": "preparing",
+        "next": "Delivered"
+      }
     }
   ],
   "aps": {
@@ -1305,6 +2586,8 @@
         "next": "تم الدفع بنجاح",
         "sharesPaid": 2,
         "sharesTotal": 3,
+        "endsAt": 1796985000,
+        "zone": "over",
         "contact": "+96550000000"
       },
       "stale-date": 1796993100,

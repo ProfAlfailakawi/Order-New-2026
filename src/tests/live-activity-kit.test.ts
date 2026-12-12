@@ -48,7 +48,8 @@ describe('LiveActivityKit calm charter', () => {
     expect(view).not.toMatch(/\.(red|blue|green|orange|yellow|purple|pink|black|white|gray|brown|indigo|teal|mint|cyan)\b/);
     expect(view).toMatch(/foregroundStyle\(\.secondary\)/);
   });
-  it('lets no app project adopt the new sources by accident: no Xcode project under apple/ lists them', () => {
+  // Phase 7 adopts the calm engine and the patterns in this app's project; the control centre page stays unmounted.
+  it('lets no app project adopt the control centre by accident: no Xcode project under apple/ lists it', () => {
     const found: string[] = [];
     const walk = (dir: string) => {
       for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -59,7 +60,7 @@ describe('LiveActivityKit calm charter', () => {
     };
     walk('apple');
     expect(found.length).toBeGreaterThan(0);
-    for (const f of found) expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/LiveKitCalm|LiveKitControlCenter/);
+    for (const f of found) expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/LiveKitControlCenter/);
   });
 });
 
@@ -186,10 +187,12 @@ describe('LiveActivityKit shared patterns', () => {
     expect(views).not.toMatch(/AVFoundation|AVAudio|AVSpeech|Button\(|Link\(|openURL|URLSession|\bpay\b|payment|loyalty|price|amount|\bcart\b|checkout/i);
     expect(views).not.toMatch(/import (ActivityKit|WidgetKit|UIKit|AppKit)/);
   });
-  it('is not listed in any Xcode project yet (adopted per app, later)', () => {
-    // `git grep` exits 1 when nothing matches, which is the wanted answer.
-    const run = spawnSync('git', ['grep', '-l', 'LiveKitPattern', '--', '*.pbxproj', '*.xcodeproj', 'apple-release'], { encoding: 'utf8' });
-    expect(run.status).toBe(1);
-    expect(run.stdout.trim()).toBe('');
+  it('is listed in the app and the widget targets of Order (phase 7) and nowhere else', () => {
+    const project = fs.readFileSync('apple/ios/App/App.xcodeproj/project.pbxproj', 'utf8');
+    for (const file of ['LiveKitPatterns.swift', 'LiveKitPatternViews.swift', 'LiveKitCalm.swift', 'LiveKitCalmState.swift']) {
+      // one file reference, and one build file in each of the two targets
+      expect(project.match(new RegExp(`${file} in Sources \\*/ = \\{isa = PBXBuildFile`, 'g'))?.length, file).toBe(2);
+    }
+    expect(project).not.toMatch(/LiveKitControlCenter/);
   });
 });

@@ -4,11 +4,11 @@ import Foundation
 // Pure Foundation: the unit tests in apple/NativeTests run this very file.
 enum OrderLiveBuild {
     /// An order is worth a Live Activity only while it is on its way (not delivered, cancelled or failed).
-    static func active(_ orders: [OOrder], english: Bool) -> (id: String, ref: String, state: OrderLiveState)? {
-        let sorted = OOrders.sorted(orders)
-        let active = sorted.filter(OOrders.isActive)
-        guard let focus = active.first else { return nil }
-        return (focus.id, reference(focus), state(for: focus, others: active.count - 1, english: english))
+    /// The calm charter picks ONE card among the person's moments (see `OrderLiveMoments.choose`); this is that pick with no
+    /// hidden memory and nothing switched off.
+    static func active(_ orders: [OOrder], english: Bool, now: Date = Date()) -> (id: String, ref: String, state: OrderLiveState)? {
+        guard let choice = OrderLiveMoments.choose(orders, english: english, now: now) else { return nil }
+        return (choice.id, choice.ref, choice.state)
     }
 
     /// The last word on an order that was being followed (delivered, cancelled or failed); nil while it is still on its way or unknown.
@@ -31,10 +31,19 @@ enum OrderLiveBuild {
     /// answer looks, and a reading from the offline cache can be older than the push the card already holds.
     static func canSync(orders: [OOrder], fresh: Bool) -> Bool { fresh && !orders.isEmpty }
 
+    /// When the system should call the card «possibly old»: 45 minutes from now, and for a share collection also a few seconds after
+    /// its time, so a card nobody refreshed never sits on a frozen 0:00 (the server's push uses the same numbers).
+    static func staleDate(for state: OrderLiveState, now: Date) -> Date {
+        let normal = now.addingTimeInterval(45 * 60)
+        guard let endsAt = state.endsAt else { return normal }
+        let at = Date(timeIntervalSince1970: Double(endsAt) + 10)
+        return at > now ? min(normal, at) : normal
+    }
+
     static func reference(_ o: OOrder) -> String { String((o.ref.isEmpty ? o.invoiceId : o.ref).prefix(24)) }
 
     /// Mirrors `orderLiveState` in src/native/orderStatus.ts; the contract test keeps the two identical.
-    static func state(for o: OOrder, others: Int, english: Bool) -> OrderLiveState {
+    static func state(for o: OOrder, others: Int, english: Bool, now: Date = Date()) -> OrderLiveState {
         let words = o.status.text.trimmingCharacters(in: .whitespacesAndNewlines)
         let steps = o.status.steps
         let done = steps.filter { $0.state == "done" }.count
@@ -59,6 +68,18 @@ enum OrderLiveBuild {
         if kind == "qatya", !o.splits.isEmpty {
             state.sharesPaid = o.splits.filter { $0.status == "paid" }.count
             state.sharesTotal = o.splits.count
+        }
+        if let live = o.live {
+            if let endsAt = live.endsAt {
+                state.endsAt = endsAt
+                state.zone = OrderLiveClock.qatyaZone(endsAt: endsAt, now: now)
+            }
+            if let lottery = live.lottery { state.lottery = lottery; state.joined = max(0, live.joined ?? 0) }
+            if let mine = live.myShare { state.myShare = mine }
+            if let at = live.appointmentAt, let day = OrderLiveClock.appointmentDay(at, now: now) {
+                state.appointmentAt = at
+                state.appointmentDay = day
+            }
         }
         return state
     }

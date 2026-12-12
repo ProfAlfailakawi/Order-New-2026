@@ -35,3 +35,46 @@ leaves and when it arrives.
 
 ## Simulator screenshots (Debug builds only)
 `xcrun simctl launch <udid> com.dralfailakawi.alturath -LiveDemo onTheWay|preparing|qatya [-LiveDemoStale YES] [-LiveDemoEnglish YES]`
+
+## Phase 7: the moments, the calm engine, the gallery
+
+One card per person. The calm engine (`LiveActivityKit`: `LivePriorityEngine`, `LiveHideMemory`, `LiveMetrics`) picks it from the person's active orders in this order: the share collection that ends soonest, then the draw's result, then the draw while it waits, then the earliest delivery appointment, then the road (on the way, preparing, paid, awaiting payment). The others are the number «و2 غيرها» / «+2 more». The code is `Screens/Logic/OrderLiveMoments.swift`; the faces are `Shared/OrderLiveFaces.swift`.
+
+| Moment | Source | What shows |
+| --- | --- | --- |
+| Share collection (قطّية) | `createdAt` + 90 min (the shorter of the server's two timeouts, see `QATYA_WINDOW_MS`) | the time left (system timer), a draining gauge, «دفع 2 من 5», and for this phone's own share «حصتك لم تُدفع / مدفوعة». After the time: «انتهى وقت القطّية», never 0:00 |
+| The draw | `splitType: roulette` | «القرعة · انضموا 4», then «ظهرت النتيجة» (no name of who lost) |
+| Delivery appointment | the admin's `deliveryDate` + `deliveryTime` (Kuwait time) on a paid / preparing order | the time of day, «يصلك اليوم / غداً»; two hours after it passes it is quiet; not shown when it is after tomorrow or the order is on the road |
+| The road | the order's status | as before |
+
+Read-only follow only: no pay button or link, no amount, no name, no address, no loyalty, no change to the cart.
+
+Server: `orderLiveState(order, others, english, { viewer, now })` adds the new optional fields (`endsAt`, `zone`, `lottery`, `joined`, `myShare`, `appointmentAt`, `appointmentDay`); `slimOrder` gives the app a `live` object. Priority 5 for every silent update, priority 10 and one alert only for the decisive moments (the road, the arrival, entering the last 15 minutes of a share collection, once). `stale-date` of a countdown card is its time + 10 s. The wake chain reuses the heartbeat queue and URL (`order-live-heartbeat`): after a run, at most one future task is booked, for `endsAt − 15 min` or `endsAt + 5 s`; nothing is booked when no card has a time, so there is no new always-on cost. A remote start is skipped while the person's phone already shows a card for another order.
+
+Calm rules in the app: «إخفاء» remembers the moment of that order (`order.live.calm.hide`), not the order, so the delivery that follows a share collection shows again; a device that hid an order before this version keeps it hidden (`order.live.hiddenRef` is still read). Counters (`order.live.calm.metrics`) hold static kinds only (`order.qatya`, `order.lottery`, `order.track`), never an id. Nothing asks for a permission at launch; iOS asks «Allow Live Activities?» by itself at the first card, as before.
+
+### What is on the Lock Screen and the island (every string)
+
+Arabic / English. Words that come from the order's own status are the ones the person's «طلباتي» already shows.
+- Titles: «القطّية · باقي» / «Shares · left»; «القرعة · انضموا» / «The draw · joined»; «يصلك اليوم» / «Arrives today»; «يصلك غداً» / «Arrives tomorrow»; «طلبك» / «Your order».
+- Heroes: a countdown (`40:00`), a count of people joined (`4`), a time of day (`7:30 م` / `7:30 PM`), «ظهرت النتيجة» / «The result is in», «انتهى وقت القطّية» / «Share time is up», the status word of the order.
+- Footnotes: «دفع 2 من 5» / «2 of 5 paid», «حصتك لم تُدفع» / «Your share: not paid yet», «حصتك مدفوعة» / «Your share: paid», «ننتظر القرعة» / «Waiting for the draw», «افتح لتراها» / «Open to see it», the step name, the stale line «قد لا تكون محدّثة. افتح للتحديث.».
+- Chip: «و2 غيرها» / «+2 more».
+- Buttons: «تتبّع» / «Track», «اتصل» / «Call» (only when the store's number is set), «إخفاء» / «Hide».
+- Alerts (priority 10): «طلبك خرج للتوصيل», «وصل طلبك», «باقي ربع ساعة على القطّية» / «Shares close in 15 minutes» with the body «افتح لتتابع.» / «Open to follow.»
+
+### The gallery
+
+`apple/NativeTests/Tests/NativeCoreTests/OrderLiveGalleryTests.swift` holds Order's catalog (14 states) and writes PNGs only when `LIVE_GALLERY_DIR` is set (never committed):
+
+```
+cd apple/NativeTests && LIVE_GALLERY_DIR=<scratch folder> ~/.appstoreconnect/rel/heavy.sh swift test --filter OrderLiveGalleryTests
+```
+
+The timers are frozen at a fixed moment so the pictures repeat. Without the variable the smoke test still renders every state on every surface in both languages.
+
+### Review follow-ups
+- A share collection whose time passed is ended by the server at the `endsAt + 5 s` wake (dismissal 10 minutes later, no alert); the copy while it shows is «انتهى وقت القطّية · نراجع حالة الطلب». In the app a card more than ten minutes past its time is the plain order card again.
+- The 15-minute alert is not sent to a person whose own share is paid.
+- The one-card gate for remote starts reads only active cards (two equality filters, no composite index); a start that waited behind another card goes out without the «وصلنا الدفع» alert (tracked in memory per instance).
+- The delivery card says «موعد التوصيل» / «Delivery time» once the appointment passed or is more than a day away; the island shows it in 24-hour.
