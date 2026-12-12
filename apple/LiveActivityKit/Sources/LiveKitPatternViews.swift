@@ -99,8 +99,11 @@ enum LiveSurface: String, CaseIterable, Sendable {
 struct LiveCompactLeading: View {
     let summary: LivePatternSummary
     let theme: LiveTheme
+    @Environment(\.liveRenderStyle) private var style
     var body: some View {
-        Image(systemName: theme.symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(theme.color(summary.tone))
+        // Tinted and clear: one colour for everything, so an alert is told by its glyph (the cue) and not by colour.
+        Image(systemName: style.isFullColor ? theme.symbol : (summary.tone.cueSymbol ?? theme.symbol))
+            .font(.system(size: 15, weight: .semibold)).foregroundStyle(style.color(theme.color(summary.tone)))
     }
 }
 
@@ -108,12 +111,13 @@ struct LiveCompactLeading: View {
 struct LiveCompactTrailing: View {
     let summary: LivePatternSummary
     let theme: LiveTheme
+    @Environment(\.liveRenderStyle) private var style
     var body: some View {
         if let glyph = summary.compactGlyph {
-            Image(systemName: glyph).font(.system(size: 16, weight: .bold)).foregroundStyle(theme.color(summary.tone))
+            Image(systemName: glyph).font(.system(size: 16, weight: .bold)).foregroundStyle(style.color(theme.color(summary.tone)))
         } else {
             Text(verbatim: summary.compactValue)
-                .font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(theme.color(summary.tone))
+                .font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(style.color(theme.color(summary.tone)))
                 .lineLimit(1).minimumScaleFactor(0.6).monospacedDigit()
         }
     }
@@ -123,9 +127,11 @@ struct LiveCompactTrailing: View {
 struct LiveMinimal: View {
     let summary: LivePatternSummary
     let theme: LiveTheme
+    @Environment(\.liveRenderStyle) private var style
     var body: some View {
-        Image(systemName: summary.compactGlyph ?? theme.symbol).font(.system(size: 16, weight: .semibold))
-            .foregroundStyle(theme.color(summary.tone))
+        Image(systemName: summary.compactGlyph ?? (style.isFullColor ? nil : summary.tone.cueSymbol) ?? theme.symbol)
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(style.color(theme.color(summary.tone)))
     }
 }
 
@@ -184,7 +190,7 @@ struct LivePatternBody<Accessory: View>: View {
     /// Tinted and clear looks (Phase 10, best effort): the system draws everything in one colour, so ours becomes the plain text colour
     /// (legible on a light or a dark background whatever the system does) and the tone is carried by the state word, the glyph and the
     /// shape, never by colour alone. Full colour is untouched.
-    private func styled(_ c: Color, level: Double = 1) -> Color { style.isFullColor ? c : Color.primary.opacity(level) }
+    private func styled(_ c: Color, level: Double = 1) -> Color { style.color(c, level: level) }
     /// The season's colour for this surface and appearance, or the tint when none or when the system recolours everything.
     private var seasonColor: Color? {
         guard let season = theme.season, style.isFullColor else { return nil }
@@ -263,6 +269,10 @@ struct LivePatternBody<Accessory: View>: View {
                     }
                 }
                 Spacer(minLength: 8 * scale)
+                if !style.isFullColor, let cue = summary.tone.cueSymbol {
+                    // No colour to tell an alert by: an extra glyph says it (never the only cue: the shape and any state word stay).
+                    Image(systemName: cue).font(.system(size: 14 * text, weight: .bold)).foregroundStyle(primary).accessibilityHidden(true)
+                }
                 if let season = theme.season {
                     Image(systemName: season.symbol).font(.system(size: 13 * text, weight: .semibold))
                         .foregroundStyle(seasonColor ?? secondary).accessibilityHidden(true)
@@ -282,6 +292,17 @@ struct LivePatternBody<Accessory: View>: View {
 
     /// The leading element: the app's symbol, or the shape that carries the progress for the ring and badge styles.
     @ViewBuilder private func lead(scale: CGFloat) -> some View {
+        let peak = celebration == .peak
+        // The giant ring already fills the banner's height (84 points in 120), so it gets a small bounce and no halo: a halo would be clipped.
+        let big = theme.progress == .giantRing
+        leadShape(scale: scale)
+            // The one celebration moment, on every face (glyph, ring, badge): a soft halo and a small bounce, then rest. Never continuous.
+            .background(Circle().fill(tint.opacity(peak && !big ? 0.30 : 0)).scaleEffect(peak && !big ? 1.3 : 1))
+            .scaleEffect(peak ? (big ? 1.05 : 1.14) : 1)
+            .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.55), value: celebration)
+    }
+
+    @ViewBuilder private func leadShape(scale: CGFloat) -> some View {
         switch theme.progress {
         case .giantRing:
             ZStack {
@@ -297,15 +318,10 @@ struct LivePatternBody<Accessory: View>: View {
         case .severityBadge:
             LiveSeverityBadge(symbol: summary.compactGlyph ?? theme.symbol, color: tint, scale: scale * s)
         default:
-            let peak = celebration == .peak
             Image(systemName: summary.compactGlyph ?? theme.symbol)
                 .font(.system(size: 20 * scale * s, weight: .semibold)).foregroundStyle(tint)
                 .frame(width: 36 * scale * s, height: 36 * scale * s)
                 .background(Circle().fill((seasonColor ?? tint).opacity(dimmed ? 0.1 : (seasonColor == nil ? 0.16 : 0.24))))
-                // The one celebration moment: a soft halo and a small bounce, then rest. Never continuous.
-                .background(Circle().fill(tint.opacity(peak ? 0.30 : 0)).scaleEffect(peak ? 1.4 : 1))
-                .scaleEffect(peak ? 1.18 : 1)
-                .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.55), value: celebration)
         }
     }
 
@@ -338,7 +354,7 @@ struct LivePatternBody<Accessory: View>: View {
         case .audioWave:
             LiveAudioWave(data: summary.progress, color: tint, track: track, rtl: rtl).frame(height: height)
         case .numberedSteps:
-            LiveNumberedSteps(data: summary.progress, color: tint, returned: dim(theme.warm), track: track, rtl: rtl, textColor: primary)
+            LiveNumberedSteps(data: summary.progress, color: tint, returned: dim(styled(theme.warm)), track: track, rtl: rtl, textColor: primary)
                 .frame(height: max(height, 22))
         case .drainGauge, .giantRing, .orbitRing, .severityBadge:
             LiveDrainGauge(fraction: summary.progress.resolvedFraction, color: tint, track: track, rtl: rtl).frame(height: height)
@@ -449,11 +465,12 @@ struct LiveAudioGlyph: View {
     let isPlaying: Bool
     let color: Color
     var enabled = true
+    @Environment(\.liveRenderStyle) private var style
 
     var body: some View {
         Image(systemName: control.symbol(isPlaying: isPlaying))
             .font(.system(size: control == .playPause ? 24 : 18, weight: .semibold))
-            .foregroundStyle(color.opacity(enabled ? 1 : 0.35))
+            .foregroundStyle(style.color(color).opacity(enabled ? 1 : 0.35))
             .frame(width: control == .playPause ? 44 : 34, height: 34)
     }
 }

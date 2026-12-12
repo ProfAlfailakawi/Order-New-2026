@@ -134,6 +134,9 @@ enum LiveGalleryCatalog {
             addEnv("celebration", "\(e.rawValue)-rest", theme, phase: .rest, ending(e))
             addEnv("celebration", "\(e.rawValue)-peak", theme, phase: .peak, ending(e))
         }
+        // The ring and the severity badge celebrate too (not only the glyph disc).
+        addEnv("celebration", "ring-peak", turn, phase: .peak, ending(.tested))
+        addEnv("celebration", "severity-peak", severity, phase: .peak, ending(.recovered))
         // Seasons: the same card with the season off and on; only a symbol and a tint change.
         let seasonCard = { (english: Bool) in LiveQueue(count: 3, oldestSince: at(-120)).summary(now: now, english: english) }
         addEnv("season", "off", admin, seasonCard)

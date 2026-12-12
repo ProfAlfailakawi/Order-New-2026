@@ -19,6 +19,11 @@ enum LiveRenderStyle: Equatable, Sendable {
     var isFullColor: Bool { self == .fullColor }
 }
 
+extension LiveRenderStyle {
+    /// A tone colour in this style: itself in full colour, the plain text colour (legible on any background) otherwise.
+    func color(_ c: Color, level: Double = 1) -> Color { isFullColor ? c : Color.primary.opacity(level) }
+}
+
 private struct LiveRenderStyleKey: EnvironmentKey { static let defaultValue: LiveRenderStyle = .fullColor }
 
 extension EnvironmentValues {
@@ -42,8 +47,12 @@ extension EnvironmentValues {
     }
 }
 
-/// Plays the one celebration for `request`, once per event key on this device, never for old data, never under Reduce Motion or on a
-/// dimmed Always-On display. Put it around the card. With `request == nil` it does nothing at all.
+/// Plays the one celebration for `request`, once per event key AND presentation slot on this device, never for old data, never
+/// under Reduce Motion or on a dimmed Always-On display. Put it around the card. With `request == nil` it does nothing.
+///
+/// It starts when the view appears and again whenever the event key changes (an update that turns "on the way" into the final state
+/// keeps the view's identity, so `onAppear` alone would miss it). It also retries when the screen leaves the dimmed state. The stored
+/// gate, not view state, guarantees "once": re-driving the same key never replays.
 struct LiveCelebrationDriver: ViewModifier {
     let request: LiveCelebrationRequest?
     let store: LiveCalmStore
@@ -52,22 +61,22 @@ struct LiveCelebrationDriver: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isLuminanceReduced) private var dimmed
     @State private var phase: LiveCelebrationPhase = .rest
-    /// One attempt per view lifetime, on top of the stored once-only memory, so a re-render cannot start a second bounce.
-    @State private var attempted = false
+    /// The gate key this view already decided on (played or refused), so a re-render cannot decide twice.
+    @State private var attempt = LiveCelebrationAttempt()
 
     func body(content: Content) -> some View {
         content
             .environment(\.liveCelebrationPhase, phase)
             .onAppear { start() }
+            .onChange(of: request?.eventKey) { _ in start() }
+            .onChange(of: dimmed) { _ in start() }
     }
 
     private func start() {
-        guard let request, !attempted else { return }
-        attempted = true
-        // The gate decides and remembers in one step: the key is spent even when motion is off, so turning Reduce Motion off later
-        // cannot replay an old ending.
-        guard LiveCelebrationGate.shouldPlay(request, now: now(), store: store) else { return }
-        guard LiveCelebration.animates(reduceMotion: reduceMotion, luminanceReduced: dimmed) else { return }
+        var next = attempt
+        let play = next.attempt(request, reduceMotion: reduceMotion, luminanceReduced: dimmed, now: now(), store: store)
+        attempt = next
+        guard play else { return }
         withAnimation(.spring(response: 0.35, dampingFraction: 0.55)) { phase = .peak }
         DispatchQueue.main.asyncAfter(deadline: .now() + LiveCelebration.duration * 0.5) {
             withAnimation(.easeOut(duration: LiveCelebration.duration * 0.5)) { phase = .rest }

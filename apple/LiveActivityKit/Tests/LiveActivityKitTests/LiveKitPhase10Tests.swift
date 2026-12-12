@@ -198,7 +198,7 @@ final class LiveCelebrationTests: XCTestCase {
         let s = store()
         XCTAssertFalse(LiveCelebrationGate.shouldPlay(request(old: true), now: now, store: s))
         XCTAssertFalse(LiveCelebrationGate.shouldPlay(request(ago: 600), now: now, store: s), "a relaunch ten minutes later")
-        XCTAssertFalse(LiveCelebrationGate.hasPlayed("order-1-delivered", in: s), "skipped renders do not use the key")
+        XCTAssertFalse(LiveCelebrationGate.hasPlayed(LiveCelebrationGate.gateKey(request()), in: s), "skipped renders do not use the key")
         XCTAssertTrue(LiveCelebrationGate.shouldPlay(request(), now: now, store: s), "the real fresh moment still plays")
     }
 
@@ -209,10 +209,57 @@ final class LiveCelebrationTests: XCTestCase {
         XCTAssertEqual(LiveCelebrationGate.load(s).played.count, LiveCelebrationGate.capacity)
         XCTAssertFalse(LiveCelebrationGate.claim("k\(LiveCelebrationGate.capacity + 9)", in: s), "newest are kept")
         XCTAssertTrue(LiveCelebrationGate.claim("k0", in: s), "the oldest were forgotten")
-        let long = String(repeating: "x", count: 400)
+        let long = LiveCelebrationGate.gateKey(eventKey: String(repeating: "x", count: 400), slot: "lock")
         XCTAssertTrue(LiveCelebrationGate.claim(long, in: s))
         XCTAssertFalse(LiveCelebrationGate.claim(long, in: s))
-        XCTAssertLessThanOrEqual(LiveCelebrationGate.load(s).played.last?.count ?? 0, LiveCelebrationGate.maxKeyLength)
+        XCTAssertLessThanOrEqual(long.count, LiveCelebrationGate.maxKeyLength)
+        XCTAssertTrue(long.hasSuffix("#lock"), "the slot is never cut off")
+    }
+
+    /// The Lock Screen card and the expanded island are separate views with the same defaults: each plays once, neither starves the other.
+    func testEachPresentationSlotPlaysOnceAndOneNeverStarvesTheOther() {
+        let s = store()
+        var lock = request(); lock.slot = "lock"
+        var expanded = request(); expanded.slot = "expanded"
+        XCTAssertTrue(LiveCelebrationGate.shouldPlay(lock, now: now, store: s))
+        XCTAssertTrue(LiveCelebrationGate.shouldPlay(expanded, now: now, store: s))
+        XCTAssertFalse(LiveCelebrationGate.shouldPlay(lock, now: now, store: s))
+        XCTAssertFalse(LiveCelebrationGate.shouldPlay(expanded, now: now, store: s))
+    }
+
+    /// The view's lifecycle: appear on "on the way" (no celebration yet), then an update delivers the final state under the SAME view
+    /// identity with a new event key: it must play. Re-driving the same key must not replay.
+    func testRedrivingWithANewKeyPlaysAndTheSameKeyDoesNot() {
+        let s = store()
+        var a = LiveCelebrationAttempt()
+        XCTAssertFalse(a.attempt(nil, reduceMotion: false, luminanceReduced: false, now: now, store: s), "on the way: no request")
+        let one = request("order-1-delivered")
+        XCTAssertTrue(a.attempt(one, reduceMotion: false, luminanceReduced: false, now: now, store: s))
+        XCTAssertFalse(a.attempt(one, reduceMotion: false, luminanceReduced: false, now: now, store: s), "same key again")
+        XCTAssertFalse(a.attempt(one, reduceMotion: false, luminanceReduced: false, now: now.addingTimeInterval(5), store: s))
+        let two = request("order-2-delivered")
+        XCTAssertTrue(a.attempt(two, reduceMotion: false, luminanceReduced: false, now: now, store: s), "a new key on the same view")
+        XCTAssertFalse(a.attempt(two, reduceMotion: false, luminanceReduced: false, now: now, store: s))
+        // A fresh view (the system rebuilt it) over the same defaults still cannot replay.
+        var rebuilt = LiveCelebrationAttempt()
+        XCTAssertFalse(rebuilt.attempt(one, reduceMotion: false, luminanceReduced: false, now: now, store: s))
+    }
+
+    func testDimmedWaitsWithoutSpendingTheKeyAndReduceMotionSpendsIt() {
+        let s = store()
+        var a = LiveCelebrationAttempt()
+        XCTAssertFalse(a.attempt(request(), reduceMotion: false, luminanceReduced: true, now: now, store: s), "Always-On: nothing moves")
+        XCTAssertFalse(LiveCelebrationGate.hasPlayed(LiveCelebrationGate.gateKey(request()), in: s), "and the key is not spent")
+        XCTAssertTrue(a.attempt(request(), reduceMotion: false, luminanceReduced: false, now: now.addingTimeInterval(30), store: s), "screen woke inside 90 s")
+        let r = store()
+        var b = LiveCelebrationAttempt()
+        XCTAssertFalse(b.attempt(request(), reduceMotion: true, luminanceReduced: false, now: now, store: r), "Reduce Motion: no motion")
+        XCTAssertTrue(LiveCelebrationGate.hasPlayed(LiveCelebrationGate.gateKey(request()), in: r), "but the key is spent")
+        XCTAssertFalse(b.attempt(request(), reduceMotion: false, luminanceReduced: false, now: now, store: r), "turning it off later cannot replay")
+        // Woke too late: the fresh window passed, so it never plays.
+        var c = LiveCelebrationAttempt()
+        XCTAssertFalse(c.attempt(request(), reduceMotion: false, luminanceReduced: true, now: now, store: store()))
+        XCTAssertFalse(c.attempt(request(), reduceMotion: false, luminanceReduced: false, now: now.addingTimeInterval(120), store: store()))
     }
 
     func testReduceMotionAndAlwaysOnDoNotAnimate() {
@@ -271,6 +318,21 @@ final class LivePhase10RenderTests: XCTestCase {
         for surface in [LiveSurface.compact, .minimal] {
             XCTAssertEqual(try png(off.make(surface, false), surface), try png(on.make(surface, false), surface), "\(surface)")
         }
+    }
+
+    /// Without colour a hot queue still differs from a calm one (a cue glyph), on the Lock Screen and on both islands.
+    @MainActor func testTintedAlertIsToldWithoutColour() throws {
+        func card(_ count: Int, _ minutes: Double, _ surface: LiveSurface) -> AnyView {
+            AnyView(LivePatternView(summary: LiveQueue(count: count, oldestSince: liveGalleryNow.addingTimeInterval(-minutes * 60))
+                .summary(now: liveGalleryNow, english: false), theme: LiveGalleryCatalog.admin, surface: surface, english: false)
+                .environment(\.liveRenderStyle, .accented))
+        }
+        for surface in [LiveSurface.lockScreen, .compact, .minimal] {
+            XCTAssertNotEqual(try png(card(2, 2, surface), surface), try png(card(9, 47, surface), surface), "\(surface)")
+        }
+        XCTAssertNil(LiveTone.calm.cueSymbol); XCTAssertNil(LiveTone.done.cueSymbol); XCTAssertNil(LiveTone.muted.cueSymbol)
+        XCTAssertNotNil(LiveTone.attention.cueSymbol); XCTAssertNotNil(LiveTone.urgent.cueSymbol)
+        XCTAssertNotEqual(LiveTone.attention.cueSymbol, LiveTone.urgent.cueSymbol)
     }
 
     @MainActor func testTintedDiffersFromFullColourAndDefaultIsFullColour() throws {

@@ -55,6 +55,9 @@ struct LiveCelebrationRequest: Equatable, Sendable {
     var finalAt: Date?
     /// The card's `LivePatternSummary.isOld`.
     var isOld: Bool = false
+    /// Which presentation this card is: the Lock Screen, the expanded island... Each slot plays the moment once, so whichever draws
+    /// first never starves the other. The compact and minimal islands do not celebrate. Default is the Lock Screen.
+    var slot: String = "lock"
 }
 
 enum LiveCelebration {
@@ -66,6 +69,9 @@ enum LiveCelebration {
     static let duration: TimeInterval = 1.2
 
     /// Whether the bounce may move: never under Reduce Motion, never on the dimmed Always-On display (Apple: no animation there).
+    /// Whether the view may decide now. A dimmed Always-On screen waits (it must not spend the key), Reduce Motion decides and spends.
+    static func mayDecide(reduceMotion: Bool, luminanceReduced: Bool) -> Bool { reduceMotion || !luminanceReduced }
+
     static func animates(reduceMotion: Bool, luminanceReduced: Bool) -> Bool { !reduceMotion && !luminanceReduced }
 
     /// The rules, without touching memory. `alreadyPlayed` comes from `LiveCelebrationGate.hasPlayed`.
@@ -89,20 +95,24 @@ struct LiveCelebrationGate: Codable, Equatable {
     static let storeName = "celebrated"
     static let maxKeyLength = 160
 
-    private static func normalized(_ key: String) -> String { String(key.prefix(maxKeyLength)) }
+    private static func normalized(_ key: String) -> String { String(key.prefix(maxKeyLength - 25)) }
+
+    /// The key kept per event and slot. The event key is cut first so the slot is never cut off.
+    static func gateKey(eventKey: String, slot: String) -> String { normalized(eventKey) + "#" + String(slot.prefix(24)) }
+    static func gateKey(_ request: LiveCelebrationRequest) -> String { gateKey(eventKey: request.eventKey, slot: request.slot) }
 
     static func load(_ store: LiveCalmStore) -> LiveCelebrationGate { store.load(storeName, default: LiveCelebrationGate()) }
 
-    static func hasPlayed(_ key: String, in store: LiveCalmStore) -> Bool { load(store).played.contains(normalized(key)) }
+    /// `key` is a `gateKey`.
+    static func hasPlayed(_ key: String, in store: LiveCalmStore) -> Bool { load(store).played.contains(key) }
 
     /// Remembers `key` and returns true the first time only. An empty key never claims.
     @discardableResult
     static func claim(_ key: String, in store: LiveCalmStore) -> Bool {
         guard !key.isEmpty else { return false }
         var gate = load(store)
-        let k = normalized(key)
-        if gate.played.contains(k) { return false }
-        gate.played.append(k)
+        if gate.played.contains(key) { return false }
+        gate.played.append(key)
         if gate.played.count > capacity { gate.played.removeFirst(gate.played.count - capacity) }
         store.save(gate, storeName)
         return true
@@ -110,8 +120,29 @@ struct LiveCelebrationGate: Codable, Equatable {
 
     /// The whole decision for one render: checks the rules, and only when they pass, claims the key. True means play now.
     static func shouldPlay(_ request: LiveCelebrationRequest, now: Date, store: LiveCalmStore) -> Bool {
-        let verdict = LiveCelebration.verdict(request, now: now, alreadyPlayed: hasPlayed(request.eventKey, in: store))
+        let key = gateKey(request)
+        let verdict = LiveCelebration.verdict(request, now: now, alreadyPlayed: hasPlayed(key, in: store))
         guard verdict == .celebrate else { return false }
-        return claim(request.eventKey, in: store)
+        return claim(key, in: store)
+    }
+}
+
+/// What a view remembers between renders: the gate key it already decided on. The decision itself is pure, so tests drive it with
+/// a first key, the same key again, a new key, a dimmed screen and Reduce Motion exactly as the view's lifecycle would.
+struct LiveCelebrationAttempt: Equatable {
+    var lastTried: String?
+
+    /// True when the card should play its moment now. Call it on appear, on a change of event key and on a change of the dimmed state.
+    mutating func attempt(_ request: LiveCelebrationRequest?, reduceMotion: Bool, luminanceReduced: Bool, now: Date,
+                          store: LiveCalmStore) -> Bool {
+        guard let request else { return false }
+        let key = LiveCelebrationGate.gateKey(request)
+        guard lastTried != key else { return false }
+        // Dimmed (Always-On) but not Reduce Motion: wait without spending the key, so waking inside the fresh window still plays.
+        guard LiveCelebration.mayDecide(reduceMotion: reduceMotion, luminanceReduced: luminanceReduced) else { return false }
+        lastTried = key
+        // The gate decides and remembers in one step. Under Reduce Motion the key is still spent, but nothing moves.
+        guard LiveCelebrationGate.shouldPlay(request, now: now, store: store) else { return false }
+        return LiveCelebration.animates(reduceMotion: reduceMotion, luminanceReduced: luminanceReduced)
     }
 }
