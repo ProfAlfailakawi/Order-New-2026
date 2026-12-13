@@ -29,9 +29,13 @@ document per device and order). Cloud Run gives CPU only during requests, so run
 `LIVE_TRIGGER_SA`, `LIVE_EVENTS_HOSTS`); runs are at least 5 seconds apart.
 
 ## Android
-No Live Activity, and no Firebase Cloud Messaging in this app. `OrderLiveNotice` keeps an ongoing notification (Live
-Update on Android 16), refreshed when the app is opened or left and about every 15 minutes, with one sound when the order
-leaves and when it arrives.
+`OrderLiveNotice` keeps one ongoing notification (Live Update on Android 16 where promoted updates are allowed), refreshed
+by the existing periodic read and by data-only FCM start/update/end events while the app is closed. Sign-out revokes the
+device-session registration server-side so a late request cannot restore it. The FCM sender is
+fail-closed until `ORDER_ANDROID_LIVE_FCM=1` is set after deploying the server change. Its payload carries an opaque
+order key, a fixed stage/zone enum, bounded numeric counts, language, and expiry; it never carries a name, address,
+reference, amount, server sentence, or payment details. The public lock-screen version is generic. Real FCM, Doze,
+Android 16 rendering, and physical devices still require device validation; tests send no real messages.
 
 ## Simulator screenshots (Debug builds only)
 `xcrun simctl launch <udid> com.dralfailakawi.alturath -LiveDemo onTheWay|preparing|qatya [-LiveDemoStale YES] [-LiveDemoEnglish YES]`

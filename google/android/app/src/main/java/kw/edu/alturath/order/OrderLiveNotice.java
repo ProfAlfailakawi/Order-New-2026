@@ -17,18 +17,19 @@ import androidx.core.app.NotificationChannelCompat;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
+import com.google.firebase.messaging.FirebaseMessaging;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 import org.json.JSONObject;
 
 /**
- * The ongoing notification for the order on its way. Android has no Live Activity and this app has no Firebase Cloud
- * Messaging, so the reading is fetched when the app is opened or left and then about every 15 minutes by JobScheduler
- * (free; the system may delay it in Doze). It carries no amount, name, address or dish.
+ * The ongoing notification for the order on its way. Android uses data-only FCM for server start/update/end while closed,
+ * and retains the free periodic JobScheduler read as recovery. It carries no amount, name, address or dish.
  */
 final class OrderLiveNotice {
 
@@ -51,11 +52,29 @@ final class OrderLiveNotice {
     static void setPhone(Context context, String phone) {
         SharedPreferences p = prefs(context);
         if (phone.equals(p.getString("phone", ""))) return;
+        String oldToken = p.getString("fcmToken", "");
+        String oldDeviceId = p.getString("deviceId", "");
+        String oldRegistrationId = p.getString("registrationId", "");
+        if (!oldToken.isEmpty() && !oldDeviceId.isEmpty()) {
+            new Thread(() -> removeFcmToken(context.getApplicationContext(), oldDeviceId, oldToken, oldRegistrationId)).start();
+        }
         clear(context);
-        p.edit().clear().putString("phone", phone).apply();
+        SharedPreferences.Editor edit = p.edit().clear().putString("phone", phone);
+        if (!phone.isEmpty()) {
+            // A new device record per account session prevents a delayed registration for a previous session
+            // from overwriting the current account's server token record.
+            edit.putString("registrationId", UUID.randomUUID().toString().replace("-", ""))
+                .putString("deviceId", UUID.randomUUID().toString().replace("-", ""));
+        }
+        edit.apply();
     }
 
     static void hide(Context context, String orderId) {
+        SharedPreferences p = prefs(context);
+        String fcmToken = p.getString("fcmToken", ""), deviceId = p.getString("deviceId", "");
+        if (!orderId.isEmpty() && !fcmToken.isEmpty() && !deviceId.isEmpty()) {
+            new Thread(() -> hideFcmOrder(context.getApplicationContext(), deviceId, fcmToken, orderId)).start();
+        }
         prefs(context).edit().putString("hidden", orderId).remove("follow").remove("stage").apply();
         clear(context);
     }
@@ -88,6 +107,8 @@ final class OrderLiveNotice {
             if (answer == null || !phone.equals(p.getString("phone", ""))) return;
             JSONObject focus = answer.optJSONObject("focus");
             JSONObject ended = answer.optJSONObject("ended");
+            String registerOrder = focus != null ? focus.optString("orderId", "") : ended != null ? ended.optString("orderId", "") : follow;
+            if (!registerOrder.isEmpty()) registerFcmToken(context, phone, registerOrder, english, null);
             if (focus != null && OrderLiveLogic.shows(card(focus).stage) && !OrderLiveLogic.hidden(focus.optString("orderId"), p.getString("hidden", ""))) {
                 OrderLiveLogic.Card card = card(focus);
                 show(context, card, OrderLiveLogic.alerts(card.orderId.equals(follow) ? p.getString("stage", "") : "", card.stage));
@@ -120,7 +141,11 @@ final class OrderLiveNotice {
     }
 
     private static JSONObject post(JSONObject body) throws Exception {
-        URL url = new URL("https://" + MainActivity.APP_LINK_HOST + "/api/order-live-activity/state");
+        return post("state", body);
+    }
+
+    private static JSONObject post(String endpoint, JSONObject body) throws Exception {
+        URL url = new URL("https://" + MainActivity.APP_LINK_HOST + "/api/order-live-activity/" + endpoint);
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         try {
             connection.setConnectTimeout(15000);
@@ -143,6 +168,106 @@ final class OrderLiveNotice {
         }
     }
 
+    private static boolean notificationsAllowed(Context context) {
+        return NotificationManagerCompat.from(context).areNotificationsEnabled()
+            && (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED);
+    }
+
+    private static void registerFcmToken(Context context, String phone, String orderId, boolean english, String refreshedToken) {
+        if (!notificationsAllowed(context) || phone == null || phone.isEmpty() || orderId == null || orderId.isEmpty()) return;
+        if (refreshedToken != null) {
+            sendFcmRegistration(context, phone, orderId, english, refreshedToken);
+            return;
+        }
+        try {
+            FirebaseMessaging.getInstance().getToken().addOnSuccessListener(token -> sendFcmRegistration(context, phone, orderId, english, token));
+        } catch (RuntimeException error) {
+            Log.w(TAG, "FCM token unavailable");
+        }
+    }
+
+    private static void sendFcmRegistration(Context context, String phone, String orderId, boolean english, String token) {
+        if (token == null || token.length() < 80 || token.length() > 4096 || !token.matches("[A-Za-z0-9_:-]+")) return;
+        SharedPreferences p = prefs(context);
+        if (!phone.equals(p.getString("phone", ""))) return;
+        String previous = p.getString("fcmToken", "");
+        long registeredAt = p.getLong("fcmRegisteredAt", 0);
+        if (token.equals(previous) && System.currentTimeMillis() - registeredAt < 7L * 24 * 60 * 60 * 1000) return;
+        String registrationId = p.getString("registrationId", "");
+        if (!registrationId.matches("[a-f0-9]{32}")) return;
+        String deviceId = p.getString("deviceId", "");
+        if (deviceId.isEmpty()) {
+            deviceId = UUID.randomUUID().toString().replace("-", "");
+            p.edit().putString("deviceId", deviceId).apply();
+        }
+        final String stableDeviceId = deviceId;
+        new Thread(() -> {
+            try {
+                JSONObject body = new JSONObject().put("phone", phone).put("orderId", orderId).put("fcmToken", token)
+                    .put("deviceId", stableDeviceId).put("registrationId", registrationId)
+                    .put("language", english ? "en" : "ar").put("os", Build.VERSION.SDK_INT).put("platform", "android");
+                JSONObject response = post("start-token", body);
+                SharedPreferences current = prefs(context);
+                if (response != null && response.optBoolean("ok")
+                        && phone.equals(current.getString("phone", ""))
+                        && registrationId.equals(current.getString("registrationId", ""))
+                        && stableDeviceId.equals(current.getString("deviceId", ""))) {
+                    current.edit().putString("fcmToken", token).putLong("fcmRegisteredAt", System.currentTimeMillis()).apply();
+                }
+            } catch (Exception error) {
+                Log.w(TAG, "FCM registration failed: " + error.getMessage());
+            }
+        }).start();
+    }
+
+    private static void removeFcmToken(Context context, String deviceId, String token, String registrationId) {
+        try { post("start-token/remove", new JSONObject().put("deviceId", deviceId).put("fcmToken", token).put("registrationId", registrationId)); }
+        catch (Exception error) { Log.w(TAG, "FCM removal deferred: " + error.getMessage()); }
+    }
+
+    private static void hideFcmOrder(Context context, String deviceId, String token, String orderId) {
+        try { post("start-token/hide", new JSONObject().put("deviceId", deviceId).put("fcmToken", token).put("orderId", orderId)); }
+        catch (Exception error) { Log.w(TAG, "FCM hide sync deferred: " + error.getMessage()); }
+    }
+
+    static void onFcmToken(Context context, String token) {
+        SharedPreferences p = prefs(context);
+        String phone = p.getString("phone", ""), orderId = p.getString("follow", "");
+        boolean english = !java.util.Locale.getDefault().getLanguage().equals("ar");
+        if (!phone.isEmpty() && !orderId.isEmpty()) registerFcmToken(context, phone, orderId, english, token);
+    }
+
+    /** Applies a server event without waking the WebView or fetching order/customer data. */
+    static void applyRemote(Context context, OrderLiveFcmState state) {
+        if (state == null) return;
+        SharedPreferences p = prefs(context);
+        if (p.getString("phone", "").isEmpty() || p.getString("fcmToken", "").isEmpty()
+                || !state.deviceKey.equals(p.getString("registrationId", ""))) return;
+        String current = p.getString("follow", "");
+        if ("end".equals(state.action)) {
+            if (!state.key.equals(current)) return;
+            if ("delivered".equals(state.stage)) {
+                OrderLiveLogic.Card card = new OrderLiveLogic.Card(state.key, "", "", state.stage, "", state.done, state.total,
+                    state.others, state.sharesPaid, state.sharesTotal, state.english);
+                show(context, card, OrderLiveLogic.alerts(p.getString("stage", ""), state.stage));
+            } else {
+                NotificationManagerCompat.from(context).cancel(ID);
+            }
+            p.edit().remove("follow").remove("stage").apply();
+            JobScheduler jobs = context.getSystemService(JobScheduler.class);
+            if (jobs != null) jobs.cancel(JOB_ID);
+            return;
+        }
+        if ("update".equals(state.action) && !state.key.equals(current)) return;
+        if (OrderLiveLogic.hidden(state.key, p.getString("hidden", "")) || !OrderLiveLogic.shows(state.stage)) return;
+        OrderLiveLogic.Card card = new OrderLiveLogic.Card(state.key, "", "", state.stage, "", state.done, state.total,
+            state.others, state.sharesPaid, state.sharesTotal, state.english);
+        String previous = state.key.equals(current) ? p.getString("stage", "") : "";
+        show(context, card, OrderLiveLogic.alerts(previous, state.stage));
+        p.edit().putString("follow", state.key).putString("stage", state.stage).apply();
+        schedule(context);
+    }
+
     private static void show(Context context, OrderLiveLogic.Card card, boolean alert) {
         if (Build.VERSION.SDK_INT >= 33
             && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return;
@@ -158,12 +283,12 @@ final class OrderLiveNotice {
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         String line = OrderLiveLogic.line(card);
         Notification notificationForLockScreen = new NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_order_live)
             .setContentTitle(card.english ? "Order update" : "تحديث الطلب")
             .setContentText(card.english ? "You have an update" : "لديك تحديث")
             .build();
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, alert ? ALERTS : CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_order_live)
             .setContentTitle(OrderLiveLogic.title(card))
             .setContentText(line)
             .setContentIntent(PendingIntent.getActivity(context, 0, open, flags))
@@ -177,10 +302,17 @@ final class OrderLiveNotice {
         if (card.delivered()) {
             builder.setAutoCancel(true).setTimeoutAfter(15 * 60 * 1000L);
         } else {
+            builder.setTimeoutAfter(30 * 60 * 1000L);
             // Android 16 Live Updates where the system grants it; an ordinary ongoing notification elsewhere.
-            builder.setProgress(100, OrderLiveLogic.progress(card), false)
-                .setRequestPromotedOngoing(true)
-                .setTimeoutAfter(30 * 60 * 1000L);
+            if (Build.VERSION.SDK_INT >= 36 && NotificationManagerCompat.from(context).canPostPromotedNotifications()) {
+                NotificationCompat.ProgressStyle style = new NotificationCompat.ProgressStyle()
+                    .addProgressSegment(new NotificationCompat.ProgressStyle.Segment(100))
+                    .setProgress(OrderLiveLogic.progress(card));
+                builder.setStyle(style).setRequestPromotedOngoing(true)
+                    .setShortCriticalText(card.english ? "Order" : "طلبك");
+            } else {
+                builder.setProgress(100, OrderLiveLogic.progress(card), false);
+            }
         }
         try {
             manager.notify(ID, builder.build());

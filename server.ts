@@ -32,6 +32,7 @@ import { isUPaymentsRateLimited, UPAYMENTS_BUSY_MESSAGE } from "./src/lib/upayme
 import { adminPushText, diwaniyaPushText, pushCategory } from "./src/lib/pushPrivacy";
 import {
   LIVE_ACTIVITY_WINDOW_MS,
+  LIVE_HEARTBEAT_AFTER_MS,
   MAX_LIVE_ACTIVITIES_PER_ORDER,
   WindowBudget,
   activeOrderIdsByOwner,
@@ -45,6 +46,7 @@ import {
   nextLiveWake,
   orderLiveReading,
   orderOwnerPhones,
+  liveRelevance,
   remoteStartCandidates,
   MAX_START_TOKENS_PER_PHONE,
   START_TOKEN_TTL_MS,
@@ -56,6 +58,7 @@ import {
   trackMissingOrder,
 } from "./src/lib/orderLivePush";
 import { orderLiveTriggerAuth, spacedRunner, startOncePerDevice } from "./src/lib/orderLiveTrigger";
+import { createOrderLiveFcmSender, orderFcmRegistrationIsRevoked, orderFcmTokenMatches, orderLiveFcmData, validOrderFcmToken } from "./src/lib/orderLiveFcm";
 import { OAuth2Client } from "google-auth-library";
 import { orderLiveState, orderReference } from "./src/native/orderStatus";
 import { shouldRejectPaymentAmount, PAYMENT_AMOUNT_MISMATCH_MESSAGE } from "./src/lib/paymentAmountCheck";
@@ -172,6 +175,10 @@ try {
 } catch (error: any) {
   console.warn("[DIWANIYA_PUSH] Firebase Admin messaging disabled:", error?.message || String(error));
 }
+const orderLiveFcm = createOrderLiveFcmSender({
+  enabled: () => process.env.ORDER_ANDROID_LIVE_FCM === "1",
+  messaging: () => adminMessaging,
+});
 
 function handleAdminDbError(error: any, contextMsg: string) {
   const errMsg = String(error?.message || error || "");
@@ -1722,13 +1729,17 @@ async function registerOrderLiveActivity(input: { phone: string; orderId: string
   void scheduleOrderLiveHeartbeat();
 }
 
-async function registerOrderLiveStartToken(input: { phone: string; orderId: string; token: string; deviceId: string; language?: string; os?: unknown; caller: { address: string; pair: string } }) {
+async function registerOrderLiveStartToken(input: { phone: string; orderId: string; token?: string; fcmToken?: string; deviceId: string; registrationId?: string; language?: string; os?: unknown; caller: { address: string; pair: string } }) {
   if (!adminDb) throw new Error("LIVE_ACTIVITY_STORAGE_UNAVAILABLE");
   const phone = cleanPhone(input.phone);
   const orderId = String(input.orderId || "").trim();
   const token = String(input.token || "").toLowerCase();
+  const fcmToken = String(input.fcmToken || "").trim();
   const deviceId = String(input.deviceId || "").trim();
-  if (phone.length !== 8 || !orderId || !/^[a-f0-9]{16,200}$/.test(token) || !deviceId || deviceId.length > 80) throw new Error("INVALID_REGISTRATION");
+  const registrationId = String(input.registrationId || "");
+  const validApns = /^[a-f0-9]{16,200}$/.test(token);
+  const validFcm = validOrderFcmToken(fcmToken);
+  if (phone.length !== 8 || !orderId || (!validApns && !validFcm) || (validFcm && !/^[a-f0-9]{32}$/.test(registrationId)) || !deviceId || deviceId.length > 80) throw new Error("INVALID_REGISTRATION");
   await assertOrderLiveOwner(phone, orderId, input.caller);
   const phoneHash = orderLivePhoneHash(phone);
   const id = orderLiveSha(deviceId);
@@ -1736,21 +1747,58 @@ async function registerOrderLiveStartToken(input: { phone: string; orderId: stri
   // The newest devices win; a reinstall never locks its owner out.
   const others = mine.docs.filter((doc) => doc.id !== id)
     .sort((a, b) => Number(b.data().updatedAt || 0) - Number(a.data().updatedAt || 0));
-  await Promise.all(others.slice(MAX_START_TOKENS_PER_PHONE - 1).map((doc) => doc.ref.delete()));
-  await adminDb.collection("orderLiveStartTokens").doc(id).set({
-    token, deviceId, phoneHash, language: input.language === "en" ? "en" : "ar", os: Math.floor(Number(input.os) || 0), updatedAt: Date.now(),
+  const ref = adminDb.collection("orderLiveStartTokens").doc(id);
+  const revocationRef = adminDb.collection("orderLiveStartTokenRevocations").doc(id);
+  await adminDb.runTransaction(async (transaction) => {
+    const revoked = await transaction.get(revocationRef);
+    if (validFcm && orderFcmRegistrationIsRevoked(revoked.data()?.registrationId, registrationId)) throw new Error("INVALID_REGISTRATION");
+    transaction.set(ref, {
+      token: validApns ? token : null, fcmToken: validFcm ? fcmToken : null, platform: validFcm ? "android" : "ios",
+      androidRegistrationId: validFcm ? registrationId : null,
+      deviceId, phoneHash, language: input.language === "en" ? "en" : "ar", os: Math.floor(Number(input.os) || 0), updatedAt: Date.now(),
+    });
   });
+  await Promise.all(others.slice(MAX_START_TOKENS_PER_PHONE - 1).map((doc) => doc.ref.delete()));
   orderLiveNoDevices.clear();
 }
 
-async function removeOrderLiveStartToken(deviceId: unknown, token: unknown) {
+async function removeOrderLiveStartToken(deviceId: unknown, token: unknown, fcmToken: unknown, registrationId: unknown) {
   if (!adminDb) return;
   const device = String(deviceId || "").trim();
   const supplied = String(token || "").toLowerCase();
-  if (!device || device.length > 80 || !supplied) return;
+  const suppliedFcm = String(fcmToken || "").trim();
+  const suppliedRegistrationId = String(registrationId || "");
+  if (!device || device.length > 80 || (!supplied && !validOrderFcmToken(suppliedFcm))) return;
+  const ref = adminDb.collection("orderLiveStartTokens").doc(orderLiveSha(device));
+  const revocationRef = adminDb.collection("orderLiveStartTokenRevocations").doc(orderLiveSha(device));
+  if (supplied) {
+    const snap = await ref.get();
+    if (snap.exists && String(snap.data()?.token || "") === supplied) await ref.delete();
+    return;
+  }
+  if (!validOrderFcmToken(suppliedFcm) || !/^[a-f0-9]{32}$/.test(suppliedRegistrationId)) return;
+  await adminDb.runTransaction(async (transaction) => {
+    const snap = await transaction.get(ref);
+    const data = snap.data() || {};
+    const sameSession = !snap.exists || String(data.androidRegistrationId || "") === suppliedRegistrationId;
+    const sameToken = !snap.exists || orderFcmTokenMatches(data.fcmToken, suppliedFcm) || !data.fcmToken;
+    if (!sameSession || !sameToken) return;
+    // Keep revocations outside the capped active-token collection so pruning old devices cannot reopen a stale session.
+    transaction.set(revocationRef, { registrationId: suppliedRegistrationId, revokedAt: Date.now() });
+    if (snap.exists) transaction.delete(ref);
+  });
+}
+
+async function hideOrderLiveStartToken(deviceId: unknown, fcmToken: unknown, orderId: unknown) {
+  if (!adminDb) return;
+  const device = String(deviceId || "").trim();
+  const suppliedFcm = String(fcmToken || "").trim();
+  const hiddenOrder = String(orderId || "").trim();
+  if (!device || device.length > 80 || !validOrderFcmToken(suppliedFcm) || !/^[A-Za-z0-9_-]{1,160}$/.test(hiddenOrder)) return;
   const ref = adminDb.collection("orderLiveStartTokens").doc(orderLiveSha(device));
   const snap = await ref.get();
-  if (snap.exists && String(snap.data()?.token || "") === supplied) await ref.delete();
+  if (!snap.exists || !orderFcmTokenMatches(snap.data()?.fcmToken, suppliedFcm)) return;
+  await ref.set({ androidHiddenKey: hiddenOrder, androidKey: null, androidHash: null, androidStage: null, androidZone: null }, { merge: true });
 }
 
 async function unregisterOrderLiveActivity(activityId: unknown, token: unknown) {
@@ -1797,6 +1845,7 @@ async function dispatchOrderLiveStarts(orders: any[], invoices: any[] | null, co
       await Promise.all(tokens.docs.map(async (doc) => {
         const entry = doc.data();
         if (Date.now() - Number(entry.updatedAt || 0) > START_TOKEN_TTL_MS) { await doc.ref.delete(); return; }
+        if (!entry.token) return; // Android FCM tokens are dispatched separately from this APNs start path.
         // One card per person: while another order's card is up for this phone, this one waits (it is the «+1» on that card).
         const up = await adminDb!.collection("orderLiveActivities").where("phoneHash", "==", String(entry.phoneHash || "")).where("active", "==", true).limit(20).get();
         const sameDevice = up.docs.map((card) => card.data()).filter((card) => !card.deviceId || card.deviceId === String(entry.deviceId || doc.id));
@@ -1828,6 +1877,106 @@ let orderLiveHeartbeatBooked = 0;
 let orderLiveWakeBooked = 0;
 /** Remote starts that waited behind another card on the same device (this instance only). */
 const orderLiveDeferred = new Set<string>();
+/** One data-only Android card per device; text is assembled locally from numeric stage/count fields. */
+async function dispatchOrderLiveAndroid(orders: any[], invoices: any[] | null): Promise<{ active: boolean; countdowns: number[] }> {
+  if (!adminDb || !orderLiveFcm.configured() || !isUsableOrdersRead(orders)) return { active: false, countdowns: [] };
+  const byId = new Map<string, any>();
+  for (const order of [...(Array.isArray(invoices) ? invoices : []), ...orders]) {
+    const id = String(order?.id || "");
+    if (id) byId.set(id, order); // Current orders win over their invoice snapshots.
+  }
+  const all = [...byId.values()];
+  const ownerHashes = [...new Set(all.flatMap((order) => orderOwnerPhones(order, cleanPhone).map(orderLivePhoneHash)))];
+  const tokens = new Map<string, any>();
+  for (let i = 0; i < ownerHashes.length; i += 30) {
+    const snap = await adminDb.collection("orderLiveStartTokens").where("phoneHash", "in", ownerHashes.slice(i, i + 30)).get();
+    for (const doc of snap.docs) tokens.set(doc.id, doc);
+  }
+  const countdowns: number[] = [];
+  let active = false;
+  for (const doc of tokens.values()) {
+    const entry = doc.data() || {};
+    const token = entry.fcmToken;
+    if (!validOrderFcmToken(token)) continue;
+    const now = Date.now();
+    if (now - Number(entry.updatedAt || 0) > START_TOKEN_TTL_MS) {
+      await doc.ref.set({ fcmToken: null, androidKey: null, androidHash: null }, { merge: true });
+      continue;
+    }
+    const phoneHash = String(entry.phoneHash || "");
+    const english = entry.language === "en";
+    const viewer = (phone: string) => orderLivePhoneHash(cleanPhone(phone)) === phoneHash;
+    const owned = all.filter((order) => orderOwnerPhones(order, cleanPhone).some((phone) => orderLivePhoneHash(phone) === phoneHash));
+    const liveOwned = owned.filter((order) => {
+      if (String(order?.id || "") === String(entry.androidHiddenKey || "")) return false;
+      const state = orderLiveState(order, 0, english, { viewer });
+      const plan = planOrderLivePush(order, english ? "en" : "ar", 0, { viewer });
+      return plan?.event === "update" && state.stage !== "payment";
+    });
+    const liveStates = liveOwned.map((order) => ({
+      order,
+      state: orderLiveState(order, Math.max(0, liveOwned.length - 1), english, { viewer }),
+    }));
+    liveStates.sort((a, b) => liveRelevance(b.state) - liveRelevance(a.state)
+      || Number(a.state.endsAt || Number.MAX_SAFE_INTEGER) - Number(b.state.endsAt || Number.MAX_SAFE_INTEGER)
+      || String(a.order.id).localeCompare(String(b.order.id)));
+    const selected = liveStates[0];
+    const currentKey = String(entry.androidKey || "");
+    if (currentKey) active = true; // A failed push must still get a later Cloud Tasks retry.
+    let action: "start" | "update" | "end";
+    let key: string;
+    let state: ReturnType<typeof orderLiveState>;
+    if (selected) {
+      key = String(selected.order.id);
+      state = selected.state;
+      action = currentKey === key ? "update" : "start";
+      if (entry.androidExpiredKey === key) continue;
+      if (currentKey === key && Number(entry.androidStartedAt || now) + LIVE_ACTIVITY_MAX_MS <= now) {
+        action = "end";
+        entry.androidExpiredKey = key;
+      }
+    } else if (currentKey && (invoices !== null || owned.some((order) => String(order.id) === currentKey))) {
+      key = currentKey;
+      const old = byId.get(key);
+      state = old ? orderLiveState(old, 0, english, { viewer }) : {
+        headline: "", kind: "cancelled", done: 0, total: 0, others: 0, english, stage: "cancelled",
+      } as ReturnType<typeof orderLiveState>;
+      action = "end";
+    } else continue; // Failed invoice read: absence is unknown, so do not remove the current card.
+
+    const data = orderLiveFcmData(action, key, state, entry.androidRegistrationId);
+    if (!data) continue;
+    const hash = nodeCrypto.createHash("sha256").update(JSON.stringify({ key, ...data, liveAction: undefined })).digest("hex");
+    const lastAt = Number(entry.androidAt || 0);
+    if (action === "update" && entry.androidHash === hash && now - lastAt < LIVE_HEARTBEAT_AFTER_MS) {
+      active = true;
+      if (Number(state.endsAt) > 0) countdowns.push(Number(state.endsAt));
+      continue;
+    }
+    const important = action !== "update" || entry.androidStage !== state.stage || entry.androidZone !== (state.zone || null);
+    const result = await orderLiveFcm.send(token, data, important);
+    if (result.dead) {
+      await doc.ref.set({ fcmToken: null, androidKey: null, androidHash: null }, { merge: true });
+      continue;
+    }
+    if (!result.sent) {
+      if (!result.skipped) console.warn("[OrderLive] Android FCM failed:", result.reason);
+      continue;
+    }
+    if (action === "end") {
+      await doc.ref.set({ androidKey: null, androidHash: null, androidStage: null, androidZone: null,
+        androidAt: now, ...(entry.androidExpiredKey ? { androidExpiredKey: entry.androidExpiredKey } : {}) }, { merge: true });
+      continue;
+    }
+    active = true;
+    await doc.ref.set({ androidKey: key, androidHash: hash, androidStage: state.stage || null,
+      androidZone: state.zone || null, androidAt: now, androidStartedAt: action === "start" ? now : Number(entry.androidStartedAt || now),
+      updatedAt: now }, { merge: true });
+    if (Number(state.endsAt) > 0) countdowns.push(Number(state.endsAt));
+  }
+  if (active) await scheduleOrderLiveHeartbeat();
+  return { active, countdowns };
+}
 /** One Cloud Task on the heartbeat queue at `at` (ms). A name per instant: booking the same instant twice is answered 409 and is fine. */
 async function bookOrderLiveTask(at: number, name: string): Promise<boolean> {
   const queue = process.env.LIVE_HEARTBEAT_QUEUE;
@@ -1886,8 +2035,14 @@ async function dispatchOrderLiveActivities(orders: any[] | null) {
     // Remote start runs beside the updates: its failure or slowness never holds them back.
     starting = dispatchOrderLiveStarts(orders, recentInvoices, contact)
       .catch((error) => console.warn("[OrderLive] remote start failed:", error));
+    const androidDispatch = dispatchOrderLiveAndroid(orders, recentInvoices)
+      .catch((error) => { console.warn("[OrderLive] Android FCM dispatch failed:", error); return { active: false, countdowns: [] }; });
     const records = await adminDb.collection("orderLiveActivities").get();
-    if (records.empty) return;
+    if (records.empty) {
+      const android = await androidDispatch;
+      await scheduleOrderLiveWake(android.countdowns);
+      return;
+    }
     const byOrder = new Map(orders.map((order: any) => [String(order?.id || ""), order]));
     let activeByOwner: Map<string, Set<string>> | null = null;
     const countdowns: Array<number | undefined> = [];
@@ -1966,8 +2121,9 @@ async function dispatchOrderLiveActivities(orders: any[] | null) {
       const born = Date.parse(String(doc.data().createdAt || ""));
       return doc.data().active && (!Number.isFinite(born) || Date.now() - born < LIVE_ACTIVITY_MAX_MS);
     });
-    if (stillUp) await scheduleOrderLiveHeartbeat();
-    await scheduleOrderLiveWake(countdowns);
+    const android = await androidDispatch;
+    if (stillUp || android.active) await scheduleOrderLiveHeartbeat();
+    await scheduleOrderLiveWake([...countdowns, ...android.countdowns]);
   } catch (error) {
     console.warn("[OrderLive] Firestore dispatch failed:", error);
   } finally {
@@ -2429,7 +2585,8 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
     try {
       await registerOrderLiveStartToken({
         phone: String(req.body?.phone || ""), orderId: String(req.body?.orderId || ""),
-        token: String(req.body?.token || ""), deviceId: String(req.body?.deviceId || ""),
+        token: String(req.body?.token || ""), fcmToken: String(req.body?.fcmToken || ""),
+        deviceId: String(req.body?.deviceId || ""), registrationId: String(req.body?.registrationId || ""),
         language: req.body?.language === "en" ? "en" : "ar", os: req.body?.os, caller: orderLiveCaller(req),
       });
       res.json({ ok: true });
@@ -2442,11 +2599,21 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
 
   app.post("/api/order-live-activity/start-token/remove", orderLiveUnregisterLimiter, async (req, res) => {
     try {
-      await removeOrderLiveStartToken(req.body?.deviceId, req.body?.token);
+      await removeOrderLiveStartToken(req.body?.deviceId, req.body?.token, req.body?.fcmToken, req.body?.registrationId);
       res.json({ ok: true });
     } catch (error) {
       console.warn("[OrderLive] start token removal failed:", error);
       res.status(503).json({ ok: false, error: "Live Activity unregister unavailable" });
+    }
+  });
+
+  app.post("/api/order-live-activity/start-token/hide", orderLiveUnregisterLimiter, async (req, res) => {
+    try {
+      await hideOrderLiveStartToken(req.body?.deviceId, req.body?.fcmToken, req.body?.orderId);
+      res.json({ ok: true });
+    } catch (error) {
+      console.warn("[OrderLive] Android hide sync failed:", error);
+      res.status(503).json({ ok: false, error: "Live Activity hide sync unavailable" });
     }
   });
 
