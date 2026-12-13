@@ -21,6 +21,7 @@ final class OrderCompanion {
         // An empty list clears the widget and Spotlight as before, but never the Live Activity or its registration.
         guard let b = OrderBriefing.make(from: orders, english: english) else { forgetOrders(keepLiveActivity: true); return }
         if OrderLiveBuild.canSync(orders: orders, fresh: fresh) { OrderLive.shared.sync(orders: orders, english: english) }
+        OrderWatchLink.shared.update(orders: orders, english: english, fresh: fresh)
         // The reading is replaced whole, never merged with another person's.
         var previous = lastBriefing
         previous?.updatedAt = b.updatedAt
@@ -34,7 +35,7 @@ final class OrderCompanion {
 
     /// No phone number known (or a different one): nothing of the last person remains outside the app.
     func forgetOrders(keepLiveActivity: Bool = false) {
-        if !keepLiveActivity { OrderLive.shared.forget() }
+        if !keepLiveActivity { OrderLive.shared.forget(); OrderWatchLink.shared.signedOut() }
         guard lastBriefing != nil || !indexedOrders.isEmpty else { return }
         lastBriefing = nil
         OrderShared.clear()

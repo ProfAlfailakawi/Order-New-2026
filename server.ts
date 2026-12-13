@@ -29,7 +29,7 @@ import {
 import { checkStoreStatus, getConfiguredStoreStatus } from "./src/lib/storeAvailability";
 import { verifyUPaymentsPayment, cleanGatewayId, type PaymentVerdict } from "./src/lib/upaymentsVerify";
 import { isUPaymentsRateLimited, UPAYMENTS_BUSY_MESSAGE } from "./src/lib/upaymentsRateLimit";
-import { adminPushText, diwaniyaPushText } from "./src/lib/pushPrivacy";
+import { adminPushText, diwaniyaPushText, pushCategory } from "./src/lib/pushPrivacy";
 import {
   LIVE_ACTIVITY_WINDOW_MS,
   MAX_LIVE_ACTIVITIES_PER_ORDER,
@@ -1505,7 +1505,7 @@ async function sendApnsToToken(
   const topic = process.env.APNS_BUNDLE_ID || "com.dralfailakawi.alturath";
   const host = process.env.APNS_ENV === "sandbox" ? "https://api.sandbox.push.apple.com" : "https://api.push.apple.com";
   const payload = JSON.stringify({
-    aps: { alert: { title, body }, sound: "default", category: "ORDER_ALERT", "thread-id": String(data.type || "diwaniya") },
+    aps: { alert: { title, body }, sound: "default", category: pushCategory(data.type), "thread-id": String(data.type || "diwaniya") },
     ...data,
   });
   return new Promise((resolve) => {

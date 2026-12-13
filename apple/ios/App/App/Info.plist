@@ -16,6 +16,7 @@
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>com.dralfailakawi.alturath.browsing</string>
+		<string>com.dralfailakawi.alturath.watch.open</string>
 	</array>
 	<key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
