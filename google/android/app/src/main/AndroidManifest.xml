@@ -49,6 +49,11 @@
         <receiver
             android:name=".OrderLiveHideReceiver"
             android:exported="false" />
+        <service android:name=".OrderLiveFcmService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"
