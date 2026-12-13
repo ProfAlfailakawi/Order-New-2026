@@ -1,9 +1,11 @@
 import UIKit
 @preconcurrency import UserNotifications
 
-/// Action buttons on the app's notifications («افتح»، «طلباتي»). The server marks a push with this category
-/// (`aps.category`); a push without it (or an older server) shows no buttons, exactly as before.
-/// Both buttons only open the app: no action here changes data, so nothing can be sent twice or without the person.
+/// Action buttons on the app's notifications. The server marks a push with a category by its type (`aps.category`,
+/// `pushCategory` in src/lib/pushPrivacy.ts); the buttons of each category are one table shared with the Apple Watch app
+/// (`OrderAlerts`, apple/watch/Shared): «افتح»، «طلباتي» (ORDER_ALERT, as before), «تتبّع» (ORDER_TRACK), «تتبّع»، «اطلب مرة أخرى»
+/// (ORDER_DONE), «راجع الطلب» (ORDER_JOIN). A push without a category (or an older server) shows no buttons, exactly as before.
+/// Every button only opens a screen: none changes data, orders or pays, so nothing can be sent twice or without the person.
 /// Capacitor's own notification handler stays the delegate: it still gets every tap and the page still opens the
 /// linked address; this wrapper only answers its own «طلباتي» button.
 @MainActor
@@ -29,14 +31,15 @@ final class ShellNotifications: NSObject, UNUserNotificationCenterDelegate {
     private static var arabic: Bool { Locale.preferredLanguages.first?.hasPrefix("ar") ?? true }
 
     static func registerCategories() {
-        let open = UNNotificationAction(identifier: openAction, title: arabic ? "افتح" : "Open", options: [.foreground])
-        let alerts = UNNotificationAction(identifier: alertsAction, title: arabic ? "طلباتي" : "My orders", options: [.foreground])
-        let category = UNNotificationCategory(identifier: categoryID, actions: [open, alerts], intentIdentifiers: [],
-                                              hiddenPreviewsBodyPlaceholder: arabic ? "تنبيه جديد" : "New alert", options: [])
+        let ours = OrderAlerts.all.map { id in
+            UNNotificationCategory(identifier: id,
+                                   actions: OrderAlerts.buttons(id).map { UNNotificationAction(identifier: $0.id, title: $0.title(arabic: arabic), options: [.foreground]) },
+                                   intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: OrderAlerts.placeholder(arabic: arabic), options: [])
+        }
         let center = UNUserNotificationCenter.current()
         center.getNotificationCategories { existing in
-            var all = existing.filter { $0.identifier != categoryID }
-            all.insert(category)
+            var all = existing.filter { !OrderAlerts.all.contains($0.identifier) }
+            all.formUnion(ours)
             center.setNotificationCategories(all)
         }
     }
@@ -64,6 +67,17 @@ final class ShellNotifications: NSObject, UNUserNotificationCenterDelegate {
         if response.actionIdentifier == Self.alertsAction {
             DispatchQueue.main.async {
                 ShellModel.shared.whenSignedIn { ShellModel.shared.open(Self.alertsDestination) }
+                completionHandler()
+            }
+            return
+        }
+        // The new buttons open their screen by name, nothing else. A tap on the notification itself and «افتح» stay Capacitor's.
+        let action = response.actionIdentifier
+        if action != UNNotificationDefaultActionIdentifier, action != UNNotificationDismissActionIdentifier, action != Self.openAction,
+           let route = OrderAlerts.route(category: response.notification.request.content.categoryIdentifier, action: action) {
+            let name = OrderAlerts.handoff(route)
+            DispatchQueue.main.async {
+                OrderWatchLink.open(route: name)
                 completionHandler()
             }
             return

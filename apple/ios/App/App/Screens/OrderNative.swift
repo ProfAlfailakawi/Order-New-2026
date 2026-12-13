@@ -183,7 +183,7 @@ final class OrderNative: ObservableObject {
             phone = data.account
             // Another number is another person: the previous person's Live Activity goes at once, not when the new orders arrive (or never, offline).
             // The first reading after a launch (nothing known yet) is not a change of person: the kept tokens and «إخفاء» stay.
-            if previous != nil { OrderLive.shared.forget() }
+            if previous != nil { OrderLive.shared.forget(); OrderWatchLink.shared.signedOut() }
             if let p = data.account, p.count == 8 { Task { await OrderData.shared.loadTrack(phone: p) } }
             else { OrderCompanion.shared.forgetOrders() }
         }

@@ -48,6 +48,22 @@ const DIWANIYA_FALLBACK = {
   en: { title: "You have a new update in the diwaniya", body: "Open the app." },
 };
 
+// The notification's buttons on the iPhone and the Apple Watch (aps.category), by push type. The app registers the same
+// categories with the same buttons (apple/watch/Shared/OrderAlerts.swift); every button only opens a screen.
+//   ORDER_JOIN  a join request waits for the host: «راجع الطلب»
+//   ORDER_TRACK your share is ready, the draw's result: «تتبّع»
+//   ORDER_ALERT everything else, as before: «افتح», «طلباتي»
+// An app build older than the categories shows no buttons on ORDER_JOIN / ORDER_TRACK pushes; tapping still opens it.
+const PUSH_CATEGORY: Record<string, string> = {
+  join_request: "ORDER_JOIN",
+  qatya_request: "ORDER_TRACK",
+  roulette_result: "ORDER_TRACK",
+};
+
+export function pushCategory(type: unknown): string {
+  return PUSH_CATEGORY[String(type || "")] || "ORDER_ALERT";
+}
+
 export function diwaniyaPushText(type: unknown, english = false): PushText {
   const entry = DIWANIYA_TEXT[String(type || "")] || DIWANIYA_FALLBACK;
   return english ? entry.en : entry.ar;

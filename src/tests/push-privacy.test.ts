@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { adminPushText, diwaniyaPushText } from '../lib/pushPrivacy';
+import { adminPushText, diwaniyaPushText, pushCategory } from '../lib/pushPrivacy';
 
 // Sensitive inputs a call site could carry: member / squad / loser names, typed message, amount, order and invoice ids, phone, email.
 const SENSITIVE = ['فهد المطيري', 'ديوانية الشمال', 'Khaled Loser', 'اجتماع الليلة عند العيدان', '12.500', '12,5', 'ORD-1700000000200-AAAA', 'INV-1700000000300-BBBB', '99001133', 'user@example.com', 'د.ك', 'KWD'];
@@ -78,8 +78,18 @@ describe('push privacy: server choke points', () => {
 
   it('APNs payload keeps category, thread-id and the data keys old apps read', () => {
     const body = fnBody('sendApnsToToken');
-    expect(body).toContain('aps: { alert: { title, body }, sound: "default", category: "ORDER_ALERT", "thread-id": String(data.type || "diwaniya") }');
+    expect(body).toContain('aps: { alert: { title, body }, sound: "default", category: pushCategory(data.type), "thread-id": String(data.type || "diwaniya") }');
     expect(body).toContain('...data');
+  });
+
+  it('the category (the buttons on the iPhone and the watch) follows the type only, ORDER_ALERT by default', () => {
+    expect(pushCategory('join_request')).toBe('ORDER_JOIN');
+    expect(pushCategory('qatya_request')).toBe('ORDER_TRACK');
+    expect(pushCategory('roulette_result')).toBe('ORDER_TRACK');
+    for (const t of ['presence_in', 'wobble_alert', 'unknown', '', undefined, null, 42]) expect(pushCategory(t)).toBe('ORDER_ALERT');
+    // The app registers exactly these ids (apple/watch/Shared/OrderAlerts.swift).
+    const table = readFileSync(new URL('../../apple/watch/Shared/OrderAlerts.swift', import.meta.url), 'utf8');
+    for (const id of ['ORDER_ALERT', 'ORDER_TRACK', 'ORDER_DONE', 'ORDER_JOIN']) expect(table).toContain(`"${id}"`);
   });
 
   it('no call site builds a title or body from a name, amount or typed message', () => {
