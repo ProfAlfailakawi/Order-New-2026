@@ -49,7 +49,7 @@ final class OrderWatchDelegate: NSObject, WKApplicationDelegate, UNUserNotificat
         let categories = OrderAlerts.all.map { id in
             UNNotificationCategory(identifier: id,
                                    actions: OrderAlerts.buttons(id).map { UNNotificationAction(identifier: $0.id, title: $0.title(arabic: arabic), options: [.foreground]) },
-                                   intentIdentifiers: [], hiddenPreviewsBodyPlaceholder: OrderAlerts.placeholder(arabic: arabic), options: [])
+                                   intentIdentifiers: [], options: [])
         }
         center.setNotificationCategories(Set(categories))
     }
