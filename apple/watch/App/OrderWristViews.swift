@@ -68,6 +68,7 @@ private struct OrderPage: View {
                 } else if let s = snapshot, s.status == .signedIn, case .qatya = face {
                     WatchKitUpdatedLine(readAt: s.readAt, now: now, zone: s.timeZone, words: text.kit)
                 }
+                WatchKitQuietHoursLink(arabic: text.kit.arabic)
             }
             .padding(.horizontal, 2)
         }
