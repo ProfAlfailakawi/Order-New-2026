@@ -58,7 +58,7 @@ final class OrderWristHaptics {
 /// Nothing is fetched and nothing is changed.
 struct WhereIsMyOrderIntent: AppIntent {
     static let title: LocalizedStringResource = "وين طلبي؟"
-    static let description = IntentDescription("حالة طلبك من آخر قراءة وصلت من الآيفون.")
+    static let description = IntentDescription("حالة طلبك وفق آخر قراءة وصلت من الجهاز المقترن.")
     static let openAppWhenRun = false
 
     @MainActor
