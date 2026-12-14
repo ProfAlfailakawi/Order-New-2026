@@ -64,7 +64,7 @@ struct OrderWristFacts: Equatable {
         if stepsTotal > 0 { p.append("d=\(Self.clip(min(stepsDone, stepsTotal), 20))/\(Self.clip(stepsTotal, 20))") }
         if others > 0 { p.append("o=\(Self.clip(others, 9))") }
         if let a = sharesPaid, let b = sharesTotal, b > 0 { p.append("p=\(Self.clip(min(a, b), 99))/\(Self.clip(b, 99))") }
-        if let e = endsAt, e > 0, e < 4_000_000_000 { p.append("e=" + String(e, radix: 36)) }
+        if let e = endsAt, e > 0, Int64(e) < 4_000_000_000 { p.append("e=" + String(e, radix: 36)) }
         if let y = myShare, y == "paid" || y == "unpaid" { p.append("y=\(y == "paid" ? "p" : "u")") }
         if let l = lottery, l == "waiting" || l == "ready" { p.append("l=\(l == "ready" ? "r" : "w")") }
         if let k = Self.safeKey(key) { p.append("k=\(k)") }
