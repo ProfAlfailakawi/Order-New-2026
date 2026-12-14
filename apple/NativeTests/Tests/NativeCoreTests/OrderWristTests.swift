@@ -197,7 +197,7 @@ final class OrderWristTests: XCTestCase {
         for r in [OrderAlerts.Route.track, .reorder, .diwaniya, .open] {
             let name = OrderAlerts.handoff(r)
             XCTAssertEqual(WatchHandoff.route(name), name)
-            XCTAssertTrue(OrderAlerts.phoneRoutes.contains(name))
+            XCTAssertTrue(OrderAlerts.handoffRoutes.contains(name))
         }
     }
 }

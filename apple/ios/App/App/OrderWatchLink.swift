@@ -95,7 +95,7 @@ final class OrderWatchLink {
     static func open(activity: NSUserActivity) -> Bool {
         guard activity.activityType == handoffType else { return false }
         let route = (activity.userInfo?[WatchHandoff.routeKey] as? String) ?? ""
-        guard OrderAlerts.phoneRoutes.contains(route) else { return true }
+        guard OrderAlerts.handoffRoutes.contains(route) else { return true }
         open(route: route)
         return true
     }

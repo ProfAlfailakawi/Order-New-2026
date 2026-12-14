@@ -73,5 +73,5 @@ enum OrderAlerts {
     }
 
     /// The only handoff routes the iPhone accepts from its watch.
-    static let phoneRoutes: Set<String> = ["track", "diwaniya"]
+    static let handoffRoutes: Set<String> = ["track", "diwaniya"]
 }
