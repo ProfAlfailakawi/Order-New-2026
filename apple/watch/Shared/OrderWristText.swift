@@ -10,7 +10,11 @@ struct OrderWristText {
     let arabic: Bool
 
     static var current: OrderWristText {
-        OrderWristText(arabic: (Bundle.main.preferredLocalizations.first ?? "ar").hasPrefix("ar"))
+        let language = UserDefaults.standard.stringArray(forKey: "AppleLanguages")?.first
+            ?? Locale.preferredLanguages.first
+            ?? Bundle.main.preferredLocalizations.first
+            ?? "ar"
+        return OrderWristText(arabic: language.lowercased().hasPrefix("ar"))
     }
 
     var appName: String { arabic ? "التراث" : "Alturath" }
