@@ -212,6 +212,7 @@ public sealed partial class MainWindow : Window
         {
             await Web.EnsureCoreWebView2Async();
             var core = Web.CoreWebView2;
+            // WebView2 already displays the web service; no separate native-to-web switch exists on Windows.
             core.Settings.AreDefaultContextMenusEnabled = true;
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.IsZoomControlEnabled = true;
