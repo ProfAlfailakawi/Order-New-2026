@@ -176,7 +176,12 @@ export function appointmentSeconds(order: any): number | undefined {
   const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(order?.deliveryDate || '').trim());
   const time = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(order?.deliveryTime || '').trim());
   if (!date || !time) return undefined;
-  const at = Date.UTC(+date[1], +date[2] - 1, +date[3], +time[1], +time[2]) - KUWAIT_OFFSET_MS;
+  const year = +date[1], month = +date[2], day = +date[3];
+  // Date.UTC normalizes impossible dates into the following month. A normalized
+  // date must never become a confirmed delivery appointment on the Lock Screen.
+  const calendar = new Date(Date.UTC(year, month - 1, day, +time[1], +time[2]));
+  if (year < 100 || calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month - 1 || calendar.getUTCDate() !== day) return undefined;
+  const at = calendar.getTime() - KUWAIT_OFFSET_MS;
   return Number.isFinite(at) ? Math.floor(at / 1000) : undefined;
 }
 

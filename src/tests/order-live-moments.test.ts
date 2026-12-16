@@ -171,6 +171,10 @@ describe('order Live Activity moments: the delivery appointment', () => {
   it('reads the admin\'s date and time as Kuwait time, and needs both', () => {
     // 2026-12-11 19:30 in Kuwait is 16:30 UTC.
     expect(appointmentSeconds({ deliveryDate: '2026-12-11', deliveryTime: '19:30' })).toBe(Date.parse('2026-12-11T16:30:00Z') / 1000);
+    expect(appointmentSeconds({ deliveryDate: '2026-02-30', deliveryTime: '19:30' })).toBeUndefined();
+    expect(appointmentSeconds({ deliveryDate: '2027-02-29', deliveryTime: '19:30' })).toBeUndefined();
+    expect(appointmentSeconds({ deliveryDate: '2028-02-29', deliveryTime: '19:30' })).toBe(Date.parse('2028-02-29T16:30:00Z') / 1000);
+    expect(appointmentSeconds({ deliveryDate: '2026-13-01', deliveryTime: '19:30' })).toBeUndefined();
     expect(appointmentSeconds({ deliveryDate: '2026-12-11' })).toBeUndefined();
     expect(appointmentSeconds({ deliveryTime: '19:30' })).toBeUndefined();
     expect(appointmentSeconds({ deliveryDate: 'tomorrow', deliveryTime: '19:30' })).toBeUndefined();
