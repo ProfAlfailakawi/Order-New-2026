@@ -116,4 +116,10 @@ final class GlanceKitTests: XCTestCase {
         _ = await e.enroll(owner: "a", proof: ["device": "1"]); let first = vault.text(.key)
         _ = await e.enroll(owner: "a", proof: ["device": "2"]); XCTAssertEqual(w.requests.count, 2); XCTAssertEqual(vault.text(.key), first)
     }
+    func testTwoEnrollsTogetherKeepTheKeyAlive() async {
+        let w = Wire([(200, "{}"), (200, "{}")]); let e = GlanceEnrollment(source: source(w), prefix: "t", defaults: defaults)
+        async let a = e.enroll(owner: "a", proof: ["o": "1"]), b = e.enroll(owner: "a", proof: ["o": "2"])
+        _ = await (a, b)
+        XCTAssertFalse(w.actions.contains("revoke")); XCTAssertNotNil(vault.text(.key))
+    }
 }

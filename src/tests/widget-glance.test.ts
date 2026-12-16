@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { createGlance, GLANCE_MIN_GAP_MS, GLANCE_TTL_MS, glanceApns, glanceBearer, glanceSha, type GlanceRecord, type GlanceStore } from '../lib/widgetGlance';
-import { glanceOwners, orderGlanceReading, ordersOfOwner } from '../lib/orderWidget';
+import { createGlance, createOwnerDispatch, GLANCE_MIN_GAP_MS, GLANCE_TTL_MS, glanceApns, glanceBearer, glanceSha, type GlanceRecord, type GlanceStore } from '../lib/widgetGlance';
+import { orderGlanceHashes, orderGlanceReading, ordersOfOwner } from '../lib/orderWidget';
 
 const memory = () => {
   const map = new Map<string, GlanceRecord>();
@@ -123,10 +123,22 @@ describe('the Order reading', () => {
       vi.setSystemTime('2026-12-17T09:29:00Z'); expect(JSON.stringify(orderGlanceReading([o], false))).toBe(a);
     } finally { vi.useRealTimers(); }
   });
-  it('looks only at people with something recent', () => {
-    const now = Date.parse('2026-12-17T12:00:00Z');
-    const list = [order('a', { customerPhone: '10000001' }), order('b', { customerPhone: '10000002', fulfillmentStage: 'delivered', createdAt: '2026-12-01T00:00:00Z' }), order('c', { customerPhone: '10000003', createdAt: '2026-10-01T00:00:00Z' })];
-    expect(glanceOwners(list, [], (p) => p, clean, now)).toEqual(['10000001']);
+  it('fingerprints only key holders, in one pass', () => {
+    const list = [order('a'), order('b', { customerPhone: '11112222' })];
+    const hashes = orderGlanceHashes(list, [], new Set(['99887766', '00000000']), (p) => p, clean);
+    expect([...hashes.keys()]).toEqual(['99887766', '00000000']);
+    expect(hashes.get('00000000')).toBe('empty');
+  });
+  it('tells key holders about changes only, one run at a time, and retries a failure', async () => {
+    let fail = true, value = '1';
+    const owners = vi.fn(async () => ['a']);
+    const changed = vi.fn(async () => { if (fail) throw new Error('x'); });
+    const dispatch = createOwnerDispatch({ owners, changed });
+    const run = () => dispatch.run(() => new Map([['a', value]]));
+    await run(); fail = false; await run(); await run();
+    expect(changed).toHaveBeenCalledTimes(2);
+    value = '2'; await Promise.all([run(), run(), run()]);
+    expect(changed).toHaveBeenCalledTimes(3); expect(owners).toHaveBeenCalledTimes(1);
   });
   it('a key needs the order as proof, not a phone alone', () => {
     const server = readFileSync('server.ts', 'utf8');

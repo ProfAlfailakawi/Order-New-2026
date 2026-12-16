@@ -183,7 +183,7 @@ final class OrderNative: ObservableObject {
             phone = data.account
             // Another number is another person: the previous person's Live Activity goes at once, not when the new orders arrive (or never, offline).
             // The first reading after a launch (nothing known yet) is not a change of person: the kept tokens and «إخفاء» stay.
-            if previous != nil { OrderLive.shared.forget(); OrderWatchLink.shared.signedOut() }
+            if previous != nil { OrderLive.shared.forget(); OrderWatchLink.shared.signedOut(); OrderCompanion.shared.forgetWidgets() }
             if let p = data.account, p.count == 8 { Task { await OrderData.shared.loadTrack(phone: p) } }
             else { OrderCompanion.shared.forgetOrders() }
         }
@@ -191,6 +191,8 @@ final class OrderNative: ObservableObject {
         if cartRev != data.cartRev { cartRev = data.cartRev }
         if !settled {
             settled = true
+            // The key outlives a reinstall: a first page with nobody on it leaves no one's widgets behind.
+            if data.account == nil { OrderCompanion.shared.forgetWidgets() }
             // Web-first menu: the native menu screen no longer loads the menu, so Spotlight's dishes (and a dish chosen
             // there) are read here, once the page has spoken, from the model rather than from a screen.
             if !OScreen.menu.isNativeContent { Task { await OrderData.shared.loadMenu() } }

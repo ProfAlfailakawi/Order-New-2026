@@ -1,3 +1,4 @@
+import { glanceHash } from './widgetGlance';
 import { isFinishedOrderKind, orderLiveMoment, orderLiveState, orderReference, orderStatusView } from '../native/orderStatus';
 import { orderOwnerPhones } from './orderLivePush';
 
@@ -54,14 +55,20 @@ export function orderGlanceReading(mine: any[], english: boolean): OrderGlanceRe
   };
 }
 
-/** Whose widgets may need a refresh: people with an order on its way, or one that changed in the last two days. */
-export function glanceOwners(orders: any[], invoices: any[] | null, ownerKey: (phone: string) => string, cleanPhone: (value: unknown) => string, now: number): string[] {
-  const owners = new Set<string>();
-  for (const order of [...(orders || []), ...(invoices || [])]) {
-    const recent = now - createdAt(order) < 2 * 24 * 60 * 60 * 1000;
-    if (!recent && (isDeleted(order) || isFinishedOrderKind(orderStatusView(order).kind))) continue;
-    if (now - createdAt(order) > 14 * 24 * 60 * 60 * 1000) continue; // an old order nobody closed
-    for (const phone of orderOwnerPhones(order, cleanPhone)) owners.add(ownerKey(phone));
+/** The reading's fingerprint for each of `wanted`, in one pass over the stored orders. */
+export function orderGlanceHashes(orders: any[], invoices: any[] | null, wanted: Set<string>, ownerKey: (phone: string) => string, cleanPhone: (value: unknown) => string): Map<string, string> {
+  const byId = new Map<string, any>();
+  for (const order of [...(invoices || []), ...(orders || [])]) {
+    const id = String(order?.id || '');
+    if (id) byId.set(id, order);
   }
-  return [...owners];
+  const mine = new Map<string, any[]>([...wanted].map((owner) => [owner, []]));
+  for (const order of byId.values()) {
+    if (isDeleted(order)) continue;
+    for (const owner of new Set(orderOwnerPhones(order, cleanPhone).map(ownerKey))) mine.get(owner)?.push(order);
+  }
+  return new Map([...mine].map(([owner, list]) => {
+    const reading = orderGlanceReading(list, false);
+    return [owner, reading ? glanceHash(reading) : 'empty'];
+  }));
 }

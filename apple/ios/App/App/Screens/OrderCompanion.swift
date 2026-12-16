@@ -20,7 +20,12 @@ final class OrderCompanion {
 
     func update(orders: [OOrder], english: Bool, fresh: Bool = true) {
         // An empty list clears the widget and Spotlight as before, but never the Live Activity or its registration.
-        guard let b = OrderBriefing.make(from: orders, english: english) else { forgetOrders(keepLiveActivity: true); return }
+        guard let b = OrderBriefing.make(from: orders, english: english) else {
+            forgetOrders(keepLiveActivity: true)
+            // The server says this person has no orders: the widgets say so too. The key stays theirs.
+            if fresh { GlanceSource<OrderGlance>.order.vault.set(.reading, nil); WidgetCenter.shared.reloadAllTimelines() }
+            return
+        }
         if OrderLiveBuild.canSync(orders: orders, fresh: fresh) { OrderLive.shared.sync(orders: orders, english: english) }
         OrderWatchLink.shared.update(orders: orders, english: english, fresh: fresh)
         updateWidgets(orders: orders, english: english, fresh: fresh)
@@ -44,6 +49,13 @@ final class OrderCompanion {
         Task { if await widgetKey.enroll(owner: phone, proof: proof) { WidgetCenter.shared.reloadAllTimelines() } }
     }
 
+    /// Another number, or nobody: the last person's widgets are emptied at once and their key withdrawn.
+    func forgetWidgets() {
+        GlanceSource<OrderGlance>.order.vault.set(.reading, nil)
+        WidgetCenter.shared.reloadAllTimelines()
+        Task { await widgetKey.withdraw(); WidgetCenter.shared.reloadAllTimelines() }
+    }
+
     /// The server's silent refresh (iOS 17 to 25).
     func refreshWidgets() async -> Bool {
         guard case .reading? = await GlanceSource<OrderGlance>.order.refresh() else { return false }
@@ -55,8 +67,7 @@ final class OrderCompanion {
     func forgetOrders(keepLiveActivity: Bool = false) {
         if !keepLiveActivity {
             OrderLive.shared.forget(); OrderWatchLink.shared.signedOut()
-            GlanceSource<OrderGlance>.order.vault.set(.reading, nil)
-            Task { await widgetKey.withdraw(); WidgetCenter.shared.reloadAllTimelines() }
+            forgetWidgets()
         }
         guard lastBriefing != nil || !indexedOrders.isEmpty else { return }
         lastBriefing = nil

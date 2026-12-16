@@ -86,6 +86,7 @@ actor GlanceEnrollment<Reading: Codable & Equatable & Sendable> {
     private let defaults: UserDefaults
     private let prefix: String
     private var generation = 0
+    private var running: Task<Bool, Never>?
     /// The same enrollment is repeated once a week, so a device in use never ages out at the server.
     static var renewAfter: TimeInterval { 7 * 24 * 60 * 60 }
 
@@ -101,14 +102,27 @@ actor GlanceEnrollment<Reading: Codable & Equatable & Sendable> {
 
     /// `owner` names the account and role on this phone only (it is never sent). `proof` is what the server checks; `headers`
     /// carries the app's own session where it needs one. True when the widgets should draw again.
+    /// One at a time: two callers never enroll the same key side by side, and a sign-out in between cancels what was asked before it.
     func enroll(owner: String, proof: [String: String], headers: [String: String] = [:], now: Date = Date()) async -> Bool {
+        let asked = generation
+        let before = running
+        let task = Task { () -> Bool in
+            _ = await before?.value
+            return await self.perform(owner: owner, proof: proof, headers: headers, now: now, asked: asked)
+        }
+        running = task
+        return await task.value
+    }
+
+    private func perform(owner: String, proof: [String: String], headers: [String: String], now: Date, asked: Int) async -> Bool {
+        guard asked == generation else { return false }
         if let known = defaults.string(forKey: ownerKey), known != owner { await withdraw() }
+        let mine = generation
         await flushWithdrawn()
+        guard mine == generation else { return false }
         let last = defaults.object(forKey: doneKey) as? Date
         let digest = Self.digest(proof)
         if source.vault.text(.key) != nil, defaults.string(forKey: proofKey) == digest, let last, now.timeIntervalSince(last) < Self.renewAfter, now >= last { return false }
-        generation += 1
-        let mine = generation
         let key = source.vault.text(.key) ?? GlanceKey.make()
         var body = proof
         body["key"] = key

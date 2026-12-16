@@ -133,6 +133,7 @@ export function createGlance(options: GlanceOptions) {
   async function changed(owner: string, { urgent = false } = {}): Promise<number> {
     if (!readingOn() || !pushOn()) return 0;
     let told = 0;
+    let failed = 0;
     await Promise.all((await store.byOwner(owner)).map(async ({ id, record }) => {
       const at = now();
       if (at - record.updatedAt > GLANCE_TTL_MS) { await store.remove(id); return; }
@@ -146,11 +147,61 @@ export function createGlance(options: GlanceOptions) {
       const result = await options.send(kind, String(record.push || record.device));
       if (result.dead) await store.patch(id, record.push ? { push: null } : { device: null });
       else if (result.sent) { told += 1; await store.patch(id, { told: hash, toldAt: at }); }
+      else if (result.reason !== 'APNS_NOT_CONFIGURED') failed += 1;
     }));
+    // The caller tries this person again later.
+    if (failed) throw new Error('GLANCE_PUSH_FAILED');
     return told;
   }
 
   return { enroll, snapshot, revoke, revokeOwner, changed };
+}
+
+/**
+ * Tells only the people who hold a widget key, and only about a change. One run at a time; a person whose push failed is
+ * tried again on the next run, three times at most. The list of key holders is read once and renewed every half hour.
+ */
+export function createOwnerDispatch(options: { owners(): Promise<string[]>; changed(owner: string): Promise<unknown>; now?: () => number }) {
+  const now = options.now ?? Date.now;
+  let holders: Set<string> | null = null;
+  let loadedAt = 0;
+  const last = new Map<string, string>();
+  const tries = new Map<string, number>();
+  let running: Promise<void> | null = null;
+  let next: ((wanted: Set<string>) => Map<string, string>) | null = null;
+
+  async function once(hashes: (wanted: Set<string>) => Map<string, string>) {
+    if (!holders || now() - loadedAt > 30 * 60 * 1000) {
+      holders = new Set(await options.owners());
+      loadedAt = now();
+    }
+    if (!holders.size) return;
+    for (const [owner, hash] of hashes(holders)) {
+      if (last.get(owner) === hash) continue;
+      try {
+        await options.changed(owner);
+        last.set(owner, hash);
+        tries.delete(owner);
+      } catch (error) {
+        const count = (tries.get(owner) ?? 0) + 1;
+        tries.set(owner, count);
+        if (count >= 3) { last.set(owner, hash); tries.delete(owner); }
+        console.warn('[Widgets] push not delivered:', error);
+      }
+    }
+  }
+
+  return {
+    add(owner: string) { holders?.add(owner); },
+    /** A call made while one is running is remembered, newest only, and runs right after it. */
+    run(hashes: (wanted: Set<string>) => Map<string, string>): Promise<void> {
+      next = hashes;
+      running ??= (async () => {
+        while (next) { const work = next; next = null; await once(work); }
+      })().finally(() => { running = null; });
+      return running;
+    },
+  };
 }
 
 /** A small Firestore collection as the store. `db` is the Admin SDK's Firestore. */

@@ -58,8 +58,8 @@ import {
   removedOrderPush,
   trackMissingOrder,
 } from "./src/lib/orderLivePush";
-import { createGlance, firestoreGlanceStore, glanceApns, glanceBearer, glanceHash, glanceSha } from "./src/lib/widgetGlance";
-import { glanceOwners, orderGlanceReading, ordersOfOwner } from "./src/lib/orderWidget";
+import { createGlance, firestoreGlanceStore, glanceApns, glanceBearer, createOwnerDispatch, glanceSha } from "./src/lib/widgetGlance";
+import { orderGlanceHashes, orderGlanceReading, ordersOfOwner } from "./src/lib/orderWidget";
 import { orderLiveTriggerAuth, spacedRunner, startOncePerDevice } from "./src/lib/orderLiveTrigger";
 import { createOrderLiveFcmSender, orderFcmRegistrationIsRevoked, orderFcmTokenMatches, orderLiveFcmData, validOrderFcmToken } from "./src/lib/orderLiveFcm";
 import { OAuth2Client } from "google-auth-library";
@@ -2165,8 +2165,9 @@ function startOrderLiveActivityWatcher() {
 }
 
 // ═══ Home Screen widgets (apple/GlanceKit) ═══
-// A widget's key opens one words-only reading. It is given only after the proof the Live Activity uses (the phone owns that
-// order), and never on a phone number alone. WIDGET_GLANCE=off and WIDGET_PUSH=off turn the reading or the pushes off.
+// A widget's key opens one words-only reading. It is given on the Live Activity's proof (the phone owns that order). That proof
+// is only as strong as the card's: the public tracking lookup answers by phone, so this reading carries less than it does.
+// WIDGET_GLANCE=off and WIDGET_PUSH=off turn the reading or the pushes off.
 async function sendGlancePush(kind: "widgets" | "background", token: string): Promise<{ sent: boolean; dead?: boolean; reason?: string }> {
   const jwt = getApnsJwt();
   if (!jwt || !token) return { sent: false, reason: "APNS_NOT_CONFIGURED" };
@@ -2205,17 +2206,22 @@ async function sendGlancePush(kind: "widgets" | "background", token: string): Pr
 
 const orderOwnerHash = (phone: string) => orderLivePhoneHash(cleanPhone(phone));
 /** The reading of one person's orders; throws when the stored orders could not be read (an outage, never «no orders»). */
+let orderGlanceOrdersRead: Promise<void> | null = null;
 async function readOrderGlance(owner: string, language: string) {
-  let orders = orderLiveOrdersSnapshot;
-  if (!orders || Date.now() - orderLiveOrdersSnapshotAt > 20_000) {
-    const fresh = await readOrdersShardStrict();
-    if (!isUsableOrdersRead(fresh)) throw new Error("ORDERS_READ_FAILED");
-    orders = orderLiveOrdersSnapshot = fresh;
-    orderLiveOrdersSnapshotAt = Date.now();
+  // The watcher keeps the snapshot current; an older one is read again once, however many widgets ask at the same moment.
+  if (!orderLiveOrdersSnapshot || Date.now() - orderLiveOrdersSnapshotAt > 60_000) {
+    orderGlanceOrdersRead ??= readOrdersShardStrict()
+      .then((fresh) => {
+        if (!isUsableOrdersRead(fresh)) throw new Error("ORDERS_READ_FAILED");
+        orderLiveOrdersSnapshot = fresh;
+        orderLiveOrdersSnapshotAt = Date.now();
+      })
+      .finally(() => { orderGlanceOrdersRead = null; });
+    await orderGlanceOrdersRead;
   }
   const invoices = await loadOrderLiveInvoices();
   if (!invoices) throw new Error("INVOICES_READ_FAILED");
-  return orderGlanceReading(ordersOfOwner(orders, invoices, (phone) => orderOwnerHash(phone) === owner, cleanPhone), language === "en");
+  return orderGlanceReading(ordersOfOwner(orderLiveOrdersSnapshot!, invoices, (phone) => orderOwnerHash(phone) === owner, cleanPhone), language === "en");
 }
 const orderGlance = createGlance({
   store: firestoreGlanceStore(() => adminDb, "orderWidgetKeys"),
@@ -2224,19 +2230,13 @@ const orderGlance = createGlance({
   readingOn: () => process.env.WIDGET_GLANCE !== "off",
   pushOn: () => process.env.WIDGET_PUSH !== "off",
 });
-/** What each person's widgets would show, as last seen by this instance: only a real change reaches the key collection. */
-const orderGlanceLast = new Map<string, string>();
+const orderGlancePushes = createOwnerDispatch({
+  owners: async () => adminDb ? (await adminDb.collection("orderWidgetKeys").select("owner").get()).docs.map((doc) => String(doc.data().owner || "")) : [],
+  changed: (owner) => orderGlance.changed(owner, { urgent: true }),
+});
 async function dispatchOrderWidgets(orders: any[], invoices: any[] | null) {
   if (!adminDb || !invoices || process.env.WIDGET_GLANCE === "off" || process.env.WIDGET_PUSH === "off") return;
-  if (orderGlanceLast.size > 5000) orderGlanceLast.clear();
-  for (const owner of glanceOwners(orders, invoices, orderOwnerHash, cleanPhone, Date.now())) {
-    const reading = orderGlanceReading(ordersOfOwner(orders, invoices, (phone) => orderOwnerHash(phone) === owner, cleanPhone), false);
-    const hash = reading ? glanceHash(reading) : "empty";
-    if (orderGlanceLast.get(owner) === hash) continue;
-    // Every change in this reading is a stage, a share or an appointment: none of them waits.
-    await orderGlance.changed(owner, { urgent: true });
-    orderGlanceLast.set(owner, hash);
-  }
+  await orderGlancePushes.run((wanted) => orderGlanceHashes(orders, invoices, wanted, orderOwnerHash, cleanPhone));
 }
 
 async function sendDiwaniyaExternalPush(input: {
@@ -2804,6 +2804,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
       const orderId = String(req.body?.orderId || "").trim();
       if (phone.length !== 8 || !orderId) return res.status(400).json({ ok: false, error: "Invalid registration" });
       await assertOrderLiveOwner(phone, orderId, orderLiveCaller(req));
+      orderGlancePushes.add(orderLivePhoneHash(phone));
       widgetAnswer(res, await orderGlance.enroll({ key: req.body?.key, owner: orderLivePhoneHash(phone), language: req.body?.language, deviceId: req.body?.deviceId, device: req.body?.device }));
     } catch (error: any) {
       const failure = liveActivityRegistrationFailure(String(error?.message || ""));
