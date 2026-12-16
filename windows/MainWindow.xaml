@@ -22,6 +22,16 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <CommandBar Grid.Row="0" Background="Transparent">
+                        <AppBarButton x:Name="OrderStatusButton" Icon="Shop" Label="حالة الطلب" Visibility="Collapsed">
+                            <AppBarButton.Flyout>
+                                <Flyout>
+                                    <StackPanel Spacing="8" MinWidth="200">
+                                        <TextBlock Text="متابعة الطلب" FontWeight="SemiBold" />
+                                        <TextBlock x:Name="OrderStatusText" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Flyout>
+                            </AppBarButton.Flyout>
+                        </AppBarButton>
                         <AppBarButton x:Name="BackButton" Icon="Back" Label="رجوع" Click="Back_Click" />
                         <AppBarButton x:Name="ForwardButton" Icon="Forward" Label="تقدم" Click="Forward_Click" />
                         <AppBarButton x:Name="RefreshButton" Icon="Refresh" Label="تحديث" Click="Refresh_Click" />

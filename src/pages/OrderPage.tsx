@@ -1012,10 +1012,15 @@ export default function OrderPage() {
 
   const desktopStage = standOrder && !paymentStatusQuery ? liveStage(orderStatusView(standOrder)) : null;
   useEffect(() => {
-    const handler = (window as any).webkit?.messageHandlers?.orderDesktopStatus;
-    if (!handler) return;
-    handler.postMessage(desktopStage || "idle");
-    return () => handler.postMessage("idle");
+    const w = window as any;
+    const apple = w.webkit?.messageHandlers?.orderDesktopStatus;
+    const windows = w.__windowsDesktopBridgeInstalled && w.chrome?.webview;
+    const send = (stage: string) => {
+      if (apple) apple.postMessage(stage);
+      if (windows) windows.postMessage(JSON.stringify({ type: "order-desktop-status", stage }));
+    };
+    send(desktopStage || "idle");
+    return () => send("idle");
   }, [desktopStage]);
 
   return (
