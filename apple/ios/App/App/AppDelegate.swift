@@ -43,8 +43,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     // APNs: forward the device token to the Capacitor Push plugin.
     func application(_ application: UIApplication,
                      didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        GlanceSilent.received(deviceToken: deviceToken)
         NotificationCenter.default.post(name: .capacitorDidRegisterForRemoteNotifications,
                                         object: deviceToken)
+    }
+
+    /// The server's silent widget refresh (iOS 17 to 25). Any other push is left as it was.
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        guard GlanceSilent.isRefresh(userInfo) else { completionHandler(.noData); return }
+        Task { @MainActor in completionHandler(await OrderCompanion.shared.refreshWidgets() ? .newData : .noData) }
     }
 
     func application(_ application: UIApplication,

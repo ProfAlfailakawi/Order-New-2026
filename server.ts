@@ -58,6 +58,8 @@ import {
   removedOrderPush,
   trackMissingOrder,
 } from "./src/lib/orderLivePush";
+import { createGlance, firestoreGlanceStore, glanceApns, glanceBearer, glanceHash, glanceSha } from "./src/lib/widgetGlance";
+import { glanceOwners, orderGlanceReading, ordersOfOwner } from "./src/lib/orderWidget";
 import { orderLiveTriggerAuth, spacedRunner, startOncePerDevice } from "./src/lib/orderLiveTrigger";
 import { createOrderLiveFcmSender, orderFcmRegistrationIsRevoked, orderFcmTokenMatches, orderLiveFcmData, validOrderFcmToken } from "./src/lib/orderLiveFcm";
 import { OAuth2Client } from "google-auth-library";
@@ -1611,6 +1613,7 @@ function orderBelongsToPhone(order: any, phone: string) {
 
 // The watcher's latest good orders snapshot. Registrations look the order up here instead of loading app data per call.
 let orderLiveOrdersSnapshot: any[] | null = null;
+let orderLiveOrdersSnapshotAt = 0;
 let orderLiveOrdersRefresh: Promise<void> | null = null;
 let orderLiveOrdersRefreshAt = 0;
 
@@ -1646,7 +1649,7 @@ async function findOrderForLiveActivity(orderId: string) {
   if (!orderLiveOrdersRefresh && Date.now() - orderLiveOrdersRefreshAt > 5000) {
     orderLiveOrdersRefreshAt = Date.now();
     orderLiveOrdersRefresh = readOrdersShardStrict()
-      .then((orders) => { if (isUsableOrdersRead(orders)) orderLiveOrdersSnapshot = orders; })
+      .then((orders) => { if (isUsableOrdersRead(orders)) { orderLiveOrdersSnapshot = orders; orderLiveOrdersSnapshotAt = Date.now(); } })
       .catch((error) => console.warn("[OrderLive] orders read failed:", error))
       .finally(() => { orderLiveOrdersRefresh = null; });
   }
@@ -2029,6 +2032,8 @@ async function dispatchOrderLiveActivities(orders: any[] | null) {
   // A failed, unparsable or empty read says nothing about any order: never update or end an activity on it.
   if (!isUsableOrdersRead(orders)) return;
   orderLiveOrdersSnapshot = orders;
+  orderLiveOrdersSnapshotAt = Date.now();
+  let widgets: Promise<void> | undefined;
   let starting: Promise<void> | undefined;
   try {
     const contact = await orderLiveContact();
@@ -2036,6 +2041,7 @@ async function dispatchOrderLiveActivities(orders: any[] | null) {
     // Remote start runs beside the updates: its failure or slowness never holds them back.
     starting = dispatchOrderLiveStarts(orders, recentInvoices, contact)
       .catch((error) => console.warn("[OrderLive] remote start failed:", error));
+    widgets = dispatchOrderWidgets(orders, recentInvoices).catch((error) => console.warn("[Widgets] refresh failed:", error));
     const androidDispatch = dispatchOrderLiveAndroid(orders, recentInvoices)
       .catch((error) => { console.warn("[OrderLive] Android FCM dispatch failed:", error); return { active: false, countdowns: [] }; });
     const records = await adminDb.collection("orderLiveActivities").get();
@@ -2128,6 +2134,7 @@ async function dispatchOrderLiveActivities(orders: any[] | null) {
   } catch (error) {
     console.warn("[OrderLive] Firestore dispatch failed:", error);
   } finally {
+    await widgets;
     await starting; // the request stays open while there is work: Cloud Run gives CPU only then
   }
 }
@@ -2155,6 +2162,81 @@ function startOrderLiveActivityWatcher() {
     }
   }, 60_000);
   poll.unref?.();
+}
+
+// ═══ Home Screen widgets (apple/GlanceKit) ═══
+// A widget's key opens one words-only reading. It is given only after the proof the Live Activity uses (the phone owns that
+// order), and never on a phone number alone. WIDGET_GLANCE=off and WIDGET_PUSH=off turn the reading or the pushes off.
+async function sendGlancePush(kind: "widgets" | "background", token: string): Promise<{ sent: boolean; dead?: boolean; reason?: string }> {
+  const jwt = getApnsJwt();
+  if (!jwt || !token) return { sent: false, reason: "APNS_NOT_CONFIGURED" };
+  const { headers, body } = glanceApns(kind, process.env.APNS_BUNDLE_ID || "com.dralfailakawi.alturath");
+  const host = process.env.APNS_ENV === "sandbox" ? "https://api.sandbox.push.apple.com" : "https://api.push.apple.com";
+  return new Promise((resolve) => {
+    let settled = false;
+    const client = nodeHttp2.connect(host);
+    const timer = setTimeout(() => finish({ sent: false, reason: "APNS_TIMEOUT" }), 15000);
+    const finish = (result: { sent: boolean; dead?: boolean; reason?: string }) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { client.close(); } catch {}
+      if (!result.sent) console.warn("[Widgets] APNs refresh failed:", result.reason);
+      resolve(result);
+    };
+    client.on("error", (error) => finish({ sent: false, reason: `APNS_CONN ${error.message}` }));
+    const req = client.request({ ":method": "POST", ":path": `/3/device/${token}`, authorization: `bearer ${jwt}`, ...headers,
+      "apns-expiration": String(Math.floor(Date.now() / 1000) + 3600), "content-type": "application/json" });
+    let status = 0;
+    let text = "";
+    req.on("response", (h) => { status = Number(h[":status"] || 0); });
+    req.setEncoding("utf8");
+    req.on("data", (chunk) => { text += chunk; });
+    req.on("end", () => {
+      if (status === 200) return finish({ sent: true });
+      let reason = "";
+      try { reason = String(JSON.parse(text).reason || ""); } catch { reason = text.slice(0, 120); }
+      finish({ sent: false, dead: status === 410 || /BadDeviceToken|Unregistered|DeviceTokenNotForTopic/i.test(reason), reason: `APNS_${status} ${reason}` });
+    });
+    req.on("error", (error) => finish({ sent: false, reason: `APNS_REQ ${error.message}` }));
+    req.end(body);
+  });
+}
+
+const orderOwnerHash = (phone: string) => orderLivePhoneHash(cleanPhone(phone));
+/** The reading of one person's orders; throws when the stored orders could not be read (an outage, never «no orders»). */
+async function readOrderGlance(owner: string, language: string) {
+  let orders = orderLiveOrdersSnapshot;
+  if (!orders || Date.now() - orderLiveOrdersSnapshotAt > 20_000) {
+    const fresh = await readOrdersShardStrict();
+    if (!isUsableOrdersRead(fresh)) throw new Error("ORDERS_READ_FAILED");
+    orders = orderLiveOrdersSnapshot = fresh;
+    orderLiveOrdersSnapshotAt = Date.now();
+  }
+  const invoices = await loadOrderLiveInvoices();
+  if (!invoices) throw new Error("INVOICES_READ_FAILED");
+  return orderGlanceReading(ordersOfOwner(orders, invoices, (phone) => orderOwnerHash(phone) === owner, cleanPhone), language === "en");
+}
+const orderGlance = createGlance({
+  store: firestoreGlanceStore(() => adminDb, "orderWidgetKeys"),
+  read: (record) => readOrderGlance(record.owner, record.language),
+  send: sendGlancePush,
+  readingOn: () => process.env.WIDGET_GLANCE !== "off",
+  pushOn: () => process.env.WIDGET_PUSH !== "off",
+});
+/** What each person's widgets would show, as last seen by this instance: only a real change reaches the key collection. */
+const orderGlanceLast = new Map<string, string>();
+async function dispatchOrderWidgets(orders: any[], invoices: any[] | null) {
+  if (!adminDb || !invoices || process.env.WIDGET_GLANCE === "off" || process.env.WIDGET_PUSH === "off") return;
+  if (orderGlanceLast.size > 5000) orderGlanceLast.clear();
+  for (const owner of glanceOwners(orders, invoices, orderOwnerHash, cleanPhone, Date.now())) {
+    const reading = orderGlanceReading(ordersOfOwner(orders, invoices, (phone) => orderOwnerHash(phone) === owner, cleanPhone), false);
+    const hash = reading ? glanceHash(reading) : "empty";
+    if (orderGlanceLast.get(owner) === hash) continue;
+    // Every change in this reading is a stage, a share or an appointment: none of them waits.
+    await orderGlance.changed(owner, { urgent: true });
+    orderGlanceLast.set(owner, hash);
+  }
 }
 
 async function sendDiwaniyaExternalPush(input: {
@@ -2395,6 +2477,9 @@ const orderLiveTriggerOnly = orderLiveTriggerAuth({
   refused: (req, res, status) => orderLiveEventsLimiter(req, res, () => res.status(status).end()),
 });
 const orderLiveStateLimiter = orderLiveLimiter();
+const orderWidgetLimiter = orderLiveLimiter();
+/** Reads per key: far above what the system lets a widget ask for. */
+const orderWidgetReads = new WindowBudget(60);
 
 // Middleware to protect admin routes
 const adminAuthOnly = async (req, res, next) => {
@@ -2708,6 +2793,42 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
     } catch (error) {
       console.warn("[OrderLive] Android hide sync failed:", error);
       res.status(503).json({ ok: false, error: "Live Activity hide sync unavailable" });
+    }
+  });
+
+  // The widgets' own key: given on the Live Activity's proof, opens the words-only reading, withdrawn on sign-out.
+  const widgetAnswer = (res: any, answer: { status: number; body?: object }) => answer.body ? res.status(answer.status).json(answer.body) : res.status(answer.status).end();
+  app.post("/api/widget/enroll", orderLiveRegisterLimiter, async (req, res) => {
+    try {
+      const phone = cleanPhone(String(req.body?.phone || ""));
+      const orderId = String(req.body?.orderId || "").trim();
+      if (phone.length !== 8 || !orderId) return res.status(400).json({ ok: false, error: "Invalid registration" });
+      await assertOrderLiveOwner(phone, orderId, orderLiveCaller(req));
+      widgetAnswer(res, await orderGlance.enroll({ key: req.body?.key, owner: orderLivePhoneHash(phone), language: req.body?.language, deviceId: req.body?.deviceId, device: req.body?.device }));
+    } catch (error: any) {
+      const failure = liveActivityRegistrationFailure(String(error?.message || ""));
+      if (failure.retryAfter) res.set("Retry-After", String(failure.retryAfter));
+      res.status(failure.status).json({ ok: false, error: failure.error });
+    }
+  });
+  app.post("/api/widget/snapshot", orderWidgetLimiter, async (req, res) => {
+    const key = glanceBearer(req.headers.authorization);
+    if (!key) return res.status(401).end();
+    if (orderWidgetReads.exhausted(glanceSha(key))) return res.status(429).end();
+    orderWidgetReads.spend(glanceSha(key));
+    try {
+      widgetAnswer(res, await orderGlance.snapshot(key, { known: req.body?.known, push: req.body?.push }));
+    } catch (error) {
+      console.warn("[Widgets] reading failed:", error);
+      res.status(503).end();
+    }
+  });
+  app.post("/api/widget/revoke", orderLiveUnregisterLimiter, async (req, res) => {
+    try {
+      widgetAnswer(res, await orderGlance.revoke(glanceBearer(req.headers.authorization)));
+    } catch (error) {
+      console.warn("[Widgets] revoke failed:", error);
+      res.status(503).end();
     }
   });
 

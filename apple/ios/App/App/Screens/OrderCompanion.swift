@@ -8,6 +8,7 @@ import WidgetKit
 final class OrderCompanion {
     static let shared = OrderCompanion()
     private var lastBriefing: OrderBriefing?
+    private let widgetKey = GlanceEnrollment(source: GlanceSource<OrderGlance>.order, prefix: "order")
     private var indexedOrders: [KitSpotlight.Entry] = []
     private var indexedMenu: [String] = []
     private static let ordersDomain = "order.orders"
@@ -22,6 +23,7 @@ final class OrderCompanion {
         guard let b = OrderBriefing.make(from: orders, english: english) else { forgetOrders(keepLiveActivity: true); return }
         if OrderLiveBuild.canSync(orders: orders, fresh: fresh) { OrderLive.shared.sync(orders: orders, english: english) }
         OrderWatchLink.shared.update(orders: orders, english: english, fresh: fresh)
+        updateWidgets(orders: orders, english: english, fresh: fresh)
         // The reading is replaced whole, never merged with another person's.
         var previous = lastBriefing
         previous?.updatedAt = b.updatedAt
@@ -33,9 +35,29 @@ final class OrderCompanion {
         indexOrders(orders, english: english)
     }
 
+    /// The widgets' own reading now, and a key so they can renew it while the app is closed. The proof is the Live Activity's.
+    private func updateWidgets(orders: [OOrder], english: Bool, fresh: Bool) {
+        if let glance = OrderGlance.make(from: orders, english: english), GlanceSource<OrderGlance>.order.store(glance, fresh: fresh) {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        guard fresh, let proof = OrderLive.shared.widgetProof(orders: orders, english: english), let phone = proof["phone"] else { return }
+        Task { if await widgetKey.enroll(owner: phone, proof: proof) { WidgetCenter.shared.reloadAllTimelines() } }
+    }
+
+    /// The server's silent refresh (iOS 17 to 25).
+    func refreshWidgets() async -> Bool {
+        guard case .reading? = await GlanceSource<OrderGlance>.order.refresh() else { return false }
+        WidgetCenter.shared.reloadAllTimelines()
+        return true
+    }
+
     /// No phone number known (or a different one): nothing of the last person remains outside the app.
     func forgetOrders(keepLiveActivity: Bool = false) {
-        if !keepLiveActivity { OrderLive.shared.forget(); OrderWatchLink.shared.signedOut() }
+        if !keepLiveActivity {
+            OrderLive.shared.forget(); OrderWatchLink.shared.signedOut()
+            GlanceSource<OrderGlance>.order.vault.set(.reading, nil)
+            Task { await widgetKey.withdraw(); WidgetCenter.shared.reloadAllTimelines() }
+        }
         guard lastBriefing != nil || !indexedOrders.isEmpty else { return }
         lastBriefing = nil
         OrderShared.clear()
