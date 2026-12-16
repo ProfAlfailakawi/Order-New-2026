@@ -41,27 +41,6 @@ enum OrderGlanceWords {
     }
 }
 
-/// One connected brass line: a dot per stage, filled up to the one reached.
-struct OrderStageLine: View {
-    let done: Int
-    let total: Int
-    /// Tinted and clear Home Screens keep only the brightness of a colour.
-    var plain = false
-    var body: some View {
-        let count = min(max(total, 1), 7), reached = min(max(done, 0), count)
-        HStack(spacing: 0) {
-            ForEach(0..<count, id: \.self) { i in
-                if i > 0 { Rectangle().fill(i < reached ? on : off).frame(height: 2) }
-                Circle().fill(i < reached ? on : off).frame(width: i == reached - 1 ? 9 : 6, height: i == reached - 1 ? 9 : 6)
-            }
-        }
-        .frame(height: 10)
-        .accessibilityHidden(true)
-    }
-    private var on: Color { plain ? .white : OrderPalette.gold }
-    private var off: Color { .white.opacity(0.3) }
-}
-
 private struct OrderGlanceTitle: View {
     let text: String
     let symbol: String
@@ -102,20 +81,25 @@ struct OrderStatusFace: View {
                     HStack(spacing: 8) {
                         OrderGlanceTitle(text: OrderGlanceWords.mine(en), symbol: OrderGlanceWords.symbol(o), plain: plain)
                         Spacer(minLength: 0)
+                        if !wide { OrderPot(mood: .of(o), plain: plain).frame(width: 46, height: 46).padding(.top, -6) }
                         if wide, g.active > 1 {
                             Text(en ? "+\(g.active - 1) more" : "و\(g.active - 1) غيره").font(.caption).foregroundStyle(.white.opacity(0.85))
                         }
                     }
                     Spacer(minLength: 0)
-                    Group {
-                        Text(o.headline).font(wide ? .title2.weight(.bold) : .title3.weight(.bold)).foregroundStyle(.white)
-                            .lineLimit(2).minimumScaleFactor(0.75)
-                        let support = OrderGlance.support(o, english: en, now: now)
-                        if !support.isEmpty { Text(support).font(.caption).foregroundStyle(.white.opacity(0.88)).lineLimit(wide ? 1 : 2).minimumScaleFactor(0.85) }
+                    HStack(alignment: .center, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(o.headline).font(wide ? .title2.weight(.bold) : .headline.weight(.bold)).foregroundStyle(.white)
+                                .lineLimit(2).minimumScaleFactor(0.7)
+                            let support = OrderGlance.support(o, english: en, now: now)
+                            if !support.isEmpty { Text(support).font(.caption).foregroundStyle(.white.opacity(0.9)).lineLimit(2).minimumScaleFactor(0.8) }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        if wide { OrderPot(mood: .of(o), plain: plain).frame(width: actions == nil ? 92 : 68) }
                     }
                     .opacity(age == .old ? 0.75 : 1)
                     if age == .old { OrderGlanceAgeLine(checkedAt: checkedAt, english: en).padding(.top, 2) }
-                    else if o.active, o.total > 0 { OrderStageLine(done: o.done, total: o.total, plain: plain).padding(.top, 4) }
+                    else if o.active, o.total > 0 { OrderSaduBand(done: o.done, total: o.total, plain: plain, rightToLeft: !en).padding(.top, 2) }
                 } else { calm(OrderGlanceWords.expired(en)) }
             case .empty: calm(OrderGlanceWords.ready(en))
             }
@@ -128,6 +112,7 @@ struct OrderStatusFace: View {
     @ViewBuilder private func calm(_ words: String) -> some View {
         OrderGlanceTitle(text: en ? "Alturath" : "التراث", symbol: OrderGlanceWords.symbol(nil), plain: plain)
         Spacer(minLength: 0)
+        OrderPot(mood: .resting, plain: plain).frame(maxWidth: .infinity, maxHeight: 56)
         Text(words).font(wide ? .title3.weight(.bold) : .headline).foregroundStyle(.white).lineLimit(3).minimumScaleFactor(0.8)
     }
 }
@@ -159,6 +144,8 @@ struct OrderRecentFace: View {
                     if size == .large, o.id != g.orders.prefix(3).last?.id { Rectangle().fill(.white.opacity(0.18)).frame(height: 1) }
                 }
                 Spacer(minLength: 0)
+                if size == .large, age == .fresh { OrderPot(mood: .of(g.focus), plain: plain).frame(maxWidth: .infinity, maxHeight: 84) }
+                Spacer(minLength: 0)
             } else {
                 OrderGlanceTitle(text: OrderGlanceWords.recent(en), symbol: "list.bullet", plain: plain)
                 Spacer(minLength: 0)
@@ -187,7 +174,7 @@ struct OrderRecentFace: View {
             if size == .large, o.active, !old {
                 let support = OrderGlance.support(o, english: en, now: now)
                 if !support.isEmpty { Text(support).font(.caption).foregroundStyle(.white.opacity(0.85)).lineLimit(1) }
-                if o.total > 0 { OrderStageLine(done: o.done, total: o.total, plain: plain) }
+                if o.total > 0 { OrderSaduBand(done: o.done, total: o.total, plain: plain, rightToLeft: !en) }
             }
         }
         .opacity(old ? 0.75 : 1)
@@ -214,13 +201,13 @@ struct OrderCarFace: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if case .reading(let g, let age, _) = state, age != .expired, let o = g.focus, o.active {
-                Image(systemName: OrderGlanceWords.symbol(o)).font(.title2.weight(.semibold)).foregroundStyle(plain ? .white : OrderPalette.gold)
+                OrderPot(mood: .of(o), plain: plain).frame(width: 58, height: 58)
                 Spacer(minLength: 0)
-                Text(o.headline).font(.title.weight(.bold)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.6)
+                Text(o.headline).font(.title.weight(.bold)).foregroundStyle(.white).lineLimit(3).minimumScaleFactor(0.5)
                 Text(age == .old ? (en ? "May be out of date" : "ممكن تغيّرت") : o.total > 0 ? (en ? "Step \(o.done) of \(o.total)" : "الخطوة \(o.done) من \(o.total)") : "")
                     .font(.headline).foregroundStyle(.white.opacity(0.9)).lineLimit(1).minimumScaleFactor(0.7)
             } else {
-                Image(systemName: OrderGlanceWords.symbol(nil)).font(.title2.weight(.semibold)).foregroundStyle(plain ? .white : OrderPalette.gold)
+                OrderPot(mood: .resting, plain: plain).frame(width: 58, height: 58)
                 Spacer(minLength: 0)
                 Text(words).font(.title2.weight(.bold)).foregroundStyle(.white).lineLimit(2).minimumScaleFactor(0.7)
             }

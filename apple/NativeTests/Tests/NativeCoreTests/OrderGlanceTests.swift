@@ -61,7 +61,7 @@ final class OrderGlanceTests: XCTestCase {
                 ("4-old", .reading(glance(en, prep), age: .old, checkedAt: now)), ("5-expired", .reading(glance(en, prep), age: .expired, checkedAt: now)), ("6-empty", .empty),
             ]
             func tile<V: View>(_ v: V, _ w: CGFloat, _ h: CGFloat, plain: Bool) -> some View {
-                v.padding(16).frame(width: w, height: h).background { if plain { Color(white: 0.25) } else { OrderPalette.field } }.clipShape(RoundedRectangle(cornerRadius: 24))
+                v.padding(16).frame(width: w, height: h).background { if plain { Color(white: 0.25) } else { OrderDaylight(date: now) } }.clipShape(RoundedRectangle(cornerRadius: 24))
             }
             let sheet = VStack(alignment: .leading, spacing: 16) {
                 ForEach(states, id: \.0) { name, state in

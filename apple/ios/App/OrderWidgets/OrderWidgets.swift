@@ -66,7 +66,7 @@ struct OrderProvider: TimelineProvider {
             let answer = await GlanceSource<OrderGlance>.order.refresh()
             let now = Date(), (glance, checkedAt) = Self.saved()
             let dates = GlanceSchedule.dates(now: now, updatedAt: (glance?.active ?? 0) > 0 ? checkedAt : nil, limits: OrderGlance.limits,
-                                             moments: glance?.moments(now: now) ?? [])
+                                             moments: (glance?.moments(now: now) ?? []) + OrderDaylight.changes(after: now))
             completion(Timeline(entries: dates.map { OrderEntry(date: $0, state: .of(glance, checkedAt: checkedAt, now: $0)) },
                                 policy: .after(GlanceSchedule.reload(now: now, active: (glance?.active ?? 0) > 0, failed: answer == .failed))))
         }
@@ -148,13 +148,13 @@ struct OrderCarWidget: Widget {
 
 private extension View {
     /// iOS 17+: containerBackground لكل الأحجام (شفاف لشاشة القفل). iOS 16: خلفية مع حشوة للأحجام الرئيسية فقط.
-    @ViewBuilder func fieldBackground(_ family: WidgetFamily) -> some View {
+    @ViewBuilder func fieldBackground(_ family: WidgetFamily, at date: Date) -> some View {
         let isAccessory = family == .accessoryRectangular || family == .accessoryInline || family == .accessoryCircular
         if #available(iOS 17.0, *) {
             if isAccessory { self.containerBackground(for: .widget) { Color.clear } }
-            else { self.containerBackground(for: .widget) { OrderPalette.field } }
+            else { self.containerBackground(for: .widget) { OrderDaylight(date: date) } }
         } else {
-            if isAccessory { self } else { self.padding(16).background(OrderPalette.field) }
+            if isAccessory { self } else { self.padding(16).background(OrderDaylight(date: date)) }
         }
     }
 }
@@ -169,7 +169,7 @@ struct OrderRecentView: View {
                         row: { o, view in family == .systemSmall ? view : AnyView(Link(destination: OrderLink.url("track", item: o.id)) { view }) },
                         actions: family == .systemLarge ? AnyView(OrderWidgetButtons(state: entry.state, plain: mode != .fullColor, menuOnly: true)) : nil)
             .privacySensitive(entry.state != .empty)
-            .fieldBackground(family)
+            .fieldBackground(family, at: entry.date)
     }
 }
 
@@ -177,7 +177,7 @@ struct OrderRecentView: View {
 struct OrderCarView: View {
     let entry: OrderEntry
     @Environment(\.widgetRenderingMode) private var mode
-    var body: some View { OrderCarFace(state: entry.state, now: entry.date, plain: mode != .fullColor).fieldBackground(.systemSmall) }
+    var body: some View { OrderCarFace(state: entry.state, now: entry.date, plain: mode != .fullColor).fieldBackground(.systemSmall, at: entry.date) }
 }
 
 /// «تتبّع» opens this very order's page; «المنيو» opens the menu. Neither adds to the cart nor changes an order.
@@ -228,7 +228,7 @@ struct OrderStatusView: View {
         }
         .environment(\.layoutDirection, en ? .leftToRight : .rightToLeft)
         .privacySensitive(entry.state != .empty)
-        .fieldBackground(family)
+        .fieldBackground(family, at: entry.date)
     }
 
     @ViewBuilder private var circular: some View {
@@ -252,7 +252,7 @@ struct OrderStatusView: View {
                 let support = OrderGlance.support(o, english: en, now: entry.date)
                 if !support.isEmpty { Text(support).font(.caption).lineLimit(1).minimumScaleFactor(0.8) }
                 if old { Text(en ? "May be out of date" : "ممكن تغيّرت").font(.caption2).foregroundStyle(.secondary) }
-                else if o.active, o.total > 0 { OrderStageLine(done: o.done, total: o.total, plain: true) }
+                else if o.active, o.total > 0 { OrderSaduBand(done: o.done, total: o.total, plain: true, rightToLeft: !en) }
             } else {
                 Text(entry.state == .empty ? OrderGlanceWords.ready(en) : OrderGlanceWords.expired(en)).font(.headline).lineLimit(2).minimumScaleFactor(0.8)
             }

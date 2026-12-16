@@ -26,6 +26,7 @@
 		0DB601D451F89530F02D1B5E /* OrderLiveMoments.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DC136F8C6BBF2DD3361DE6D /* OrderLiveMoments.swift */; };
 		065F14159176A4B9AE4CCBDC /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E7A049476ED2E670EEC290A6 /* Foundation.framework */; };
 		0C52402666944DF828FDDCE6 /* OrderShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA8BFE2785FA109124EEEA6B /* OrderShared.swift */; };
+		6625AF378FFE3F0F6B7B7FFA /* OrderGlanceArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA546A5875BFEA1D55B1D1C5 /* OrderGlanceArt.swift */; };
 		F42B4CED7AB7EDF5B6B7914A /* OrderGlanceFaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEDDE7265D1BDB137A458BA7 /* OrderGlanceFaces.swift */; };
 		FA2180B0BFE752F3DA3540CB /* OrderGlanceSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27CF4F9D830549370034E0F9 /* OrderGlanceSource.swift */; };
 		16C17C80D7890B19F93B0736 /* OrderGlance.swift in Sources */ = {isa = PBXBuildFile; fileRef = F75D031CF0FE0B57EA78DC67 /* OrderGlance.swift */; };
@@ -264,6 +265,7 @@
 		AAFD7CC3A3CEF6E467980D82 /* LiveKitViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitViews.swift; sourceTree = "<group>"; };
 		B1DFE88D6A8690435901F956 /* OrderNative.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderNative.swift; sourceTree = "<group>"; };
 		BA8BFE2785FA109124EEEA6B /* OrderShared.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderShared.swift; sourceTree = "<group>"; };
+		EA546A5875BFEA1D55B1D1C5 /* OrderGlanceArt.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderGlanceArt.swift; sourceTree = "<group>"; };
 		DEDDE7265D1BDB137A458BA7 /* OrderGlanceFaces.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderGlanceFaces.swift; sourceTree = "<group>"; };
 		27CF4F9D830549370034E0F9 /* OrderGlanceSource.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderGlanceSource.swift; sourceTree = "<group>"; };
 		F75D031CF0FE0B57EA78DC67 /* OrderGlance.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderGlance.swift; sourceTree = "<group>"; };
@@ -457,6 +459,7 @@
 			children = (
 				A83CAEDDF02593EA065258BC /* OrderBriefing.swift */,
 				BA8BFE2785FA109124EEEA6B /* OrderShared.swift */,
+				EA546A5875BFEA1D55B1D1C5 /* OrderGlanceArt.swift */,
 				DEDDE7265D1BDB137A458BA7 /* OrderGlanceFaces.swift */,
 				27CF4F9D830549370034E0F9 /* OrderGlanceSource.swift */,
 				F75D031CF0FE0B57EA78DC67 /* OrderGlance.swift */,
@@ -860,6 +863,7 @@
 				FB3376A37D1001DD56B82653 /* OrderWidgets.swift in Sources */,
 				353549E3A843E8267C7B0242 /* OrderBriefing.swift in Sources */,
 				0C52402666944DF828FDDCE6 /* OrderShared.swift in Sources */,
+				6625AF378FFE3F0F6B7B7FFA /* OrderGlanceArt.swift in Sources */,
 				F42B4CED7AB7EDF5B6B7914A /* OrderGlanceFaces.swift in Sources */,
 				FA2180B0BFE752F3DA3540CB /* OrderGlanceSource.swift in Sources */,
 				16C17C80D7890B19F93B0736 /* OrderGlance.swift in Sources */,
