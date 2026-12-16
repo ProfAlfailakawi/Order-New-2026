@@ -19,7 +19,23 @@ private enum MacBrand {
 }
 
 @MainActor
-private final class MacBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
+private final class MacBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+    @Published private(set) var stage: String = "idle"
+    private let stageLabels = [
+        "payment": "بانتظار الدفع", "qatya": "تجميع القطية", "paid": "تم الدفع",
+        "preparing": "جارٍ التجهيز", "onTheWay": "في الطريق", "delivered": "تم التوصيل",
+        "cancelled": "ملغي", "failed": "تعذر الدفع"
+    ]
+    var stageLabel: String? { stageLabels[stage] }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, message.frameInfo.securityOrigin.protocol == "https",
+              message.frameInfo.securityOrigin.host == MacBrand.host,
+              let value = message.body as? String,
+              value == "idle" || stageLabels[value] != nil else { return }
+        stage = value
+    }
+
     @Published private(set) var loading = true
     @Published private(set) var failed = false
     @Published private(set) var canGoBack = false
@@ -32,6 +48,7 @@ private final class MacBrowser: NSObject, ObservableObject, WKNavigationDelegate
         configuration.websiteDataStore = .default()
         webView = WKWebView(frame: .zero, configuration: configuration)
         super.init()
+        configuration.userContentController.add(self, name: "orderDesktopStatus")
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
@@ -50,6 +67,7 @@ private final class MacBrowser: NSObject, ObservableObject, WKNavigationDelegate
     func openInBrowser() { NSWorkspace.shared.open(webView.url ?? MacBrand.site) }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        stage = "idle"
         loading = true
         failed = false
         currentHost = webView.url?.host ?? MacBrand.host
@@ -108,9 +126,10 @@ private final class MacBrowser: NSObject, ObservableObject, WKNavigationDelegate
 @main
 struct OrderMacApp: App {
     @StateObject private var browser = MacBrowser()
+    @AppStorage("mac.showOrderStatus") private var showOrderStatus = true
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: "main") {
             MacWorkspace(browser: browser)
                 .frame(minWidth: 980, minHeight: 640)
                 .environment(\.layoutDirection, .rightToLeft)
@@ -127,6 +146,36 @@ struct OrderMacApp: App {
                 Button("فتح الموقع في المتصفح") { browser.openInBrowser() }.keyboardShortcut("o", modifiers: .command)
             }
         }
+        MenuBarExtra(isInserted: $showOrderStatus) {
+            OrderStatusPanel(browser: browser)
+        } label: {
+            if let label = browser.stageLabel {
+                Label(label, systemImage: "shippingbox")
+            } else {
+                Image(systemName: "shippingbox").accessibilityLabel("حالة الطلب")
+            }
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+private struct OrderStatusPanel: View {
+    @ObservedObject var browser: MacBrowser
+    @Environment(\.openWindow) private var openWindow
+    @AppStorage("mac.showOrderStatus") private var showOrderStatus = true
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("التراث", systemImage: "shippingbox").font(.headline)
+            Text(browser.stageLabel ?? "افتح صفحة تتبع الطلب لعرض حالته.")
+                .font(.callout).foregroundStyle(.secondary)
+            Button("فتح التطبيق") {
+                openWindow(id: "main")
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            Button("إخفاء من شريط القوائم") { showOrderStatus = false }
+        }
+        .padding(16).frame(width: 280)
+        .environment(\.layoutDirection, .rightToLeft)
     }
 }
 

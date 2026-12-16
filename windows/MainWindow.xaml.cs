@@ -239,6 +239,7 @@ public sealed partial class MainWindow : Window
 
     private void Core_NavigationStarting(CoreWebView2 sender, CoreWebView2NavigationStartingEventArgs args)
     {
+        SetOrderDesktopStatus("idle");
         LoadingOverlay.Visibility = Visibility.Visible;
         SetErrorOverlayVisibility(Visibility.Collapsed);
         if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var uri)) return;
@@ -428,6 +429,25 @@ public sealed partial class MainWindow : Window
         // Enabled device permissions retain WebView2's consent prompt and Windows privacy controls.
     }
 
+    private void SetOrderDesktopStatus(string stage)
+    {
+        var label = stage switch
+        {
+            "payment" => "بانتظار الدفع",
+            "qatya" => "تجميع القطية",
+            "paid" => "تم الدفع",
+            "preparing" => "جارٍ التجهيز",
+            "onTheWay" => "في الطريق",
+            "delivered" => "تم التوصيل",
+            "cancelled" => "ملغي",
+            "failed" => "تعذر الدفع",
+            _ => null
+        };
+        OrderStatusText.Text = label ?? "";
+        OrderStatusButton.Visibility = label is null ? Visibility.Collapsed : Visibility.Visible;
+        if (label is null) OrderStatusButton.Flyout?.Hide();
+    }
+
     private void Core_WebMessageReceived(CoreWebView2 sender, CoreWebView2WebMessageReceivedEventArgs args)
     {
         if (!IsTrustedPageSource(args.Source)) return;
@@ -437,6 +457,11 @@ public sealed partial class MainWindow : Window
             using var message = JsonDocument.Parse(args.TryGetWebMessageAsString());
             var root = message.RootElement;
             var type = ReadString(root, "type");
+            if (type == "order-desktop-status")
+            {
+                SetOrderDesktopStatus(ReadString(root, "stage"));
+                return;
+            }
             if (type == "wijaha-google-signin" && _settings.NativeAuthMode == "wijaha-pkce")
             {
                 _ = StartWijahaSignInAsync();
