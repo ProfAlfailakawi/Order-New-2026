@@ -1908,7 +1908,7 @@ export default function OrderPage() {
                       const statusText = statusView.text;
                       const isCancelled = statusText.includes("ملغي");
                       const isFailed = statusText.includes("فشل");
-                      const rawStatusText = String((selectedOrder as any).status || "");
+                      const rawStatusText = String((selectedOrder as any).fulfillmentStage ? statusText : (selectedOrder as any).status || "");
                       // Completion comes from the raw status too: getStatusDisplay folds the canonical
                       // terminal "تم التوصيل" / "delivered" into the generic paid label.
                       const isDelivered = statusText === "تم التوصيل" || rawStatusText.includes("تم التوصيل") || rawStatusText.toLowerCase().includes("delivered");
