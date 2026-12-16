@@ -123,12 +123,15 @@ enum OrderLiveFace {
 
     static func summary(for s: OrderLiveState, now: Date, stale: Bool) -> LivePatternSummary {
         let en = s.english
-        var out = base(for: s, now: now)
+        // A stale push cannot confirm the current stage or remaining time.
         if stale {
+            var out = LivePatternSummary(pattern: .deadline, hero: s.english ? "Open to refresh" : "افتح للتحديث",
+                                        title: s.english ? "Your order" : "طلبك", footnote: s.staleLine,
+                                        compactValue: "", compactGlyph: "clock", tone: .muted, progress: LiveProgressData())
             out.isOld = true
-            out.footnote = s.staleLine
-            out.stateWord = nil
+            return out
         }
+        var out = base(for: s, now: now)
         out.chip = chip(others: s.others, english: en)
         return out
     }
@@ -228,7 +231,7 @@ struct OrderLiveCard<Accessory: View>: View {
         let theme = LiveSeasonedTheme(OrderLiveFace.theme(for: state, dark: dark), now: now, enabled: OrderLiveBeauty.seasonsEnabled)
         let summary = OrderLiveFace.summary(for: state, now: now, stale: stale)
         Group {
-            if let timer = OrderLiveFace.timer(for: state, now: now) {
+            if !stale, let timer = OrderLiveFace.timer(for: state, now: now) {
                 OrderTimedFace(summary: summary, theme: theme, surface: surface, timer: timer, english: state.english,
                                frozenAt: frozenAt, stale: stale, accessory: accessory.opacity(surface == .alwaysOn ? 0.55 : 1))
             } else {
