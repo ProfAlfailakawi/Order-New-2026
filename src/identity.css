@@ -50,8 +50,12 @@
 
 /* ---------- Typography: Kufi for the voice, Tajawal for the reading ---------- */
 html body .r3-menu-header h1,
-html body .ord-bp-theatre h1,
 html body .best-seller-wow-head h3 {
+  font-family: 'Tajawal', ui-sans-serif, system-ui, sans-serif !important;
+  font-weight: 700;
+  letter-spacing: 0 !important;
+}
+html body .ord-bp-theatre h1 {
   font-family: var(--sd-display) !important;
   font-weight: 700;
   letter-spacing: 0 !important;
@@ -165,7 +169,7 @@ html body .menu-product-card {
 html body .menu-product-card::before {
   content: "" !important;
   inset: 5px !important;
-  border: 1px dashed var(--sd-seam) !important;
+  border: 0 !important;
   border-radius: 15px !important;
   background: none !important;
   opacity: 1 !important;

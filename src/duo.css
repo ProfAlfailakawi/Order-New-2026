@@ -80,7 +80,7 @@ html body .ord-bp-theatre > .relative.z-10 {
    whole first screen with not one dish visible. Keep the same pieces, tighter. */
 @media (max-width: 480px) {
   html body .r3-menu-header { padding-block: 10px; }
-  html body .r3-menu-header h1 { font-size: clamp(16px, 4.9vw, 20px); line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html body .r3-menu-header h1 { font-size: clamp(16px, 4.9vw, 20px); line-height: 1.45; white-space: normal; overflow-wrap: anywhere; }
 }
 @media (max-width: 640px) and (max-height: 700px) {
   html body [role='region'][aria-label='الديوانية'] { padding-block: 8px 4px; }
