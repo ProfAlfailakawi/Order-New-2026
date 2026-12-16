@@ -30,6 +30,7 @@ import { cn, normalizePhone, normalizeDigits, formatKuwaitiDate } from "../utils
 import { redirectToPayment } from "../utils/redirect";
 import { isNativeApp } from "../lib/nativeShell";
 import { guardedSitePath, openOrderTab, publishOrderNav, safeOrderId, trackedOrderPath } from "../native/orderNav";
+import { orderStatusView, liveStage } from "../native/orderStatus";
 import { useTrackNativeBridge } from "../native/OrderNativeBridge";
 import { persistedCartCount } from "../native/cartPersist";
 import OrderFormation from "../components/OrderFormation";
@@ -1008,6 +1009,14 @@ export default function OrderPage() {
 
   // «وضع الوقفة»: الطلب المفتوح، وإلا أول طلبٍ لم ينتهِ.
   const standOrder = selectedOrder || orders.find((o: any) => !/ملغي|فشل|تم التوصيل|delivered/i.test(`${getStatusDisplay(o).text} ${o?.status || ""}`)) || null;
+
+  const desktopStage = standOrder && !paymentStatusQuery ? liveStage(orderStatusView(standOrder)) : null;
+  useEffect(() => {
+    const handler = (window as any).webkit?.messageHandlers?.orderDesktopStatus;
+    if (!handler) return;
+    handler.postMessage(desktopStage || "idle");
+    return () => handler.postMessage("idle");
+  }, [desktopStage]);
 
   return (
     <div
