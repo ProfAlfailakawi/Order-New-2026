@@ -7,6 +7,7 @@ import { OfflineModal } from "./components/OfflineModal";
 import { NativeAccountSheet } from "./components/NativeAccountSheet";
 import { useOrderNavNoActive } from "./native/useOrderNav";
 
+const Fulfillment = lazy(() => import("./pages/Fulfillment"));
 const OrderPage = lazy(() => import("./pages/OrderPage"));
 // The storefront's old in-app /admin page had no sign-in and wrote company
 // settings straight to Firestore. Administration lives in the real admin app
@@ -90,6 +91,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<CustomerSite />} />
             <Route path="/track" element={<OrderPage />} />
+            <Route path="/fulfillment" element={<Fulfillment />} />
             <Route path="/split/:id" element={<SplitPayment />} />
             <Route path="/admin/*" element={<AdminRedirect />} />
             <Route path="*" element={<NotFoundFoodPage />} />

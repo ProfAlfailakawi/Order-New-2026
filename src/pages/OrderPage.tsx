@@ -634,6 +634,9 @@ export default function OrderPage() {
 
   const getStatusDisplay = (order: any) => {
     let rawStatus = order?.status;
+    if (order?.fulfillmentStage === 'preparing') rawStatus = 'قيد التجهيز';
+    if (order?.fulfillmentStage === 'onTheWay') rawStatus = 'جاري التوصيل';
+    if (order?.fulfillmentStage === 'delivered') rawStatus = 'تم التوصيل';
     const oId = String(order?.id || order?.invoiceId || "").toUpperCase();
 
     // If we just successfully paid this order in this session, force display as paid
@@ -658,6 +661,9 @@ export default function OrderPage() {
     }
 
     const s = rawStatus.toLowerCase();
+
+    if (order?.fulfillmentStage === 'preparing' || order?.fulfillmentStage === 'onTheWay' || order?.fulfillmentStage === 'delivered')
+      return { text: rawStatus, color: "text-green-600 bg-green-50", icon: <Truck className="w-4 h-4" /> };
 
     // Explicit exact matches first
     if (s === "قيد تجميع القطية" || s === "بانتظار اكتمال القطية" || s === "split" || s === "partial")
