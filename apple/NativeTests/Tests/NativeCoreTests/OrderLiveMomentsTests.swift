@@ -17,6 +17,16 @@ final class OrderLiveMomentsTests: XCTestCase {
     }
     private let road = "[{\"key\":\"c\",\"label\":\"تم إنشاء الطلب\",\"state\":\"done\"},{\"key\":\"p\",\"label\":\"الدفع\",\"state\":\"done\"},{\"key\":\"k\",\"label\":\"التجهيز\",\"state\":\"current\"},{\"key\":\"d\",\"label\":\"التوصيل\",\"state\":\"pending\"}]"
 
+    func testStaleReadingDoesNotPresentAnUnconfirmedDeliveryOrCountdown() throws {
+        let list = try orders(order("A", kind: "qatya", text: "قيد تجميع القطية", live: "{\"endsAt\":\(at(600))}"))
+        let state = try XCTUnwrap(OrderLiveMoments.choose(list, english: false, now: now)).state
+        let summary = OrderLiveFace.summary(for: state, now: now, stale: true)
+        XCTAssertTrue(summary.isOld)
+        XCTAssertEqual(summary.hero, "افتح للتحديث")
+        XCTAssertNil(summary.progress.resolvedFraction)
+        XCTAssertEqual(summary.compactValue, "")
+    }
+
     // MARK: priority
 
     func testQatyaEndsSoonestBeatsTheDrawResultBeatsTheRoad() throws {
