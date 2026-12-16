@@ -13,7 +13,8 @@
   --rf-muted: #6f6044;
   --rf-card: #fffdf8;
   --rf-seam: #e4d7bb;
-  --rf-kufi: 'Reem Kufi Loom', 'Tajawal', ui-sans-serif, system-ui, sans-serif;
+  --rf-kufi: 'Tajawal', ui-sans-serif, system-ui, sans-serif;
+  --rf-shadow: 31, 77, 46;
 }
 
 /* ---------- Sadu stripe band (top edge of the viewport) ---------- */
@@ -30,7 +31,9 @@ html body::before {
 /* ---------- Category pills ---------- */
 html body .dna-cat-grid {
   display: flex !important;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
   gap: 10px !important;
   grid-template-columns: none !important;
   padding: 2px 0 !important;
@@ -50,7 +53,7 @@ html body .dna-cat-grid .dna-cat-tile {
   border-radius: 999px !important;
   background: #fff !important;
   border: 1px solid rgba(31, 77, 46, .08) !important;
-  box-shadow: 0 4px 14px -8px rgba(60, 40, 10, .3) !important;
+  box-shadow: 0 4px 14px -8px rgba(var(--rf-shadow), .3) !important;
   color: var(--rf-ink) !important;
   text-align: right !important;
   transform: none !important;
@@ -99,14 +102,14 @@ html body .menu-product-card.rf-card {
   border-radius: 26px !important;
   padding: 16px !important;
   min-height: 0 !important;
-  box-shadow: 0 18px 40px -26px rgba(60, 40, 10, .45) !important;
+  box-shadow: 0 1px 0 rgba(255,255,255,.8) inset, 0 18px 40px -26px rgba(var(--rf-shadow), .38) !important;
   backdrop-filter: none !important;
   overflow: hidden;
 }
 html body .menu-product-card.rf-card::before,
 html body .menu-product-card.rf-card::after { display: none !important; }
 html body .menu-product-card.rf-card:hover {
-  box-shadow: 0 24px 46px -24px rgba(60, 40, 10, .5) !important;
+  box-shadow: 0 24px 46px -24px rgba(var(--rf-shadow), .42) !important;
 }
 
 html body .rf-card .rf-media {
@@ -178,9 +181,8 @@ html body .menu-product-card.rf-card p.rf-sub {
   font-weight: 500 !important;
   color: var(--rf-muted) !important;
   text-align: right !important;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 html body .rf-card .rf-price-row {
   display: flex;
@@ -188,11 +190,14 @@ html body .rf-card .rf-price-row {
   margin-top: auto;
   padding-top: 12px;
   gap: 10px;
+  flex-wrap: wrap;
 }
 html body .rf-card .rf-price {
-  font-size: 28px !important;
-  font-weight: 300 !important;
-  line-height: 1 !important;
+  font-size: clamp(18px, 5vw, 26px) !important;
+  font-weight: 600 !important;
+  line-height: 1.3 !important;
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--rf-green) !important;
   font-variant-numeric: tabular-nums lining-nums;
   font-family: inherit !important;
@@ -205,15 +210,15 @@ html body .rf-card .rf-price small {
 html body .rf-card .rf-price-market { font-size: 15px !important; font-weight: 700 !important; }
 html body .rf-card .rf-add {
   margin-inline-start: auto;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   flex: none;
   border-radius: 14px;
   display: grid;
   place-items: center;
   color: #fff;
-  background: var(--rf-red);
-  box-shadow: 0 10px 20px -10px rgba(200, 64, 47, .7);
+  background: var(--rf-green);
+  box-shadow: 0 10px 20px -10px rgba(var(--rf-shadow), .6);
   transition: transform .2s ease;
 }
 html body .rf-card:hover .rf-add { transform: scale(1.06); }
@@ -225,7 +230,7 @@ html body .al-cart-bar {
   backdrop-filter: blur(22px) saturate(1.4) !important;
   -webkit-backdrop-filter: blur(22px) saturate(1.4) !important;
   border: 1px solid rgba(255, 255, 255, .8) !important;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, .9) inset, 0 24px 60px -24px rgba(60, 40, 10, .45) !important;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .9) inset, 0 24px 60px -24px rgba(var(--rf-shadow), .4) !important;
   border-radius: 28px !important;
   color: var(--rf-ink) !important;
 }
@@ -243,10 +248,10 @@ html body .al-cart-bar .al-cart-actions button:not(.al-cart-checkout) {
   border-color: transparent !important;
 }
 html body .al-cart-bar .al-cart-checkout {
-  background: var(--rf-red) !important;
+  background: var(--rf-green) !important;
   color: #fff !important;
   border-color: transparent !important;
-  box-shadow: 0 14px 30px -12px rgba(200, 64, 47, .6) !important;
+  box-shadow: 0 14px 30px -12px rgba(var(--rf-shadow), .5) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

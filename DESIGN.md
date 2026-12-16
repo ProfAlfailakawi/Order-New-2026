@@ -11,16 +11,20 @@ colors-dark:  # html[data-theme="dark"] — apple-pass.css:89 و design/signatur
 typography:
   display: { family: "'Reem Kufi Loom', 'Tajawal', ui-sans-serif, system-ui, sans-serif", weight: 700, token: "--sd-display" }
   body: { family: '"Tajawal", ui-sans-serif, system-ui, sans-serif', weights: [300, 400, 500, 700, 800, 900], token: "--font-sans" }
-  header-title: { size: "20px / 24px (sm)", weight: 900 }
+  header-title: { size: "20px / 24px (sm)", weight: 700, family: "Tajawal" }
   card-title: { size: "18px", weight: 700 }
   card-sub: { size: "13px", weight: 500 }
-  price: { size: "28px", weight: 300 }
+  price: { size: "clamp(18px, 5vw, 26px)", weight: 600 }
   category-pill: { size: "15px", weight: 600 }
   caption: { size: "12px", weight: "800–900" }
 rounded: { radius-lg: "16px", radius-xl: "20px", radius-2xl: "24px", radius-3xl: "32px", dish-card: "26px", cart-bar: "28px", pill: "999px", dna-r-sm: "12px", dna-r: "18px", dna-r-lg: "24px" }
 spacing: { scale: "Tailwind v4 default (4px)", header: "16px → 24px×20px (sm)", dish-card-padding: "16px", pill-gap: "10px" }
 motion: { m-ease: "cubic-bezier(.2, .7, .2, 1)", m-fast: "120ms", m-med: "180ms", m-slow: "260ms", m-step: "40ms", sd-ease: "cubic-bezier(.22, .78, .24, 1)" }
 ---
+
+تستخدم الترويسة وأزرارها سطحاً زجاجياً، وتبقى بطاقات الطعام معتمة. شريط الأصناف
+قابل للتمرير أفقياً على الهاتف، ويظهر زر المساعدة في تدفق الصفحة بعيداً عن البطاقات.
+يُستخدم خط العرض في عنوان الترحيب، وتجوال لبقية العناوين والأرقام.
 
 # DESIGN.md — مطبخ التراث الكويتي (Order-New-2026)
 

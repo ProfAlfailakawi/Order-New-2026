@@ -6,6 +6,85 @@
 html body .rf-card .rf-pattern::before {
   background: radial-gradient(140px 90px at 85% 20%, rgba(255, 255, 255, .28), transparent) !important;
 }
+/* The menu header frames the existing Kuwait sky and store mark. */
+html body .customer-signature-shell header.r3-menu-header {
+  background: rgba(251, 249, 244, .86) !important;
+  backdrop-filter: blur(20px) saturate(1.2);
+  -webkit-backdrop-filter: blur(20px) saturate(1.2);
+  border: 1px solid rgba(31, 77, 46, .12);
+  box-shadow: 0 1px 0 rgba(255,255,255,.8) inset, 0 10px 28px -22px rgba(31,77,46,.45);
+}
+html body .r3-menu-header .ord-head-actions {
+  background: rgba(255,253,248,.74);
+  border: 1px solid rgba(31,77,46,.12);
+  border-radius: 999px;
+  padding: 4px;
+  box-shadow: 0 1px 0 rgba(255,255,255,.8) inset, 0 8px 20px -16px rgba(31,77,46,.5);
+}
+html body .r3-menu-header .ord-head-actions :is(a,button) {
+  min-width: 44px;
+  min-height: 44px;
+}
+html[data-theme="dark"] body .r3-menu-header .ord-head-actions {
+  background: rgba(34,51,40,.9);
+  border-color: rgba(127,211,168,.18);
+}
+html[data-theme="dark"] body .customer-signature-shell header.r3-menu-header {
+  background: rgba(24,36,28,.9) !important;
+  border-color: rgba(127,211,168,.18);
+  box-shadow: 0 1px 0 rgba(255,255,255,.08) inset, 0 10px 28px -22px rgba(0,0,0,.7);
+}
+@media (min-width: 1024px) {
+  html body .customer-signature-shell header.r3-menu-header {
+    top: 8px;
+    margin-inline: max(16px, calc((100vw - 1180px) / 2));
+    border-radius: 22px;
+  }
+}
+html body .r3-menu-header h1,
+html body .menu-product-card h3.rf-title {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1023px) {
+  /* Keep the replay control in the page flow, clear of cards and the cart. */
+  html:not([data-native-shell]) body .order-welcome-replay {
+    position: relative !important;
+    inset: auto !important;
+    margin: calc(env(safe-area-inset-top, 0px) + 4px) auto 4px 10px !important;
+  }
+  body:has(.al-cart-bar) .order-welcome-replay { bottom: auto !important; }
+  html body .r3-menu-header h1 + div { flex-wrap: wrap !important; }
+  html body .r3-menu-header h1 + div > span { white-space: normal !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  html body .customer-signature-shell header.r3-menu-header,
+  html body .al-cart-bar {
+    background: var(--rf-card) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+html[data-theme="dark"] { --rf-card: #18241c; }
+html[data-theme="dark"] body .product-detail-layer {
+  background: #18241c !important;
+  border-color: rgba(127,211,168,.2) !important;
+  color: #f3ead6;
+}
+html[data-theme="dark"] body .product-detail-layer .product-sheet-footer {
+  background: #18241c !important;
+}
+html[data-theme="dark"] body .product-detail-layer .product-sheet-footer::before {
+  background: transparent !important;
+}
+html body :is(.order-welcome-replay, .rf-add, .dna-cat-tile):focus-visible {
+  outline: 2px solid var(--sd-saffron-ink) !important;
+  outline-offset: 3px;
+}
+html[data-theme="dark"] body :is(.order-welcome-replay, .rf-add, .dna-cat-tile):focus-visible {
+  outline-color: #e7bf5e !important;
+}
 .diwaniya-checkout-strip {
   background: linear-gradient(135deg, rgba(15, 81, 48, .08), rgba(255, 255, 255, .94)) !important;
 }

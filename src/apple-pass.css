@@ -14,10 +14,8 @@
   html body .orser-context-hero > div:last-child { padding: 10px 16px !important; }
   html body .orser-context-hero h2 { font-size: 16px !important; line-height: 1.6 !important; margin-bottom: 0 !important; }
   html body .orser-context-hero p {
-    display: -webkit-box;
-    -webkit-line-clamp: 1;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
+    display: block;
+    overflow-wrap: anywhere;
     font-size: 12.5px !important;
     line-height: 1.7 !important;
   }
@@ -41,8 +39,8 @@
     overscroll-behavior-x: contain;
     scroll-snap-type: x proximity;
     scrollbar-width: none;
-    margin-inline: -16px !important;
-    padding: 4px 16px 8px !important;
+    margin-inline: 0 !important;
+    padding: 4px 2px 8px !important;
   }
   html body .dna-cat-grid::-webkit-scrollbar { display: none; }
   html body .dna-cat-grid .dna-cat-cell { scroll-snap-align: start; }
