@@ -52,8 +52,16 @@ jobs:
           body = os.environ.get("PR_BODY", "")
           section = re.search(r"(?im)^## Windows exception\s*\n([^#]+)", body)
           reason = section.group(1).strip() if section else ""
+          # The Windows app is a web shell. These specific ActivityKit faces,
+          # tests and shared date validation have no Windows-native counterpart.
+          activity_paths = {
+              "apple/ios/App/Shared/OrderLiveFaces.swift",
+              "apple/NativeTests/Tests/NativeCoreTests/OrderLiveMomentsTests.swift",
+              "src/native/orderStatus.ts",
+              "src/tests/order-live-moments.test.ts"
+          }
           activity_only = all(
-              p.startswith("apple/LiveActivityKit/") or p == ".github/workflows/windows-parity.yml"
+              p.startswith("apple/LiveActivityKit/") or p in activity_paths or p == ".github/workflows/windows-parity.yml"
               for p in changed if PurePosixPath(p).suffix.lower() not in docs
           )
           if native and not windows and activity_only and "ActivityKit-only" in reason and len(reason) >= 60:
