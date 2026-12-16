@@ -26,6 +26,7 @@ import {
   answerOrderSupport,
   suggestUpsell,
 } from "./src/lib/aiOrderService.ts";
+import { canManageFulfillment, fulfillmentQueue, fulfillmentStage, nextFulfillmentStage, type FulfillmentStage } from "./src/lib/orderFulfillment";
 import { checkStoreStatus, getConfiguredStoreStatus } from "./src/lib/storeAvailability";
 import { verifyUPaymentsPayment, cleanGatewayId, type PaymentVerdict } from "./src/lib/upaymentsVerify";
 import { isUPaymentsRateLimited, UPAYMENTS_BUSY_MESSAGE } from "./src/lib/upaymentsRateLimit";
@@ -2138,6 +2139,12 @@ function startOrderLiveActivityWatcher() {
   ordersRef.onSnapshot((snapshot) => {
     if (snapshot.exists) void dispatchOrderLiveActivities(readShardArrayStrict("orders", snapshot.data()));
   }, (error) => console.warn("[OrderLive] Firestore watcher error:", error));
+  // Fulfillment can continue on an invoice after payment moves the order.
+  adminDb.collection("appData").doc("shared_company_data").collection("shards").doc("invoices")
+    .onSnapshot(() => {
+      orderLiveInvoices = null;
+      void readOrdersShardStrict().then(orders => dispatchOrderLiveActivities(orders)).catch(() => undefined);
+    }, (error) => console.warn("[OrderLive] invoice watcher error:", error));
   // Cloud Run must have at least one CPU-allocated instance for these timers to run.
   // Polling recovers APNs failures and deliveries if a Firestore event was missed.
   const poll = setInterval(async () => {
@@ -2505,6 +2512,93 @@ const adminAuthOnly = async (req, res, next) => {
   app.use(express.urlencoded({ extended: true }));
 
   // API Routes
+
+  // Fulfillment access is scoped to the manager or an explicitly enabled kitchen account.
+  // Kitchen users never receive the shared company document or payment/customer fields.
+  const fulfillmentLimit = rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false });
+  const fulfillmentAuth = async (req: any, res: any, next: any) => {
+    if (!adminDb) return res.status(503).json({ error: "Service unavailable" });
+    const match = /^Bearer ([^ ]+)$/.exec(String(req.headers.authorization || ""));
+    if (!match) return res.status(401).json({ error: "Sign in required" });
+    try {
+      const token = await admin.auth().verifyIdToken(match[1], true);
+      const manager = canManageFulfillment(token);
+      const account = manager ? null : await admin.auth().getUser(token.uid);
+      if (!manager && (account?.disabled || account?.customClaims?.orderKitchen !== true))
+        return res.status(403).json({ error: "Access denied" });
+      req.fulfillmentActor = { uid: token.uid, manager };
+      next();
+    } catch { return res.status(401).json({ error: "Invalid session" }); }
+  };
+  app.use("/api/fulfillment", fulfillmentLimit, fulfillmentAuth);
+  app.get("/api/fulfillment/queue", async (req: any, res) => {
+    try {
+      const ref = adminDb!.collection("appData").doc("shared_company_data");
+      const [root, orders, invoices] = await Promise.all([
+        ref.get(), ref.collection("shards").doc("orders").get(), ref.collection("shards").doc("invoices").get(),
+      ]);
+      if (!root.exists) return res.status(503).json({ error: "Data unavailable" });
+      const read = (key: "orders" | "invoices", snap: any) => snap.exists
+        ? readShardArrayStrict(key, snap.data()) : Array.isArray(root.data()?.[key]) ? root.data()![key] : [];
+      const queue = fulfillmentQueue(read("orders", orders), read("invoices", invoices));
+      return res.json({ manager: req.fulfillmentActor.manager, queue });
+    } catch { return res.status(503).json({ error: "Queue unavailable" }); }
+  });
+  app.post("/api/fulfillment/kitchen-access", async (req: any, res) => {
+    if (!req.fulfillmentActor.manager) return res.status(403).json({ error: "Manager required" });
+    const uid = String(req.body?.uid || "").trim();
+    if (!uid || uid.length > 128 || typeof req.body?.enabled !== "boolean")
+      return res.status(400).json({ error: "Valid UID and enabled required" });
+    try {
+      const user = await admin.auth().getUser(uid);
+      if (user.disabled) return res.status(409).json({ error: "Account disabled" });
+      await admin.auth().setCustomUserClaims(uid, { ...user.customClaims, orderKitchen: req.body.enabled });
+      return res.json({ ok: true });
+    } catch { return res.status(404).json({ error: "Account could not be updated" }); }
+  });
+  app.post("/api/fulfillment/advance", async (req: any, res) => {
+    const id = String(req.body?.id || "");
+    const expected = String(req.body?.expected || "");
+    if (!id || id.length > 200 || !["paid", "preparing", "onTheWay"].includes(expected))
+      return res.status(400).json({ error: "Invalid transition" });
+    try {
+      let next: FulfillmentStage | null = null;
+      const ref = adminDb!.collection("appData").doc("shared_company_data");
+      await adminDb!.runTransaction(async tx => {
+        const [root, orders, invoices] = await Promise.all([
+          tx.get(ref), tx.get(ref.collection("shards").doc("orders")), tx.get(ref.collection("shards").doc("invoices")),
+        ]);
+        if (!root.exists) throw new Error("UNAVAILABLE");
+        const lists = (["orders", "invoices"] as const).map((key, index) => {
+          const snap = index === 0 ? orders : invoices;
+          const values = snap.exists ? readShardArrayStrict(key, snap.data()) : root.data()?.[key];
+          if (!Array.isArray(values)) throw new Error("UNAVAILABLE");
+          return { key, values };
+        });
+        const matches = lists.flatMap(list => list.values.filter((o: any) => String(o?.id || "") === id));
+        if (!matches.length || matches.some(o => fulfillmentStage(o) !== expected)) throw new Error("CONFLICT");
+        next = nextFulfillmentStage(expected as FulfillmentStage);
+        if (!next) throw new Error("CONFLICT");
+        const at = new Date().toISOString();
+        for (const { key, values } of lists) {
+          if (!values.some((o: any) => String(o?.id || "") === id)) continue;
+          const updated = values.map((o: any) => String(o?.id || "") === id
+            ? { ...o, fulfillmentStage: next, fulfillmentUpdatedAt: at } : o);
+          tx.set(ref.collection("shards").doc(key), buildShardPayload(key, updated));
+          tx.set(ref, { [key]: [] }, { merge: true });
+        }
+      });
+      _appDataCache = null; _appDataCacheTime = 0; _appDataKeyedCache.clear();
+      orderLiveInvoices = null;
+      // Dispatch through the existing live activity pipeline after the committed write.
+      void readOrdersShardStrict().then(orders => dispatchOrderLiveActivities(orders)).catch(() => undefined);
+      return res.json({ stage: next });
+    } catch (error) {
+      return res.status(error instanceof Error && error.message === "CONFLICT" ? 409 : 503)
+        .json({ error: "Transition unavailable; refresh the queue" });
+    }
+  });
+
 
   /*
    * نقطة خفيفة تعرض بصمة البناء الحالية: هي الحقيقة الوحيدة التي يقارنها العميل بثابت

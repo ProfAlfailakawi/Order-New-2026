@@ -86,6 +86,10 @@ export function deriveOrderStatus(statusText: string, rawStatus: string, splits:
  */
 export function orderStatusText(order: any): string {
   let rawStatus = String(order?.status ?? '');
+  const fulfillment = order?.fulfillmentStage;
+  if (fulfillment === 'preparing') rawStatus = 'قيد التجهيز';
+  if (fulfillment === 'onTheWay') rawStatus = 'جاري التوصيل';
+  if (fulfillment === 'delivered') rawStatus = 'تم التوصيل';
   const ps = order?.paymentStatus;
   if ((ps === 'split' || ps === 'partial') && (!rawStatus || rawStatus === 'جديد' || rawStatus === 'بانتظار الدفع' || rawStatus === 'بانتظار اكتمال القطية')) {
     rawStatus = 'قيد تجميع القطية';
@@ -105,7 +109,7 @@ export function orderStatusText(order: any): string {
 
 /** حالة الطلب كاملة من سجله الخام (نص الصفحة + الاشتقاق أعلاه). */
 export const orderStatusView = (order: any): OrderStatusView =>
-  deriveOrderStatus(orderStatusText(order), String(order?.status || ''), safeSplits(order));
+  deriveOrderStatus(orderStatusText(order), String(order?.fulfillmentStage === 'onTheWay' ? 'جاري التوصيل' : order?.fulfillmentStage === 'delivered' ? 'تم التوصيل' : order?.status || ''), safeSplits(order));
 
 /** الطلب المنتهي لا يتغيّر بعدها: نفس `OOrders.isActive` في OrderLogic.swift (معكوساً). */
 export const isFinishedOrderKind = (kind: StatusKind) => kind === 'delivered' || kind === 'cancelled' || kind === 'failed';
