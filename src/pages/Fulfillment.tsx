@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import { auth } from '../lib/firebase';
+import { windowsGoogleSignIn } from '../lib/windowsGoogleSignIn';
 import { fulfillmentLabels, nextFulfillmentStage, type FulfillmentStage } from '../lib/orderFulfillment';
 
 type Entry = { id: string; stage: FulfillmentStage };
@@ -52,7 +53,7 @@ export default function Fulfillment() {
         <p className="mt-2 text-sm text-emerald-100">تحديث مراحل التجهيز والتوصيل للمدير والمطبخ المفعّل.</p>
       </header>
       {ready && !user && <button className="rounded-xl bg-emerald-800 px-5 py-3 font-bold text-white"
-        onClick={() => void run(async () => { await signInWithPopup(auth, new GoogleAuthProvider()); })}>الدخول بحساب Google</button>}
+        onClick={() => void run(async () => { await (windowsGoogleSignIn(auth) ?? signInWithPopup(auth, new GoogleAuthProvider())); })}>الدخول بحساب Google</button>}
       {user && <div className="flex flex-wrap items-center gap-3">
         <span className="text-sm">{user.email || user.uid}</span>
         <button onClick={() => void run(async () => { await signOut(auth); })} className="rounded-xl border px-4 py-2">تسجيل الخروج</button>

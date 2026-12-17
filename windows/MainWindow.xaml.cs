@@ -118,6 +118,31 @@ public sealed partial class MainWindow : Window
     })();
     """;
 
+    // Gives the site a system-browser Google sign-in without presenting the shell as a Capacitor app.
+    private const string GoogleBridgeScript = """
+    (() => {
+      if (window.top !== window || !window.chrome?.webview || window.__windowsGoogleSignIn) return;
+      let pending = null;
+      window.__windowsGoogleSignIn = () => pending || (pending = new Promise((resolve, reject) => {
+        const finish = (detail) => {
+          clearTimeout(timer);
+          window.removeEventListener('admin-windows-google-result', onResult);
+          pending = null;
+          if (typeof detail?.idToken === 'string' && detail.idToken.split('.').length === 3) return resolve(detail.idToken);
+          const error = new Error('Google sign-in did not complete.');
+          error.code = detail?.error === 'cancelled' ? 'auth/popup-closed-by-user' : 'auth/internal-error';
+          reject(error);
+        };
+        const onResult = (event) => finish(event.detail || {});
+        const timer = setTimeout(() => finish({ error: 'cancelled' }), 185000);
+        window.addEventListener('admin-windows-google-result', onResult);
+        window.chrome.webview.postMessage(JSON.stringify({ type: 'admin-google-signin' }));
+      }));
+    })();
+    """;
+
+    private bool UsesGooglePkce => _settings.NativeAuthMode is "admin-google-pkce" or "google-pkce";
+
     public MainWindow()
     {
         InitializeComponent();
@@ -229,6 +254,8 @@ public sealed partial class MainWindow : Window
             await core.AddScriptToExecuteOnDocumentCreatedAsync(bridgeScript);
             if (_settings.NativeAuthMode == "admin-google-pkce")
                 await core.AddScriptToExecuteOnDocumentCreatedAsync(AdminGoogleAuthScript);
+            if (_settings.NativeAuthMode == "google-pkce")
+                await core.AddScriptToExecuteOnDocumentCreatedAsync(GoogleBridgeScript);
             Web.Source = new Uri(_settings.StartUrl);
         }
         catch
@@ -477,7 +504,7 @@ public sealed partial class MainWindow : Window
                 _ = StartScheduleHandoffAsync(ReadString(root, "challenge"));
                 return;
             }
-            if (type == "admin-google-signin" && _settings.NativeAuthMode == "admin-google-pkce")
+            if (type == "admin-google-signin" && UsesGooglePkce)
             {
                 _ = StartAdminGoogleSignInAsync();
                 return;
@@ -769,7 +796,7 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        if (_settings.NativeAuthMode == "admin-google-pkce" && _adminGoogleCallback is not null &&
+        if (UsesGooglePkce && _adminGoogleCallback is not null &&
             uri.Scheme.Equals(AdminGoogleProtocolScheme(), StringComparison.OrdinalIgnoreCase) &&
             uri.AbsolutePath.Equals("/oauth2redirect", StringComparison.Ordinal) && uri.UserInfo.Length == 0)
             _adminGoogleCallback.TrySetResult(uri);
@@ -834,7 +861,7 @@ public sealed partial class MainWindow : Window
 
     private async Task StartAdminGoogleSignInAsync()
     {
-        if (_settings.NativeAuthMode != "admin-google-pkce" || Web.CoreWebView2 is null ||
+        if (!UsesGooglePkce || Web.CoreWebView2 is null ||
             string.IsNullOrWhiteSpace(_settings.GoogleClientId) || _authFlowBusy) return;
 
         _authFlowBusy = true;
@@ -921,8 +948,8 @@ public sealed partial class MainWindow : Window
             $"window.dispatchEvent(new CustomEvent('admin-windows-google-result', {{ detail: {payload} }}));");
     }
 
-    private string AdminGoogleProtocolScheme() => string.Join('.',
-        _settings.GoogleClientId.Split('.', StringSplitOptions.RemoveEmptyEntries).Reverse());
+    // The redirect uses the iOS bundle ID: Windows limits a protocol name to 39 characters.
+    private static string AdminGoogleProtocolScheme() => "com.dralfailakawi.alturath";
 
     private static bool IsOpaqueToken(string value) => value.Length == 43 && value.All(character =>
         character is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '-' or '_');
