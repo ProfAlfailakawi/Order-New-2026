@@ -39,6 +39,14 @@ final class OrderLive {
         return id
     }
 
+    /// What the server checks before it gives the widgets a key: the phone and one of its own orders, as for a card.
+    func widgetProof(orders: [OOrder], english: Bool) -> [String: String]? {
+        guard let phone = OrderNative.shared.phone, phone.count == 8, let order = OOrders.sorted(orders).first?.id, !order.isEmpty else { return nil }
+        var proof = ["phone": phone, "orderId": order, "deviceId": deviceID, "language": english ? "en" : "ar"]
+        if let device = GlanceSilent.deviceToken { proof["device"] = device }
+        return proof
+    }
+
     /// From `didFinishLaunching`: cleans up after a forced quit, and receives tokens of cards the server started.
     func start() {
         #if canImport(ActivityKit)

@@ -95,6 +95,29 @@ jobs:
           if native and not windows and activity_only and "ActivityKit-only" in reason and len(reason) >= 60:
               print("Documented ActivityKit-only product exception.")
               sys.exit(0)
+          # WidgetKit has no Windows equivalent either: a written exception, limited to the widget package, the widgets,
+          # the app files that feed them and the server routes only they call.
+          widget_files = {
+              "apple/ios/App/App.xcodeproj/project.pbxproj",
+              "apple/ios/App/App/AppDelegate.swift",
+              "apple/ios/App/App/Screens/Logic/OrderGlanceBuild.swift",
+              "apple/ios/App/App/Screens/OrderCompanion.swift",
+              "apple/ios/App/App/Screens/OrderLiveController.swift",
+              "apple/ios/App/App/Screens/OrderNative.swift",
+              "server.ts",
+              "src/lib/orderWidget.ts",
+              "src/lib/widgetGlance.ts",
+              "src/tests/widget-glance.test.ts",
+              ".github/workflows/windows-parity.yml",
+          }
+          widget_prefixes = ("apple/GlanceKit/", "apple/ios/App/OrderWidgets/", "apple/ios/App/Shared/OrderGlance", "apple/NativeTests/")
+          widget_only = all(
+              p in widget_files or p.startswith(widget_prefixes)
+              for p in changed if PurePosixPath(p).suffix.lower() not in docs
+          )
+          if native and not windows and widget_only and "WidgetKit-only" in reason and len(reason) >= 60:
+              print("Documented WidgetKit-only product exception.")
+              sys.exit(0)
           if native and not windows:
               print("::error::تغيّر كود Apple/Google بلا تغيير مقابل في windows/. أضف تنفيذ Windows أو اشرح استثناء المنتج في وصف PR.")
               print("Native files changed:")
