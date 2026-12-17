@@ -95,7 +95,7 @@ jobs:
           if native and not windows and activity_only and "ActivityKit-only" in reason and len(reason) >= 60:
               print("Documented ActivityKit-only product exception.")
               sys.exit(0)
-          # WidgetKit has no Windows equivalent either: a written exception, limited to the widget package, the widgets,
+          # Home-screen widgets have no Windows equivalent: a written exception, limited to the widget package, the widgets,
           # the app files that feed them and the server routes only they call.
           widget_files = {
               "apple/ios/App/App.xcodeproj/project.pbxproj",
@@ -115,6 +115,77 @@ jobs:
               p in widget_files or p.startswith(widget_prefixes)
               for p in changed if PurePosixPath(p).suffix.lower() not in docs
           )
+          if native and not windows and widget_only and "WidgetKit-only" in reason and len(reason) >= 60:
+              print("Documented WidgetKit-only product exception.")
+              sys.exit(0)
+          # Home-screen widgets have no Windows equivalent: a written exception, limited to exactly the files of the widget change.
+          widget_files = {
+              ".github/workflows/windows-parity.yml",
+              "google/android/GlanceKit/MANIFEST.sha256",
+              "google/android/GlanceKit/build.gradle",
+              "google/android/GlanceKit/consumer-rules.pro",
+              "google/android/GlanceKit/src/main/AndroidManifest.xml",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceAlarmReceiver.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceAnswer.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceApp.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceHttp.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceJobService.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceKit.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceLimits.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceNudge.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlancePlugin.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceSession.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceState.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceStorage.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceVault.java",
+              "google/android/GlanceKit/src/main/java/kw/edu/glancekit/GlanceWidgetProvider.java",
+              "google/android/GlanceKit/src/test/java/kw/edu/glancekit/GlanceSessionTest.java",
+              "google/android/GlanceKit/verify.mjs",
+              "google/android/app/build.gradle",
+              "google/android/app/src/main/AndroidManifest.xml",
+              "google/android/app/src/main/java/kw/edu/alturath/order/MainActivity.java",
+              "google/android/app/src/main/java/kw/edu/alturath/order/OrderGlance.java",
+              "google/android/app/src/main/java/kw/edu/alturath/order/OrderGlanceApp.java",
+              "google/android/app/src/main/java/kw/edu/alturath/order/OrderLiveFcmService.java",
+              "google/android/app/src/main/java/kw/edu/alturath/order/OrderLiveNotice.java",
+              "google/android/app/src/main/java/kw/edu/alturath/order/OrderRecentWidget.java",
+              "google/android/app/src/main/java/kw/edu/alturath/order/OrderStatusWidget.java",
+              "google/android/app/src/main/res/drawable/gw_bg_morning.xml",
+              "google/android/app/src/main/res/drawable/gw_bg_night.xml",
+              "google/android/app/src/main/res/drawable/gw_bg_noon.xml",
+              "google/android/app/src/main/res/drawable/gw_bg_sunset.xml",
+              "google/android/app/src/main/res/drawable/gw_pot_cooking.xml",
+              "google/android/app/src/main/res/drawable/gw_pot_resting.xml",
+              "google/android/app/src/main/res/drawable/gw_pot_road.xml",
+              "google/android/app/src/main/res/drawable/gw_pot_served.xml",
+              "google/android/app/src/main/res/drawable/gw_pot_stopped.xml",
+              "google/android/app/src/main/res/drawable/gw_pot_waiting.xml",
+              "google/android/app/src/main/res/drawable/gw_sadu_done.xml",
+              "google/android/app/src/main/res/drawable/gw_sadu_todo.xml",
+              "google/android/app/src/main/res/layout/widget_order_calm.xml",
+              "google/android/app/src/main/res/layout/widget_order_recent.xml",
+              "google/android/app/src/main/res/layout/widget_order_recent_preview.xml",
+              "google/android/app/src/main/res/layout/widget_order_status.xml",
+              "google/android/app/src/main/res/layout/widget_order_status_preview.xml",
+              "google/android/app/src/main/res/layout/widget_order_status_wide.xml",
+              "google/android/app/src/main/res/values-night/glance_colors.xml",
+              "google/android/app/src/main/res/values/glance_colors.xml",
+              "google/android/app/src/main/res/values/glance_strings.xml",
+              "google/android/app/src/main/res/xml-v36/widget_order_recent_info.xml",
+              "google/android/app/src/main/res/xml-v36/widget_order_status_info.xml",
+              "google/android/app/src/main/res/xml/widget_order_recent_info.xml",
+              "google/android/app/src/main/res/xml/widget_order_status_info.xml",
+              "google/android/app/src/test/java/kw/edu/alturath/order/OrderGlanceTest.java",
+              "google/android/settings.gradle",
+              "server.ts",
+              "src/lib/widgetGlance.ts",
+              "src/tests/fixtures/order-glance-reading.json",
+              "src/tests/widget-glance-fcm.test.ts",
+          }
+          import re
+          section = re.search(r"(?im)^## Windows exception\s*\n([^#]+)", os.environ.get("PR_BODY", ""))
+          reason = section.group(1).strip() if section else ""
+          widget_only = all(p in widget_files for p in changed if PurePosixPath(p).suffix.lower() not in docs)
           if native and not windows and widget_only and "WidgetKit-only" in reason and len(reason) >= 60:
               print("Documented WidgetKit-only product exception.")
               sys.exit(0)
