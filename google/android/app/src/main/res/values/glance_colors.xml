@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="gw_field">#0D3A22</color>
+    <color name="gw_deep">#0E1F17</color>
+    <color name="gw_gold">#E7BF5E</color>
+    <color name="gw_cream">#F5E8CC</color>
+    <color name="gw_text">#FFFFFF</color>
+    <color name="gw_soft">#E0FFFFFF</color>
+    <color name="gw_dim">#B3FFFFFF</color>
+    <color name="gw_thread">#47FFFFFF</color>
+    <color name="gw_red">#A83B30</color>
+    <color name="gw_copper">#C77A4A</color>
+    <color name="gw_light">#F2B27D</color>
+    <color name="gw_morning">#70DB9E5C</color>
+    <color name="gw_noon">#70579E66</color>
+    <color name="gw_sunset">#70CC6138</color>
+    <color name="gw_night">#70294573</color>
+</resources>

@@ -1,0 +1,8 @@
+{
+  "english": false,
+  "active": 1,
+  "orders": [
+    { "id": "order-a", "ref": "ORD-1042", "headline": "قيد التجهيز", "kind": "paid", "active": true, "stage": "preparing", "next": "تم التوصيل", "done": 3, "total": 5 },
+    { "id": "order-b", "ref": "ORD-0987", "headline": "تم التوصيل", "kind": "delivered", "active": false, "stage": "delivered", "done": 4, "total": 4 }
+  ]
+}

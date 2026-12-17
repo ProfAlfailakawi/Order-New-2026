@@ -25,6 +25,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import kw.edu.glancekit.GlanceKit;
 import org.json.JSONObject;
 
 /**
@@ -59,6 +60,7 @@ final class OrderLiveNotice {
             new Thread(() -> removeFcmToken(context.getApplicationContext(), oldDeviceId, oldToken, oldRegistrationId)).start();
         }
         clear(context);
+        GlanceKit.signOut(context); // Signed out or another number: the widgets' key and reading go too.
         SharedPreferences.Editor edit = p.edit().clear().putString("phone", phone);
         if (!phone.isEmpty()) {
             // A new device record per account session prevents a delayed registration for a previous session
@@ -108,7 +110,10 @@ final class OrderLiveNotice {
             JSONObject focus = answer.optJSONObject("focus");
             JSONObject ended = answer.optJSONObject("ended");
             String registerOrder = focus != null ? focus.optString("orderId", "") : ended != null ? ended.optString("orderId", "") : follow;
-            if (!registerOrder.isEmpty()) registerFcmToken(context, phone, registerOrder, english, null);
+            if (!registerOrder.isEmpty()) {
+                registerFcmToken(context, phone, registerOrder, english, null);
+                enrollWidgets(context, phone, registerOrder, english);
+            }
             if (focus != null && OrderLiveLogic.shows(card(focus).stage) && !OrderLiveLogic.hidden(focus.optString("orderId"), p.getString("hidden", ""))) {
                 OrderLiveLogic.Card card = card(focus);
                 show(context, card, OrderLiveLogic.alerts(card.orderId.equals(follow) ? p.getString("stage", "") : "", card.stage));
@@ -130,6 +135,15 @@ final class OrderLiveNotice {
             // Offline or a bad answer: keep what is shown; the next run reads again.
             Log.w(TAG, "refresh failed: " + error);
         }
+    }
+
+    /** The widgets' key is given on the card's own proof: the phone and one of its orders. */
+    private static void enrollWidgets(Context context, String phone, String orderId, boolean english) {
+        java.util.Map<String, String> proof = new java.util.HashMap<>();
+        proof.put("phone", phone);
+        proof.put("orderId", orderId);
+        proof.put("language", english ? "en" : "ar");
+        GlanceKit.enroll(context, phone, proof, java.util.Collections.emptyMap());
     }
 
     private static OrderLiveLogic.Card card(JSONObject json) {

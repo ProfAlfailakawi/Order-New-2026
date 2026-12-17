@@ -11,6 +11,8 @@ import android.webkit.WebView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
+import kw.edu.glancekit.GlanceKit;
+import kw.edu.glancekit.GlancePlugin;
 
 public class MainActivity extends BridgeActivity {
 
@@ -24,6 +26,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(NavShortcutsPlugin.class);
+        registerPlugin(GlancePlugin.class);
         super.onCreate(savedInstanceState);
         if (savedInstanceState == null) openAppLink(getIntent());
     }
@@ -54,7 +57,12 @@ public class MainActivity extends BridgeActivity {
             String phone = OrderLiveLogic.phoneFrom(value);
             android.content.Context app = getApplicationContext();
             OrderLiveNotice.setPhone(app, phone);
-            if (phone.isEmpty()) return;
+            if (phone.isEmpty()) {
+                GlanceKit.signOut(app); // The widgets are wiped with the card.
+                return;
+            }
+            // The widgets read once on the way in, like the card.
+            if (resumed) GlanceKit.requestRefresh(app);
             // Android 13+: asked only once there is a number to follow an order for.
             // Only while on screen, so the prompt can really be shown.
             if (Build.VERSION.SDK_INT >= 33 && resumed && !askingNotifications

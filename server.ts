@@ -58,7 +58,7 @@ import {
   removedOrderPush,
   trackMissingOrder,
 } from "./src/lib/orderLivePush";
-import { createGlance, firestoreGlanceStore, glanceApns, glanceBearer, createOwnerDispatch, glanceSha } from "./src/lib/widgetGlance";
+import { createGlance, firestoreGlanceStore, glanceApns, glanceBearer, glanceFcmSender, createOwnerDispatch, glanceSha } from "./src/lib/widgetGlance";
 import { orderGlanceHashes, orderGlanceReading, ordersOfOwner } from "./src/lib/orderWidget";
 import { orderLiveTriggerAuth, spacedRunner, startOncePerDevice } from "./src/lib/orderLiveTrigger";
 import { createOrderLiveFcmSender, orderFcmRegistrationIsRevoked, orderFcmTokenMatches, orderLiveFcmData, validOrderFcmToken } from "./src/lib/orderLiveFcm";
@@ -2164,7 +2164,7 @@ function startOrderLiveActivityWatcher() {
   poll.unref?.();
 }
 
-// ═══ Home Screen widgets (apple/GlanceKit) ═══
+// ═══ Home Screen widgets (apple/GlanceKit, google/android/GlanceKit) ═══
 // A widget's key opens one words-only reading. It is given on the Live Activity's proof (the phone owns that order). That proof
 // is only as strong as the card's: the public tracking lookup answers by phone, so this reading carries less than it does.
 // WIDGET_GLANCE=off and WIDGET_PUSH=off turn the reading or the pushes off.
@@ -2227,6 +2227,7 @@ const orderGlance = createGlance({
   store: firestoreGlanceStore(() => adminDb, "orderWidgetKeys"),
   read: (record) => readOrderGlance(record.owner, record.language),
   send: sendGlancePush,
+  sendFcm: glanceFcmSender(() => adminMessaging),
   readingOn: () => process.env.WIDGET_GLANCE !== "off",
   pushOn: () => process.env.WIDGET_PUSH !== "off",
 });
@@ -2818,7 +2819,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
     if (orderWidgetReads.exhausted(glanceSha(key))) return res.status(429).end();
     orderWidgetReads.spend(glanceSha(key));
     try {
-      widgetAnswer(res, await orderGlance.snapshot(key, { known: req.body?.known, push: req.body?.push }));
+      widgetAnswer(res, await orderGlance.snapshot(key, { known: req.body?.known, push: req.body?.push, fcm: req.body?.fcm }));
     } catch (error) {
       console.warn("[Widgets] reading failed:", error);
       res.status(503).end();
