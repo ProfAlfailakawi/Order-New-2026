@@ -26,8 +26,9 @@ public final class GlanceKit {
     static final int JOB_ACTIVE = 0x676c03;
     static final int JOB_REVOKE = 0x676c04;
     private static final long PERIOD_MS = 6L * 60 * 60 * 1000;
-    private static final long ACTIVE_MS = 30L * 60 * 1000;
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
+
+    private static final Object DRAWING = new Object();
 
     private static GlanceApp app;
     private static GlanceSession session;
@@ -64,27 +65,30 @@ public final class GlanceKit {
 
     /** Draws every placed widget from what is saved, and books the next change of face. */
     public static void redraw(Context context) {
-        try {
-            Context at = context.getApplicationContext();
-            GlanceApp mine = app(at);
-            GlanceState state = session(at).state(mine, System.currentTimeMillis());
-            AppWidgetManager manager = AppWidgetManager.getInstance(at);
-            for (Class<? extends GlanceWidgetProvider> provider : mine.providers()) {
-                for (int id : ids(at, provider)) {
-                    Bundle options = manager.getAppWidgetOptions(id);
-                    boolean locked = (options.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY) & AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD) != 0;
-                    // Launchers report the upright size as (min width, max height), the sideways one as (max width, min height).
-                    boolean upright = at.getResources().getConfiguration().orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE;
-                    RemoteViews views = mine.render(at, provider,
-                        options.getInt(upright ? AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH : AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH),
-                        options.getInt(upright ? AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT : AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT),
-                        locked ? state.onLockScreen() : state);
-                    manager.updateAppWidget(id, views);
+        // Reading the state and putting it on screen is one step: an older drawing never lands after a sign-out's.
+        synchronized (DRAWING) {
+            try {
+                Context at = context.getApplicationContext();
+                GlanceApp mine = app(at);
+                GlanceState state = session(at).state(mine, System.currentTimeMillis());
+                AppWidgetManager manager = AppWidgetManager.getInstance(at);
+                for (Class<? extends GlanceWidgetProvider> provider : mine.providers()) {
+                    for (int id : ids(at, provider)) {
+                        Bundle options = manager.getAppWidgetOptions(id);
+                        boolean locked = (options.getInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY) & AppWidgetProviderInfo.WIDGET_CATEGORY_KEYGUARD) != 0;
+                        // Launchers report the upright size as (min width, max height), the sideways one as (max width, min height).
+                        boolean upright = at.getResources().getConfiguration().orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+                        RemoteViews views = mine.render(at, provider,
+                            options.getInt(upright ? AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH : AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH),
+                            options.getInt(upright ? AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT : AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT),
+                            locked ? state.onLockScreen() : state);
+                        manager.updateAppWidget(id, views);
+                    }
                 }
+                book(at, mine, state);
+            } catch (Exception error) {
+                Log.w(TAG, "redraw failed: " + error);
             }
-            book(at, mine, state);
-        } catch (Exception error) {
-            Log.w(TAG, "redraw failed: " + error);
         }
     }
 
@@ -114,9 +118,8 @@ public final class GlanceKit {
         try {
             JobScheduler jobs = context.getSystemService(JobScheduler.class);
             if (jobs == null || !session(context).signedIn() || !hasWidgets(context)) return;
-            // A run already on its way goes round once more instead of being cancelled by a new booking.
-            GlanceJobService.askAgain();
-            if (jobs.getPendingJob(JOB_REFRESH) == null) jobs.schedule(job(context, JOB_REFRESH).build());
+            // A run already on its way reads once more; otherwise book one (replacing one that has not started).
+            if (GlanceJobService.NUDGE.nudge()) jobs.schedule(job(context, JOB_REFRESH).build());
             ensurePeriodic(context);
         } catch (Exception error) {
             Log.w(TAG, "refresh not booked: " + error);
@@ -136,7 +139,8 @@ public final class GlanceKit {
         if (jobs == null) return;
         GlanceState state = session(context).state(app(context), System.currentTimeMillis());
         if (hasWidgets(context) && state.reading != null && app(context).isActive(state.reading)) {
-            jobs.schedule(job(context, JOB_ACTIVE).setMinimumLatency(ACTIVE_MS).build());
+            long delay = GlanceNudge.activeDelayMs(session(context).unchangedFor(System.currentTimeMillis()));
+            jobs.schedule(job(context, JOB_ACTIVE).setMinimumLatency(delay).build());
         }
     }
 
@@ -148,16 +152,25 @@ public final class GlanceKit {
         jobs.cancel(JOB_ACTIVE);
     }
 
+    /** {@link GlanceSession#ticket}: take it before asking whatever leads to {@link #enroll}. */
+    public static int ticket(Context context) {
+        try {
+            return session(context).ticket();
+        } catch (Exception error) {
+            return -1; // No enrolment can use it.
+        }
+    }
+
     /**
      * Gives this phone's widgets their key, in the background. Nothing is sent while no widget is placed.
      * See {@link GlanceSession#enroll} for the arguments.
      */
-    public static void enroll(Context context, String owner, Map<String, String> proof, Map<String, String> headers) {
+    public static void enroll(Context context, int ticket, String owner, Map<String, String> proof, Map<String, String> headers) {
         Context at = context.getApplicationContext();
         WORK.execute(() -> {
             try {
                 if (!hasWidgets(at)) return;
-                boolean given = session(at).enroll(owner, proof, headers, System.currentTimeMillis());
+                boolean given = session(at).enroll(ticket, owner, proof, headers, System.currentTimeMillis());
                 redraw(at);
                 if (given) requestRefresh(at);
             } catch (Exception error) {

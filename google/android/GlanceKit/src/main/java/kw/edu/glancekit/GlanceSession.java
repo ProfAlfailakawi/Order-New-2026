@@ -78,6 +78,14 @@ public final class GlanceSession {
         return state(app.limits(), app::isActive, now);
     }
 
+    /** How long the reading has said the same thing. */
+    long unchangedFor(long now) {
+        synchronized (lock) {
+            long changedAt = load().optLong("changedAt");
+            return changedAt == 0 ? 0 : Math.max(0, now - changedAt);
+        }
+    }
+
     interface Active {
         boolean of(JSONObject reading);
     }
@@ -98,16 +106,19 @@ public final class GlanceSession {
         return new GlanceState(age == GlanceLimits.Age.OLD ? GlanceState.Kind.OLD : GlanceState.Kind.FRESH, reading, checkedAt, false);
     }
 
+    /** Take this before asking anything that leads to {@link #enroll}: a sign-out in between then cancels the enrolment. */
+    public int ticket() {
+        synchronized (lock) {
+            return generation;
+        }
+    }
+
     /**
      * {@code owner} names the account on this phone only (kept as a hash, never sent). {@code proof} is what the server
      * checks; {@code headers} carries the app's own session where it needs one. Blocking. True when a key was (re)given.
      */
-    public boolean enroll(String owner, Map<String, String> proof, Map<String, String> headers, long now) {
+    public boolean enroll(int asked, String owner, Map<String, String> proof, Map<String, String> headers, long now) {
         if (owner == null || owner.isEmpty()) return false;
-        final int asked;
-        synchronized (lock) {
-            asked = generation;
-        }
         synchronized (enrolling) {
             String ownerHash = digest(owner);
             String proofHash = digest(new TreeMap<>(proof).toString());
@@ -177,6 +188,7 @@ public final class GlanceSession {
             if (!key.equals(saved.optString("key"))) return null;
             switch (answer.kind) {
                 case READING:
+                    if (!answer.hash.equals(saved.optString("hash"))) put(saved, "changedAt", now);
                     put(saved, "reading", answer.reading);
                     put(saved, "hash", answer.hash);
                     put(saved, "checkedAt", now);
@@ -190,7 +202,7 @@ public final class GlanceSession {
                     put(saved, "checkedAt", now);
                     break;
                 case REFUSED:
-                    for (String name : new String[] {"key", "owner", "proof", "enrolledAt", "reading", "hash", "checkedAt"}) saved.remove(name);
+                    for (String name : new String[] {"key", "owner", "proof", "enrolledAt", "reading", "hash", "checkedAt", "changedAt"}) saved.remove(name);
                     break;
                 default:
                     return answer;
@@ -210,7 +222,7 @@ public final class GlanceSession {
             JSONObject saved = load();
             String key = saved.optString("key");
             boolean had = validKey(key);
-            for (String name : new String[] {"key", "owner", "proof", "enrolledAt", "reading", "hash", "checkedAt"}) saved.remove(name);
+            for (String name : new String[] {"key", "owner", "proof", "enrolledAt", "reading", "hash", "checkedAt", "changedAt"}) saved.remove(name);
             if (had) remember(saved, key);
             save(saved);
             return had;

@@ -12,7 +12,6 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 import kw.edu.glancekit.GlanceKit;
-import kw.edu.glancekit.GlancePlugin;
 
 public class MainActivity extends BridgeActivity {
 
@@ -26,7 +25,6 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(NavShortcutsPlugin.class);
-        registerPlugin(GlancePlugin.class);
         super.onCreate(savedInstanceState);
         if (savedInstanceState == null) openAppLink(getIntent());
     }

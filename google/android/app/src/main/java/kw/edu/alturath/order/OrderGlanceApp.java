@@ -19,6 +19,7 @@ public final class OrderGlanceApp implements GlanceApp {
     private static final int[] LINE = {R.id.gw_line0, R.id.gw_line1, R.id.gw_line2};
     private static final int[] ICON = {R.id.gw_icon0, R.id.gw_icon1, R.id.gw_icon2};
     private static final int[] ROW = {R.id.gw_row0, R.id.gw_row1, R.id.gw_row2};
+    private static final int[] DIM = {R.id.gw_dim0, R.id.gw_dim1, R.id.gw_dim2};
     private static final int[] REF = {R.id.gw_ref0, R.id.gw_ref1, R.id.gw_ref2};
     private static final int WIDE_DP = 220;
     private static final int SHORT_DP = 140;
@@ -62,7 +63,8 @@ public final class OrderGlanceApp implements GlanceApp {
         RemoteViews views = base(context, R.layout.widget_order_calm, english, now);
         String words;
         if (state.locked) words = english ? "Open the app for your order" : "افتح التطبيق وشوف طلبك";
-        else if (state.kind == GlanceState.Kind.SIGNED_OUT) words = english ? "Open the app to show your order here" : "افتح التطبيق عشان يظهر طلبك هني";
+        // Also what a signed-in person with only past orders sees: the key is given when an order is on its way.
+        else if (state.kind == GlanceState.Kind.SIGNED_OUT) words = english ? "Open the app with an order on its way to see it here" : "لما يكون عندك طلب بالطريق، افتح التطبيق ويظهر هني";
         else if (state.kind == GlanceState.Kind.EXPIRED) words = english ? "Open the app for your order’s latest stage" : "افتح التطبيق وشوف وين وصل طلبك";
         else if (recent) words = english ? "Your orders will appear here" : "طلباتك بتظهر هني";
         else words = english ? "Ready for your order" : "جاهزين لطلبك";
@@ -110,7 +112,8 @@ public final class OrderGlanceApp implements GlanceApp {
         boolean en = glance.english, narrow = widthDp > 0 && widthDp < WIDE_DP;
         RemoteViews views = base(context, R.layout.widget_order_recent, en, now);
         views.setTextViewText(R.id.gw_title, en ? "Recent orders" : "طلباتي الأخيرة");
-        views.setTextViewText(R.id.gw_time, narrow ? "" : updated(checkedAt, en));
+        // A narrow widget has room for the time only when it matters: the reading is old.
+        views.setTextViewText(R.id.gw_time, !narrow ? updated(checkedAt, en) : old ? OrderGlance.clock(checkedAt, en) : "");
         for (int i = 0; i < LINE.length; i++) {
             boolean shown = i < glance.orders.size();
             views.setViewVisibility(LINE[i], shown ? View.VISIBLE : View.GONE);
@@ -118,7 +121,9 @@ public final class OrderGlanceApp implements GlanceApp {
             OrderGlance.Item o = glance.orders.get(i);
             views.setImageViewResource(ICON[i], pot(o));
             views.setInt(ICON[i], "setImageAlpha", old ? 150 : 255);
-            views.setTextViewText(ROW[i], o.headline);
+            views.setViewVisibility(ROW[i], old ? View.GONE : View.VISIBLE);
+            views.setViewVisibility(DIM[i], old ? View.VISIBLE : View.GONE);
+            views.setTextViewText(old ? DIM[i] : ROW[i], o.headline);
             views.setTextViewText(REF[i], narrow ? "" : o.ref);
             views.setContentDescription(LINE[i], spoken(o, en, now));
             views.setOnClickPendingIntent(LINE[i], open(context, o.id));

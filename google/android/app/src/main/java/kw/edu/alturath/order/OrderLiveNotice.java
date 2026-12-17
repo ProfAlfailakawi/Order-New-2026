@@ -105,6 +105,8 @@ final class OrderLiveNotice {
         boolean english = !java.util.Locale.getDefault().getLanguage().equals("ar");
         try {
             JSONObject body = new JSONObject().put("phone", phone).put("follow", follow).put("language", english ? "en" : "ar");
+            // Taken before asking: signing out while the answer is on its way cancels the widgets' enrolment.
+            int widgetTicket = GlanceKit.ticket(context);
             JSONObject answer = post(body);
             if (answer == null || !phone.equals(p.getString("phone", ""))) return;
             JSONObject focus = answer.optJSONObject("focus");
@@ -112,7 +114,7 @@ final class OrderLiveNotice {
             String registerOrder = focus != null ? focus.optString("orderId", "") : ended != null ? ended.optString("orderId", "") : follow;
             if (!registerOrder.isEmpty()) {
                 registerFcmToken(context, phone, registerOrder, english, null);
-                enrollWidgets(context, phone, registerOrder, english);
+                enrollWidgets(context, widgetTicket, phone, registerOrder, english);
             }
             if (focus != null && OrderLiveLogic.shows(card(focus).stage) && !OrderLiveLogic.hidden(focus.optString("orderId"), p.getString("hidden", ""))) {
                 OrderLiveLogic.Card card = card(focus);
@@ -138,12 +140,12 @@ final class OrderLiveNotice {
     }
 
     /** The widgets' key is given on the card's own proof: the phone and one of its orders. */
-    private static void enrollWidgets(Context context, String phone, String orderId, boolean english) {
+    private static void enrollWidgets(Context context, int ticket, String phone, String orderId, boolean english) {
         java.util.Map<String, String> proof = new java.util.HashMap<>();
         proof.put("phone", phone);
         proof.put("orderId", orderId);
         proof.put("language", english ? "en" : "ar");
-        GlanceKit.enroll(context, phone, proof, java.util.Collections.emptyMap());
+        GlanceKit.enroll(context, ticket, phone, proof, java.util.Collections.emptyMap());
     }
 
     private static OrderLiveLogic.Card card(JSONObject json) {

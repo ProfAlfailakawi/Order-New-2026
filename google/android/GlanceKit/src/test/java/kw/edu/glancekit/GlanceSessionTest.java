@@ -47,7 +47,7 @@ public class GlanceSessionTest {
     }
 
     private boolean enroll(String owner) {
-        return session.enroll(owner, Collections.singletonMap("phone", owner), Collections.emptyMap(), NOW);
+        return session.enroll(session.ticket(), owner, Collections.singletonMap("phone", owner), Collections.emptyMap(), NOW);
     }
 
     @Test
@@ -128,6 +128,42 @@ public class GlanceSessionTest {
         server.during = session::clear;
         assertNull(session.refresh(null, NOW));
         assertEquals(GlanceState.Kind.SIGNED_OUT, kind(NOW));
+    }
+
+    @Test
+    public void aSignOutBetweenTheQuestionAndTheEnrolmentCancelsIt() {
+        int ticket = session.ticket();
+        session.clear(); // signed out while the app was still asking which order this is
+        assertFalse(session.enroll(ticket, "a", Collections.singletonMap("phone", "a"), Collections.emptyMap(), NOW));
+        assertTrue(server.calls.isEmpty());
+        assertEquals(GlanceState.Kind.SIGNED_OUT, kind(NOW));
+    }
+
+    @Test
+    public void aNudgeDuringARunIsNeverLost() {
+        GlanceNudge nudge = new GlanceNudge();
+        assertTrue(nudge.nudge()); // book
+        nudge.begin();
+        assertFalse(nudge.nudge()); // the run will see it
+        assertTrue(nudge.finish());
+        nudge.begin();
+        assertFalse(nudge.finish());
+        assertTrue(nudge.nudge()); // ended: book again
+    }
+
+    @Test
+    public void pollingSlowsWhileNothingChanges() {
+        enroll("a");
+        session.refresh(null, NOW);
+        server.body = "{\"same\":true}";
+        session.refresh(null, NOW + 3 * 3600_000L);
+        assertEquals(3 * 3600_000L, session.unchangedFor(NOW + 3 * 3600_000L));
+        assertEquals(30 * 60_000L, GlanceNudge.activeDelayMs(0));
+        assertEquals(3600_000L, GlanceNudge.activeDelayMs(3 * 3600_000L));
+        assertEquals(2 * 3600_000L, GlanceNudge.activeDelayMs(24 * 3600_000L));
+        server.body = "{\"reading\":{\"n\":2},\"hash\":\"h2\"}";
+        session.refresh(null, NOW + 4 * 3600_000L);
+        assertEquals(0, session.unchangedFor(NOW + 4 * 3600_000L));
     }
 
     @Test

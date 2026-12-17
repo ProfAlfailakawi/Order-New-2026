@@ -19,8 +19,20 @@ The source is `Order-New-2026/google/android/GlanceKit`. Other apps carry an exa
    `APPWIDGET_UPDATE` and `android.appwidget.provider`.
 6. In the one `FirebaseMessagingService`: `if (GlanceKit.onMessage(this, message.getData())) return;` first, and
    `GlanceKit.onNewToken(this)` in `onNewToken`.
-7. Give the key: natively with `GlanceKit.enroll(...)`, or `registerPlugin(GlancePlugin.class)` and call
+7. Give the key: natively with `GlanceKit.enroll(context, ticket, …)`, taking `GlanceKit.ticket(context)` **before** the
+   request that finds the proof, or `registerPlugin(GlancePlugin.class)` (only if the page really calls it) and call
    `Capacitor.Plugins.Glance.enroll({owner, proof, headers})` from the signed-in page. Sign-out: `GlanceKit.signOut` / `.clear()`.
+8. Call `GlanceKit.requestRefresh` when the app comes to the front.
+
+## Check before shipping a copy
+
+- A sign-out while an enrolment is being prepared leaves the widget signed out.
+- An old reading shows its time and is dimmed on every size, the narrowest included.
+- The signed-out words are true for someone signed in who has nothing running.
+- While something runs the widget asks every 30 minutes, then hourly, then every 2 hours while nothing changes; a push or
+  opening the app asks at once. After 45 minutes (the app's own limit) the face says it is old.
+- Job ids `0x676c01`–`0x676c04` are free in the app.
+- Server: `sendFcm` is wired, `snapshot` receives `fcm`, and dead tokens (`invalid-argument` included) are dropped.
 
 ## Rules
 

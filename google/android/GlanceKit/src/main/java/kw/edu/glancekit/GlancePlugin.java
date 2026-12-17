@@ -43,7 +43,14 @@ public class GlancePlugin extends Plugin {
             // Only scheme and host matter; the rest of a page address may hold characters URI refuses.
             Uri at = url == null ? null : Uri.parse(url);
             String origin = at == null ? "" : at.getScheme() + "://" + at.getEncodedAuthority();
-            if (!sameOrigin(origin, GlanceKit.app(getContext()).baseUrl())) {
+            String base;
+            try {
+                base = GlanceKit.app(getContext()).baseUrl();
+            } catch (RuntimeException notConfigured) {
+                call.reject("UNAVAILABLE"); // No kw.edu.glancekit.app in the manifest.
+                return;
+            }
+            if (!sameOrigin(origin, base)) {
                 call.reject("ORIGIN");
                 return;
             }
@@ -68,7 +75,7 @@ public class GlancePlugin extends Plugin {
             Map<String, String> headers = strings(call.getObject("headers"));
             String cookie = CookieManager.getInstance().getCookie(GlanceKit.app(getContext()).baseUrl());
             if (cookie != null) headers.put("Cookie", cookie);
-            GlanceKit.enroll(getContext(), call.getString("owner", ""), strings(call.getObject("proof")), headers);
+            GlanceKit.enroll(getContext(), GlanceKit.ticket(getContext()), call.getString("owner", ""), strings(call.getObject("proof")), headers);
             call.resolve();
         });
     }

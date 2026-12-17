@@ -84,7 +84,8 @@ export function glanceFcmSender(messaging: () => { send(message: any): Promise<s
       return { sent: true };
     } catch (error: any) {
       const code = String(error?.code || '');
-      const dead = code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token';
+      // The message is fixed, so an «invalid argument» can only be the token.
+      const dead = ['messaging/registration-token-not-registered', 'messaging/invalid-registration-token', 'messaging/invalid-argument'].includes(code);
       return { sent: false, dead, reason: code || 'FCM_SEND_FAILED' };
     }
   };

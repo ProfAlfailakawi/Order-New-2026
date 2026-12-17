@@ -69,6 +69,8 @@ describe('Android widgets (FCM)', () => {
     expect(messaging.send).toHaveBeenCalledWith({ token: fcm, data: { glance: '1' }, android: { priority: 'normal', ttl: 3_600_000, collapseKey: 'glance' } });
     messaging.send.mockRejectedValueOnce({ code: 'messaging/registration-token-not-registered' });
     expect((await glanceFcmSender(() => messaging)(fcm)).dead).toBe(true);
+    messaging.send.mockRejectedValueOnce({ code: 'messaging/invalid-argument' });
+    expect((await glanceFcmSender(() => messaging)(fcm)).dead).toBe(true);
     expect((await glanceFcmSender(() => null)(fcm)).reason).toBe('FCM_NOT_CONFIGURED');
   });
   it('the sample reading is the shape the server builds, without money or people', () => {
