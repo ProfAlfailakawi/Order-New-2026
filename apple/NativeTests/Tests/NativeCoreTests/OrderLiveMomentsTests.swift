@@ -122,6 +122,23 @@ final class OrderLiveMomentsTests: XCTestCase {
         XCTAssertEqual(OrderLiveBuild.staleDate(for: state, now: now).timeIntervalSince1970, Double(at(60) + 10))
     }
 
+    /// «شاشة القفل» off: nothing is chosen for any order, it stays off after a relaunch and another person's sign-in, and on restores it.
+    func testMainSwitchOffShowsNothingAndPersists() throws {
+        let suite = "order.live.test.off"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite)); defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let list = try orders([order("A", steps: road)])
+        let calm = OrderLiveCalm(defaults: defaults)
+        XCTAssertTrue(calm.isOn, "on until the person says otherwise")
+        calm.isOn = false
+        calm.forget()
+        let relaunched = OrderLiveCalm(defaults: defaults)
+        XCTAssertFalse(relaunched.isOn)
+        XCTAssertNil(OrderLiveMoments.choose(list, english: false, now: now, settings: relaunched.settings))
+        relaunched.isOn = true
+        XCTAssertEqual(OrderLiveMoments.choose(list, english: false, now: now, settings: relaunched.settings)?.id, "A")
+    }
+
     /// Hide, then a new event: hiding the share countdown does not hide the delivery that follows it.
     func testHideThenANewEventShowsAgain() throws {
         let suite = "order.live.test.hide"

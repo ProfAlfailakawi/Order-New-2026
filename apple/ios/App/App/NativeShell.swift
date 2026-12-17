@@ -132,6 +132,7 @@ final class ShellModel: ObservableObject {
 
     func label(for id: String) -> String {
         if id == ShellScript.accountID { return "الحساب والإعدادات" }
+        if id == ShellScript.lockScreenID { return OrderNative.shared.english ? "Lock Screen" : "شاشة القفل" }
         if id == ShellScript.searchID { return "بحث سريع" }
         return destinations.first { $0.id == id }?.label ?? ShellBrand.name
     }
@@ -349,6 +350,8 @@ enum ShellScript {
     static let handlerName = "nativeShell"
     static let moreID = "__more"
     static let accountID = "__account"
+    /// Native only: the page never hears of it.
+    static let lockScreenID = "__lockscreen"
     static let searchID = "__search"
     /// Read at document start so a reload keeps the right chrome hidden.
     static var placement: ShellPlacement = .bare
@@ -679,6 +682,7 @@ enum ShellSymbols {
         case ShellScript.searchID: return "magnifyingglass"
         case ShellScript.moreID: return "ellipsis.circle"
         case ShellScript.accountID: return "person.crop.circle"
+        case ShellScript.lockScreenID: return "lock.iphone"
         default: return ShellModel.shared.destinations.first { $0.id == id }?.symbol ?? "square.grid.2x2"
         }
     }
@@ -898,6 +902,13 @@ struct MoreView: View {
                     }
                 }
                 Section { ShellThemePicker(model: model) }
+                if OrderLockScreenPage.available {
+                    Section {
+                        NavigationLink(value: ShellScript.lockScreenID) {
+                            ShellRow(item: ShellNavItem(id: ShellScript.lockScreenID, label: model.label(for: ShellScript.lockScreenID), badge: 0))
+                        }
+                    }
+                }
                 Section {
                     NavigationLink(value: ShellScript.accountID) {
                         ShellRow(item: ShellNavItem(id: ShellScript.accountID, label: "الحساب والإعدادات", badge: 0), neutral: true)
@@ -930,6 +941,7 @@ struct MoreView: View {
             .onAppear { AppQuickAccessTipRow.markSeen() }
             .onDisappear { AppQuickAccessTipRow.done() }
             .navigationDestination(for: String.self) { id in
+                if id == ShellScript.lockScreenID { OrderLockScreenPage() } else {
                 OrderContent(model: model, id: id, placement: .stack, stopsAtBottomBar: true, embedded: true)
                     .navigationTitle(model.label(for: id))
                     .navigationBarTitleDisplayMode(.inline)
@@ -940,6 +952,7 @@ struct MoreView: View {
                     }
                     // A new screen asked for while another is pushed is a new view, so it opens too.
                     .id(id)
+                }
             }
         }
     }
@@ -972,6 +985,8 @@ struct SplitShell: View {
     @State private var visibility: NavigationSplitViewVisibility = .all
     @State private var hingeSidebarWidth: CGFloat?
     @State private var width: CGFloat = 0
+    /// «شاشة القفل» is the app's own page: it takes the detail column without asking the web page to move.
+    @State private var showsLockScreen = false
 
     /// Too narrow for the sidebar and the page side by side (an iPad in portrait, a narrow
     /// Stage Manager window): the sidebar slides over the page, so it gives the page back once
@@ -982,7 +997,7 @@ struct SplitShell: View {
 
     var body: some View {
         NavigationSplitView(columnVisibility: $visibility) {
-            List(selection: Binding(get: { model.active }, set: choose)) {
+            List(selection: Binding(get: { showsLockScreen ? ShellScript.lockScreenID : model.active }, set: choose)) {
                 ForEach(model.grouped(model.destinations), id: \.title) { g in
                     Section(g.title) {
                         ForEach(g.items) { item in ShellRow(item: item).tag(Optional(item.id)) }
@@ -990,6 +1005,10 @@ struct SplitShell: View {
                 }
                 Section { ShellThemePicker(model: model) }
                 Section {
+                    if OrderLockScreenPage.available {
+                        ShellRow(item: ShellNavItem(id: ShellScript.lockScreenID, label: model.label(for: ShellScript.lockScreenID), badge: 0))
+                            .tag(Optional(ShellScript.lockScreenID))
+                    }
                     ShellRow(item: ShellNavItem(id: ShellScript.accountID, label: "الحساب والإعدادات", badge: 0), neutral: true)
                         .tag(Optional(ShellScript.accountID))
                 }
@@ -1005,18 +1024,23 @@ struct SplitShell: View {
             }
             .navigationSplitViewColumnWidth(min: 240, ideal: hingeSidebarWidth ?? 280, max: max(340, hingeSidebarWidth ?? 0))
         } detail: {
-            // Top and bottom, plus a thin screen-edge side: the sidebar reports itself as a wide side
-            // safe area, so the page still stops at it rather than run underneath (SplitDetailEdges).
-            GeometryReader { g in
-                OrderContent(model: model, id: model.active ?? "", placement: .split, ignoredEdges: SplitDetailEdges.ignored(g.safeAreaInsets))
-            }
-                .duoMenuBar(shown: barShown, title: model.label(for: model.active ?? "menu"),
-                            open: { selectionHaptic(); withAnimation(.easeInOut(duration: 0.25)) { visibility = .all } }) {
-                    Button { model.openSearch() } label: { Image(systemName: "magnifyingglass") }
-                        .accessibilityLabel("بحث")
+            if showsLockScreen {
+                NavigationStack { OrderLockScreenPage() }
+                    .onAppear { model.duoBarShown = false }
+            } else {
+                // Top and bottom, plus a thin screen-edge side: the sidebar reports itself as a wide side
+                // safe area, so the page still stops at it rather than run underneath (SplitDetailEdges).
+                GeometryReader { g in
+                    OrderContent(model: model, id: model.active ?? "", placement: .split, ignoredEdges: SplitDetailEdges.ignored(g.safeAreaInsets))
                 }
-                .onAppear { model.duoBarShown = barShown }
-                .onChange(of: barShown) { model.duoBarShown = $0 }
+                    .duoMenuBar(shown: barShown, title: model.label(for: model.active ?? "menu"),
+                                open: { selectionHaptic(); withAnimation(.easeInOut(duration: 0.25)) { visibility = .all } }) {
+                        Button { model.openSearch() } label: { Image(systemName: "magnifyingglass") }
+                            .accessibilityLabel("بحث")
+                    }
+                    .onAppear { model.duoBarShown = barShown }
+                    .onChange(of: barShown) { model.duoBarShown = $0 }
+            }
         }
         .navigationSplitViewStyle(.balanced)
         .background(HingeReader(sidebarWidth: $hingeSidebarWidth))
@@ -1042,6 +1066,9 @@ struct SplitShell: View {
             guard let r else { return }
             choose(r.id)
         }
+        // The page moved on its own (a card, a link): the lock screen page steps aside.
+        .onChange(of: model.active) { _ in showsLockScreen = false }
+        .onChange(of: model.reveal) { _ in showsLockScreen = false }
         // The sidebar on screen owns search and «المظهر»: the page and native toolbars drop theirs.
         .onAppear { model.splitSidebar = visibility != .detailOnly }
         .onChange(of: visibility) { v in model.splitSidebar = v != .detailOnly }
@@ -1053,7 +1080,18 @@ struct SplitShell: View {
 
     private func choose(_ id: String?) {
         guard let id else { return }
-        if id != ShellScript.accountID && id == model.active { return }
+        if id == ShellScript.lockScreenID {
+            selectionHaptic()
+            showsLockScreen = true
+            if overlaysPage { withAnimation(.easeInOut(duration: 0.25)) { visibility = .detailOnly } }
+            return
+        }
+        let leavingLockScreen = showsLockScreen
+        showsLockScreen = false
+        if id != ShellScript.accountID && id == model.active {
+            if leavingLockScreen && overlaysPage { withAnimation(.easeInOut(duration: 0.25)) { visibility = .detailOnly } }
+            return
+        }
         selectionHaptic()
         model.openDestination(id)
         if overlaysPage { withAnimation(.easeInOut(duration: 0.25)) { visibility = .detailOnly } }

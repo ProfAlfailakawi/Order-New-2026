@@ -146,6 +146,9 @@
 		0DE7A7C0000000000000004A /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 0DE7A7C00000000000000020 /* InfoPlist.strings */; };
 		0DE7A7C0000000000000004B /* OrderWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 0DE7A7C0000000000000001E /* OrderWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		0DE7A7C0000000000000004C /* OrderWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 0DE7A7C0000000000000001F /* OrderWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C17DE667BA22571F14F3AA72 /* LiveKitControlCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97EBC38A6F9612D62E223C36 /* LiveKitControlCenter.swift */; };
+		ECF8F3E66197C56A947E1378 /* LiveKitScreenPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 772969884BB7EFB6631B46A5 /* LiveKitScreenPage.swift */; };
+		EF52F071500DE6003AEF0903 /* OrderLockScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A7035B22FB4979F527ACA3D /* OrderLockScreen.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -210,6 +213,8 @@
 
 /* Begin PBXFileReference section */
 		700DFE4041692C897FC2D82A /* LiveKitCalm.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitCalm.swift; sourceTree = "<group>"; };
+		772969884BB7EFB6631B46A5 /* LiveKitScreenPage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitScreenPage.swift; sourceTree = "<group>"; };
+		97EBC38A6F9612D62E223C36 /* LiveKitControlCenter.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitControlCenter.swift; sourceTree = "<group>"; };
 		74967AE2181D990B1B20014E /* LiveKitCalmState.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitCalmState.swift; sourceTree = "<group>"; };
 		1004C8F46623E90D1BBA2E09 /* LiveKitPatterns.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitPatterns.swift; sourceTree = "<group>"; };
 		C900BAEAFC87693C88494AE5 /* LiveKitPatternViews.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitPatternViews.swift; sourceTree = "<group>"; };
@@ -250,6 +255,7 @@
 		59B73AFFE8CEA01FF480D0D7 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		5A1A0E0A5C0000000000A002 /* ar */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ar; path = ar.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		64CEE7DB86004A2B6D72AE9E /* OrderLiveController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderLiveController.swift; sourceTree = "<group>"; };
+		3A7035B22FB4979F527ACA3D /* OrderLockScreen.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderLockScreen.swift; sourceTree = "<group>"; };
 		689590DB078258A95EFE86DE /* OrderWidgets.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderWidgets.swift; sourceTree = "<group>"; };
 		71BB2F579402590EC7B82D4B /* OrderModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderModels.swift; sourceTree = "<group>"; };
 		77E14F1908CA05CE3A18E323 /* OrderWidgets.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = OrderWidgets.entitlements; sourceTree = "<group>"; };
@@ -443,6 +449,8 @@
 				0770B97D5EA72C99B0C6D7D4 /* LiveKitOutbox.swift */,
 				A86FDBD1EA14BD535BFB7B89 /* LiveKitCoordinator.swift */,
 				700DFE4041692C897FC2D82A /* LiveKitCalm.swift */,
+				772969884BB7EFB6631B46A5 /* LiveKitScreenPage.swift */,
+				97EBC38A6F9612D62E223C36 /* LiveKitControlCenter.swift */,
 				74967AE2181D990B1B20014E /* LiveKitCalmState.swift */,
 				1004C8F46623E90D1BBA2E09 /* LiveKitPatterns.swift */,
 				C900BAEAFC87693C88494AE5 /* LiveKitPatternViews.swift */,
@@ -498,6 +506,7 @@
 				3AA18F2B38B0EBC777FE9CF3 /* TrackScreen.swift */,
 				1057C6658D5BD0FC48DD2914 /* OrderCompanion.swift */,
 				64CEE7DB86004A2B6D72AE9E /* OrderLiveController.swift */,
+				3A7035B22FB4979F527ACA3D /* OrderLockScreen.swift */,
 				C0DE18A1B2C3D4E5F6071833 /* OrderShortcuts.swift */,
 			);
 			path = Screens;
@@ -828,6 +837,7 @@
 				7021C54148B67AB7FAA8998E /* OrderLiveBuild.swift in Sources */,
 				D05B7116A5368AC581ED2384 /* OrderGlanceBuild.swift in Sources */,
 				5AE2094B30A1453B59CB210D /* OrderLiveController.swift in Sources */,
+				EF52F071500DE6003AEF0903 /* OrderLockScreen.swift in Sources */,
 				A4DFF027B87F4E753DB70B9F /* LiveKitCore.swift in Sources */,
 				3AA219E2330B476DD6D68197 /* GlanceKitClient.swift in Sources */,
 				D9C53986BC7D62CF76C0F5AB /* GlanceKitVault.swift in Sources */,
@@ -836,6 +846,8 @@
 				1D87991DB6F1B99C18FE4904 /* LiveKitOutbox.swift in Sources */,
 				3A60140CDC4FF0D712C2FB9E /* LiveKitCoordinator.swift in Sources */,
 				BE4FE4D2665664C4313A67B8 /* LiveKitCalm.swift in Sources */,
+				ECF8F3E66197C56A947E1378 /* LiveKitScreenPage.swift in Sources */,
+				C17DE667BA22571F14F3AA72 /* LiveKitControlCenter.swift in Sources */,
 				7E053736ED37964D932FB1F3 /* LiveKitCalmState.swift in Sources */,
 				B00FE7846775792C020DA15B /* LiveKitPatterns.swift in Sources */,
 				BB99A411E5085C3FCEDB3338 /* LiveKitPatternViews.swift in Sources */,

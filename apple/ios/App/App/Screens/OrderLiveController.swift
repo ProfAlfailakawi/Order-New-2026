@@ -53,6 +53,11 @@ final class OrderLive {
         guard #available(iOS 16.2, *) else { return }
         defaults.removeObject(forKey: "order.live.tokens")   // the old token list
         host.kit.start()
+        // Switched off stays off after a relaunch, and a card the server had already sent on its way ends on arrival.
+        if !OrderLiveCalm().isOn { stopEverywhere() }
+        Task {
+            for await card in Activity<OrderLiveAttributes>.activityUpdates where !OrderLiveCalm().isOn { host.kit.end(card) }
+        }
         #if DEBUG
         startDemo()
         #endif
@@ -110,6 +115,16 @@ final class OrderLive {
         let known = defaults.string(forKey: Key.phone)
         // A different person: nothing of the last one stays.
         if let known, phone != known { forget() }
+        // Switched off: the phone and the newest order are still noted, so switching on again works at once.
+        if !OrderLiveCalm().isOn {
+            if phone.count == 8 {
+                defaults.set(phone, forKey: Key.phone)
+                defaults.set(english, forKey: Key.english)
+                if let newest = OOrders.sorted(orders).first?.id { defaults.set(newest, forKey: Key.orderID) }
+            }
+            kit.endAll()
+            return
+        }
         var choice: OrderLiveChoice?   // the card's key is the order's id: `ref` is only its last four characters
         if phone.count == 8 {
             defaults.set(phone, forKey: Key.phone)
@@ -146,6 +161,45 @@ final class OrderLive {
         kit.refreshStartRegistration()
         #endif
     }
+
+    /// The «شاشة القفل» switch.
+    func setOn(_ on: Bool) {
+        OrderLiveCalm().isOn = on
+        #if canImport(ActivityKit)
+        guard #available(iOS 16.2, *) else { return }
+        guard on else { stopEverywhere(); return }
+        host.kit.refreshStartRegistration()
+        // The card of an order already on its way comes back now, not at the next reading.
+        if let phone = OrderNative.shared.phone, phone.count == 8 { Task { await OrderData.shared.loadTrack(phone: phone) } }
+        #endif
+    }
+
+    /// Whether a card is up right now.
+    var hasCard: Bool {
+        #if canImport(ActivityKit)
+        guard #available(iOS 16.2, *) else { return false }
+        return host.kit.activities.contains { $0.activityState == .active || $0.activityState == .stale }
+        #else
+        return false
+        #endif
+    }
+
+    /// «إخفاء بطاقة اليوم فقط»: the same as the card's own «إخفاء».
+    func hideAll() async {
+        #if canImport(ActivityKit)
+        guard #available(iOS 16.2, *) else { return }
+        for ref in Set(host.kit.activities.map { $0.attributes.identity.ref }) { await hide(ref: ref) }
+        #endif
+    }
+
+    #if canImport(ActivityKit)
+    /// Ends every card and takes back the token the server would start the next one with.
+    @available(iOS 16.2, *)
+    private func stopEverywhere() {
+        host.kit.endAll()
+        host.kit.removeStartRegistration(extra: ["deviceId": deviceID])
+    }
+    #endif
 
     /// Another person, or nobody: nothing of the last person stays on the Lock Screen or at the server.
     func forget() {
@@ -189,13 +243,13 @@ final class OrderLive {
 
     #if canImport(ActivityKit)
     fileprivate func registrationBody(ref: String, orderID: String?, activityID: String, token: String, english: Bool) -> [String: String]? {
-        guard let phone = defaults.string(forKey: Key.phone), let order = orderID ?? defaults.string(forKey: Key.orderID) else { return nil }
+        guard OrderLiveCalm().isOn, let phone = defaults.string(forKey: Key.phone), let order = orderID ?? defaults.string(forKey: Key.orderID) else { return nil }
         return ["phone": phone, "orderId": order, "activityId": activityID, "token": token,
                 "language": english ? "en" : "ar", "deviceId": deviceID]
     }
 
     fileprivate func startBody(token: String) -> [String: String]? {
-        guard let phone = defaults.string(forKey: Key.phone), let order = defaults.string(forKey: Key.orderID) else { return nil }
+        guard OrderLiveCalm().isOn, let phone = defaults.string(forKey: Key.phone), let order = defaults.string(forKey: Key.orderID) else { return nil }
         return ["phone": phone, "orderId": order, "token": token, "deviceId": deviceID,
                 "language": defaults.bool(forKey: Key.english) ? "en" : "ar",
                 "os": String(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)]
