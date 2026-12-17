@@ -48,19 +48,20 @@ describe('LiveActivityKit calm charter', () => {
     expect(view).not.toMatch(/\.(red|blue|green|orange|yellow|purple|pink|black|white|gray|brown|indigo|teal|mint|cyan)\b/);
     expect(view).toMatch(/foregroundStyle\(\.secondary\)/);
   });
-  // Phase 7 adopts the calm engine and the patterns in this app's project; the control centre page stays unmounted.
-  it('lets no app project adopt the control centre by accident: no Xcode project under apple/ lists it', () => {
+  // The app's one page is «شاشة القفل» (LiveKitScreenPage). The older control-centre form stays unmounted: the project
+  // compiles its file only for the model the screen page takes.
+  it('mounts no second settings form: no app source shows the control centre view', () => {
     const found: string[] = [];
     const walk = (dir: string) => {
       for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
         const p = path.join(dir, e.name);
         if (e.isDirectory() && !['node_modules', 'Pods', '.build', 'DerivedData'].includes(e.name)) walk(p);
-        else if (e.isFile() && e.name === 'project.pbxproj') found.push(p);
+        else if (e.isFile() && e.name.endsWith('.swift') && !p.includes('LiveActivityKit') && !p.includes('NativeTests')) found.push(p);
       }
     };
     walk('apple');
     expect(found.length).toBeGreaterThan(0);
-    for (const f of found) expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/LiveKitControlCenter/);
+    for (const f of found) expect(fs.readFileSync(f, 'utf8'), f).not.toMatch(/LiveControlCenterView/);
   });
 });
 
@@ -193,6 +194,9 @@ describe('LiveActivityKit shared patterns', () => {
       // one file reference, and one build file in each of the two targets
       expect(project.match(new RegExp(`${file} in Sources \\*/ = \\{isa = PBXBuildFile`, 'g'))?.length, file).toBe(2);
     }
-    expect(project).not.toMatch(/LiveKitControlCenter/);
+    // The settings page and the model it takes: the app only, never the widget extension.
+    for (const file of ['LiveKitScreenPage.swift', 'LiveKitControlCenter.swift']) {
+      expect(project.match(new RegExp(`${file} in Sources \\*/ = \\{isa = PBXBuildFile`, 'g'))?.length, file).toBe(1);
+    }
   });
 });

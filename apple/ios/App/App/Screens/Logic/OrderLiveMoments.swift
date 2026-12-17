@@ -110,6 +110,11 @@ struct OrderLiveCalm {
         get { store.load("settings", default: LiveCalmSettings()) }
         nonmutating set { store.save(newValue, "settings") }
     }
+    /// The person's «شاشة القفل» switch. Off means no card starts anywhere and the server holds no start token for this phone.
+    var isOn: Bool {
+        get { !settings.allOff }
+        nonmutating set { var s = settings; s.allOff = !newValue; settings = s }
+    }
     var metrics: LiveMetrics {
         get { store.load("metrics", default: LiveMetrics()) }
         nonmutating set { store.save(newValue, "metrics") }
