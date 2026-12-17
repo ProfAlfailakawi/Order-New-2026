@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="gw_field">#0A2416</color>
+    <color name="gw_deep">#060F0A</color>
+    <color name="gw_gold">#D9B152</color>
+    <color name="gw_cream">#E8DAB9</color>
+    <color name="gw_text">#F4F1E8</color>
+    <color name="gw_soft">#D6F4F1E8</color>
+    <color name="gw_morning">#47DB9E5C</color>
+    <color name="gw_noon">#47579E66</color>
+    <color name="gw_sunset">#47CC6138</color>
+    <color name="gw_night">#47294573</color>
+</resources>

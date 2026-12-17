@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gw_status_name">طلبي</string>
+    <string name="gw_status_description">وين وصل طلبك، والخطوة الجاية.</string>
+    <string name="gw_recent_name">طلباتي الأخيرة</string>
+    <string name="gw_recent_description">آخر ثلاث طلبات وحالة كل واحد منها.</string>
+    <string name="gw_mine">طلبي</string>
+    <string name="gw_recent">طلباتي الأخيرة</string>
+    <string name="gw_sample_headline">قيد التجهيز</string>
+    <string name="gw_sample_support">التالي: تم التوصيل</string>
+    <string name="gw_sample_row0">قيد التجهيز</string>
+    <string name="gw_sample_row1">تم التوصيل</string>
+    <string name="gw_sample_row2">تم التوصيل</string>
+</resources>

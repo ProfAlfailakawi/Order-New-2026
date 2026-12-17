@@ -55,6 +55,21 @@
             </intent-filter>
         </service>
 
+        <!-- Home Screen widgets (GlanceKit). -->
+        <meta-data android:name="kw.edu.glancekit.app" android:value="kw.edu.alturath.order.OrderGlanceApp" />
+        <receiver android:name=".OrderStatusWidget" android:exported="false" android:label="@string/gw_status_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_order_status_info" />
+        </receiver>
+        <receiver android:name=".OrderRecentWidget" android:exported="false" android:label="@string/gw_recent_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_order_recent_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
