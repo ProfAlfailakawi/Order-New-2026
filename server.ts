@@ -30,7 +30,7 @@ import { canManageFulfillment, fulfillmentQueue, fulfillmentStage, nextFulfillme
 import { checkStoreStatus, getConfiguredStoreStatus } from "./src/lib/storeAvailability";
 import { verifyUPaymentsPayment, cleanGatewayId, type PaymentVerdict } from "./src/lib/upaymentsVerify";
 import { isUPaymentsRateLimited, UPAYMENTS_BUSY_MESSAGE } from "./src/lib/upaymentsRateLimit";
-import { adminPushText, diwaniyaPushText, pushCategory } from "./src/lib/pushPrivacy";
+import { adminPushText, diwaniyaPushText, pushCategory, type AdminPushDetail, type DiwaniyaPushDetail } from "./src/lib/pushPrivacy";
 import {
   LIVE_ACTIVITY_WINDOW_MS,
   LIVE_HEARTBEAT_AFTER_MS,
@@ -670,6 +670,7 @@ async function sendAdminPushDirectOnce(input: {
   orderId?: string;
   invoiceId?: string;
   url?: string;
+  detail?: AdminPushDetail;
 }) {
   if (!adminMessaging || !adminDb || !input?.eventId) {
     return { success: false, skipped: true, reason: "admin-push-not-ready" };
@@ -748,9 +749,9 @@ async function sendAdminPushDirectOnce(input: {
       requireInteraction: "true",
       url: String(url || "/"),
       click_action: String(url || "/"),
-      // Lock-screen text is words only (no amount, no order/invoice number): chosen from alertType, never from the caller-supplied text.
-      title: adminPushText(input.alertType).title,
-      body: adminPushText(input.alertType).body,
+      // Lock-screen text is chosen from alertType plus the few detail fields (id, amount, people), never from caller-supplied title/body.
+      title: adminPushText(input.alertType, input.detail).title,
+      body: adminPushText(input.alertType, input.detail).body,
       orderId: String(input.orderId || ""),
       invoiceId: String(input.invoiceId || ""),
     },
@@ -1096,6 +1097,7 @@ async function handlePaymentUpdate(orderId: string, splitId: string, isSuccess: 
                   ...adminPushText("qatia_completed"),
                   alertType: "qatia_completed",
                   orderId: orders[oIdx].id,
+                  detail: { id: orders[oIdx].id, amount: splitSummary.paidAmount, people: (orders[oIdx].splitPayments || []).filter((x: any) => x?.status === "paid").length },
                 });
                 
                 // Distribute points ONLY when fully paid
@@ -1130,6 +1132,7 @@ async function handlePaymentUpdate(orderId: string, splitId: string, isSuccess: 
                 ...adminPushText("payment_paid"),
                 alertType: "payment_paid",
                 orderId: orders[oIdx].id,
+                detail: { id: orders[oIdx].id, amount: orders[oIdx].total },
               });
               
               // Loyalty points
@@ -1153,6 +1156,7 @@ async function handlePaymentUpdate(orderId: string, splitId: string, isSuccess: 
                ...adminPushText("payment_failed"),
                alertType: "payment_failed",
                orderId: orders[oIdx].id,
+               detail: { id: orders[oIdx].id, amount: orders[oIdx].total },
              });
              updated = true;
           }
@@ -1173,6 +1177,7 @@ async function handlePaymentUpdate(orderId: string, splitId: string, isSuccess: 
               ...adminPushText("invoice_paid"),
               alertType: "invoice_paid",
               invoiceId: inv.id,
+              detail: { id: inv.id, amount: inv.totalAmount ?? inv.total ?? inv.amount },
             });
             updated = true;
           } else if (!isSuccess && (inv.status === "جديد" || inv.status === "بانتظار الدفع")) {
@@ -1185,6 +1190,7 @@ async function handlePaymentUpdate(orderId: string, splitId: string, isSuccess: 
               ...adminPushText("invoice_payment_failed"),
               alertType: "invoice_payment_failed",
               invoiceId: inv.id,
+              detail: { id: inv.id, amount: inv.totalAmount ?? inv.total ?? inv.amount },
             });
             updated = true;
           }
@@ -2248,6 +2254,7 @@ async function sendDiwaniyaExternalPush(input: {
   url?: string;
   orderId?: string;
   squadId?: string;
+  detail?: DiwaniyaPushDetail;
 }) {
   if (!adminMessaging || !IMPORTANT_DIWANIYA_PUSH_TYPES.has(String(input.type || ""))) {
     return { success: false, skipped: true, reason: "messaging-disabled-or-type-muted" };
@@ -2255,8 +2262,8 @@ async function sendDiwaniyaExternalPush(input: {
 
   const phones = new Set((input.toPhones || []).map(cleanPhone).filter(Boolean));
   if (!phones.size) return { success: false, skipped: true, reason: "no-recipients" };
-  // Lock-screen text is words only (no member/squad/loser names, no typed message): chosen from the push type, never from the caller-supplied text.
-  const safeText = diwaniyaPushText(input.type);
+  // Lock-screen text: chosen from the push type plus first name / diwaniya name / count, never from the caller-supplied title/body, a phone, an address or typed text.
+  const safeText = diwaniyaPushText(input.type, false, input.detail);
 
   try {
     const appData = await getAppData();
@@ -3900,6 +3907,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
     try {
       let isAutoApproved = false;
       let squadOwnerPhone = "";
+      let squadNameForPush = "";
       
       const ok = await updateAppDataAtomically((current: any) => {
         const reqs = Array.isArray(current.geofenceJoinRequests) ? [...current.geofenceJoinRequests] : [];
@@ -3911,6 +3919,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
         squad.membersList = toMembersArray(squad.membersList);
         const ownerPhone = cleanPhone(squad.phone || "");
         squadOwnerPhone = ownerPhone;
+        squadNameForPush = String(squad.name || "");
         const isOwner = ownerPhone === cleanQPhone;
         const isMember = squad.membersList.some((m: any) => cleanPhone(m.phone) === cleanQPhone);
         
@@ -3986,6 +3995,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
           type: "join_request",
           ...diwaniyaPushText("join_request"),
           squadId: String(squadId),
+          detail: { name: cleanName, squad: squadNameForPush },
           url: "/?showSquads=true"
         });
       }
@@ -4174,6 +4184,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
               type: "presence_in",
               ...diwaniyaPushText("presence_in"),
               squadId: String(squadId),
+              detail: { name, squad: squad?.name },
               url: "/?showSquads=true"
             });
           } else if (normalizedAction === "wobble") {
@@ -4489,6 +4500,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
          type: "join_request",
          ...diwaniyaPushText("join_request"),
          squadId: String(squadId),
+         detail: { name, squad: joinedSquad?.name },
          url: "/?showSquads=true"
        });
      }
@@ -5620,6 +5632,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
           ...adminPushText("payment_paid"),
           alertType: "payment_paid",
           orderId: newOrder.id,
+          detail: { id: newOrder.id, amount: newOrder.total },
         });
       }
       if (isDiwaniyaQatya && qatyaExternalPushPhones.length > 0) {
@@ -5629,6 +5642,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
           ...diwaniyaPushText("qatya_request"),
           orderId: newOrder.id,
           squadId: squadId || "",
+          detail: { squad: squadName || newOrder.squadName, people: Array.isArray(newOrder.splitParticipants) && newOrder.splitParticipants.length ? newOrder.splitParticipants.length : qatyaExternalPushPhones.length + 1 },
           url: `/split/${newOrder.id}`
         });
       }
@@ -6310,6 +6324,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
           ...diwaniyaPushText("roulette_result"),
           orderId: id,
           squadId: rouletteSquadId,
+          detail: { name: loserName, squad: rouletteSquadName },
           url: `/track/${id}`,
         });
       }
