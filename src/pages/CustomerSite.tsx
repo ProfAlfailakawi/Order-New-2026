@@ -1491,8 +1491,8 @@ function StoreClosedWorkingHoursNotice({
 
   return (
     <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-center py-2 text-right" dir="rtl">
-      <div className="overflow-hidden rounded-[2rem] border border-stone-200 bg-white shadow-[0_24px_70px_rgba(55,36,18,0.10)]">
-        <div className="border-b border-stone-100 bg-gradient-to-l from-cream via-white to-white px-5 py-6 sm:px-7">
+      <div className="store-closed-card overflow-hidden rounded-[2rem] border border-stone-200 bg-white shadow-[0_24px_70px_rgba(55,36,18,0.10)]">
+        <div className="store-closed-head border-b border-stone-100 bg-gradient-to-l from-cream via-white to-white px-5 py-6 sm:px-7">
           <div className="flex items-start gap-4">
             <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-3xl border border-cream-edge bg-cream">
               <svg viewBox="0 0 48 48" className="h-11 w-11" aria-hidden="true" fill="none" strokeLinecap="round" strokeLinejoin="round">
