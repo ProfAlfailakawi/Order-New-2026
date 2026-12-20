@@ -232,3 +232,16 @@ html[data-theme="dark"] body .track-signature .order-id-track-input::placeholder
 /* Diwaniya leaderboard strip: its cream wash stayed light under the night palette. */
 html[data-theme="dark"] body .from-cream { --tw-gradient-from: #223328 !important; }
 html[data-theme="dark"] body .hover\:bg-cream:hover { background-color: #223328 !important; }
+
+/* بطاقة «المطعم مغلق حالياً» في الداكن: سطح أخضر واحد، نص عاجي مقروء، بلا تدرّج أبيض. */
+html[data-theme="dark"] body .store-closed-card { background: #18241c !important; border-color: rgba(231, 191, 94, .22) !important; box-shadow: 0 24px 70px rgba(0, 0, 0, .35) !important; }
+html[data-theme="dark"] body .store-closed-head { background: #1d2b22 !important; border-color: rgba(231, 191, 94, .16) !important; }
+html[data-theme="dark"] body .store-closed-card h3,
+html[data-theme="dark"] body .store-closed-card .text-brand { color: #f3ead6 !important; }
+html[data-theme="dark"] body .store-closed-card :is(.text-stone-500, .text-stone-600) { color: #d9cfb8 !important; }
+html[data-theme="dark"] body .store-closed-card .text-amber-700 { color: #e7bf5e !important; }
+html[data-theme="dark"] body .store-closed-card .text-amber-900 { color: #fbe9b8 !important; }
+html[data-theme="dark"] body .store-closed-card :is(.bg-stone-50, .bg-stone-50\/70, .bg-white) { background: #1d2b22 !important; border-color: rgba(231, 191, 94, .16) !important; }
+html[data-theme="dark"] body .store-closed-card .bg-amber-50\/70 { background: rgba(231, 191, 94, .14) !important; border-color: rgba(231, 191, 94, .4) !important; }
+html[data-theme="dark"] body .store-closed-card .bg-amber-200\/70 { background: rgba(231, 191, 94, .28) !important; }
+html[data-theme="dark"] body .store-closed-card button { background: #1d2b22 !important; border-color: rgba(231, 191, 94, .3) !important; }
