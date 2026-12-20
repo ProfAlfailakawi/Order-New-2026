@@ -70,6 +70,8 @@ final class ShellModel: ObservableObject {
     /// iPhone Duo closed: the system sets the tabs down the side (set by the web slot from the real tab bar).
     /// Web-first tab roots read it to keep the rail's top capsule there, and only there.
     @Published var tabsOnSide = false
+    /// iPhone Duo open: the app draws its own rail (`DuoRailShell`), so no system tab bar is expected.
+    @Published var customRail = false
     /// The Duo-closed rail bar is on screen above the selected web tab (set by `WebTabRail`).
     @Published private(set) var duoRailShown = false
     /// The web view is hosted by a top-level web tab's slot and is the page on screen (set by `WebSlotController`).
@@ -552,7 +554,7 @@ final class WebSlotController: UIViewController {
     /// Where the tabs are right now: down the side (iPhone Duo closed) only on positive evidence
     /// (`TabsSide.onSide`); no bar, a hidden one or one not laid out yet is not "side".
     private func noteTabsSide() {
-        guard stopsAtBottomBar, view.window != nil else { return }
+        guard stopsAtBottomBar, view.window != nil, !ShellModel.shared.customRail else { return }
         var side = false
         if let bar = tabBarController?.tabBar {
             let frame = bar.convert(bar.bounds, to: view)
@@ -703,10 +705,11 @@ struct ShellRoot: View {
             Group {
                 if !model.signedIn {
                     WebSlot(placement: .bare).ignoresSafeArea()
-                } else if sizeClass == .regular {
+                } else if sizeClass == .regular && UIDevice.current.userInterfaceIdiom != .phone {
                     SplitShell(model: model)
                 } else {
-                    TabsShell(model: model)
+                    // iPhone: Duo open (regular width) gets the same rail as Duo closed, drawn by the app.
+                    TabsShell(model: model, railMode: sizeClass == .regular)
                         .onDisappear { model.clearDuoRail() }
                 }
             }
@@ -762,7 +765,7 @@ struct WebSlotEdges: ViewModifier {
     @ObservedObject private var shell = ShellModel.shared
     func body(content: Content) -> some View {
         var e = edges
-        if !TabsSide.ignoresTop(requested: e.contains(.top), railShown: shell.duoRailActive) { e.remove(.top) }
+        if !shell.customRail, !TabsSide.ignoresTop(requested: e.contains(.top), railShown: shell.duoRailActive) { e.remove(.top) }
         return content.ignoresSafeArea(edges: e)
     }
 }
@@ -785,7 +788,7 @@ struct WebTabRail<Buttons: View>: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        if active {
+        if active && !shell.customRail {
             let show = shell.tabsOnSide && hasButtons()
             NavigationStack {
                 content
@@ -801,30 +804,30 @@ struct WebTabRail<Buttons: View>: ViewModifier {
             .onChange(of: show) { on in shell.setDuoRail(on) }
         } else {
             content
-                .onAppear { shell.setDuoRail(false) }
+                .onAppear { if !shell.customRail { shell.setDuoRail(false) } }
         }
     }
 }
 
 struct TabsShell: View {
     @ObservedObject var model: ShellModel
+    /// iPhone Duo open: the same rail as closed, drawn by the app (rules v1.1).
+    var railMode = false
     @State private var selection = ""
     @State private var morePath: [String] = []
 
     var body: some View {
-        TabView(selection: Binding(get: { selection }, set: choose)) {
-            ForEach(model.tabs) { item in
-                OrderContent(model: model, id: item.id, placement: .tabs, stopsAtBottomBar: true)
-                    .tabItem { Label(item.label, systemImage: ShellSymbols.symbol(for: item.id)) }
-                    .tag(item.id)
-                    .badge(item.badge)
-            }
-            MoreView(model: model, path: $morePath)
-                .tabItem { Label("المزيد", systemImage: ShellSymbols.symbol(for: ShellScript.moreID)) }
-                .tag(ShellScript.moreID)
-                .badge(model.moreItems.reduce(0) { $0 + $1.badge })
+        Group { if railMode { railBody } else { tabView } }
+        .onDisappear { if railMode { model.customRail = false; model.clearDuoRail() } }
+        .onChange(of: railMode) { on in
+            model.customRail = on
+            if on { model.tabsOnSide = false; model.setDuoRail(true) } else { model.clearDuoRail() }
         }
-        .onAppear { if selection.isEmpty { selection = model.tabs.first?.id ?? "" }; follow(model.active) }
+        .onAppear {
+            model.customRail = railMode
+            if railMode { model.tabsOnSide = false; model.setDuoRail(true) }
+            if selection.isEmpty { selection = model.tabs.first?.id ?? "" }; follow(model.active)
+        }
         .onReceive(model.$active) { follow($0) }
         // The page accepted a request from outside: show its tab, even from «المزيد», without navigating again.
         .onReceive(model.$reveal) { r in
@@ -840,6 +843,41 @@ struct TabsShell: View {
                 selection = ShellScript.moreID
                 morePath = [r.id]
             }
+        }
+    }
+
+    private var railTabs: [DuoRailTab] {
+        model.tabs.map { DuoRailTab(id: $0.id, symbol: ShellSymbols.symbol(for: $0.id), label: $0.label, badge: $0.badge) }
+            + [DuoRailTab(id: ShellScript.moreID, symbol: ShellSymbols.symbol(for: ShellScript.moreID), label: "المزيد",
+                          badge: model.moreItems.reduce(0) { $0 + $1.badge })]
+    }
+
+    private var railBody: some View {
+        DuoRailShell(tabs: railTabs, selection: selection, select: { choose($0) }) {
+            // One page on screen: the app has a single web view that moves into the slot being shown.
+            if selection == ShellScript.moreID {
+                MoreView(model: model, path: $morePath)
+            } else if !selection.isEmpty {
+                OrderContent(model: model, id: selection, placement: .tabs, stopsAtBottomBar: true).id(selection)
+            }
+        } commands: {
+            DuoRailMenu(destination: selection == ShellScript.moreID ? nil : selection)
+            ShellRailButtons(inRail: true)
+        }
+    }
+
+    private var tabView: some View {
+        TabView(selection: Binding(get: { selection }, set: choose)) {
+            ForEach(model.tabs) { item in
+                OrderContent(model: model, id: item.id, placement: .tabs, stopsAtBottomBar: true)
+                    .tabItem { Label(item.label, systemImage: ShellSymbols.symbol(for: item.id)) }
+                    .tag(item.id)
+                    .badge(item.badge)
+            }
+            MoreView(model: model, path: $morePath)
+                .tabItem { Label("المزيد", systemImage: ShellSymbols.symbol(for: ShellScript.moreID)) }
+                .tag(ShellScript.moreID)
+                .badge(model.moreItems.reduce(0) { $0 + $1.badge })
         }
     }
 
@@ -894,7 +932,7 @@ struct MoreView: View {
                     }
                 }
                 // On the Duo rail the capsule owns search.
-                if model.canSearch && !model.tabsOnSide {
+                if model.canSearch && !model.tabsOnSide && !model.customRail {
                     Section {
                         NavigationLink(value: ShellScript.searchID) {
                             ShellRow(item: ShellNavItem(id: ShellScript.searchID, label: "بحث سريع", badge: 0))
@@ -1285,6 +1323,9 @@ struct AppQuickAccessTipRow: View {
 /// this group in its own glass capsule at the top, above the tabs. A button shows only when the
 /// page offers it, and the bell never repeats a tab that is already in the tab bar.
 struct ShellRailButtons: View {
+    /// Drawn by the app's own rail (iPhone Duo open). Everywhere else the buttons hide while that rail
+    /// is up, so a function shows once per screen.
+    var inRail = false
     /// Off where the screen already has its own bell (مجال).
     var bell = true
     @ObservedObject private var shell = ShellModel.shared
@@ -1307,6 +1348,10 @@ struct ShellRailButtons: View {
     }
 
     var body: some View {
+        if !shell.customRail || inRail { buttons }
+    }
+
+    @ViewBuilder private var buttons: some View {
         // The split shell's sidebar already shows search in its own toolbar: never a second magnifier beside it.
         if shell.signedIn && !shell.splitSidebar {
             Button {

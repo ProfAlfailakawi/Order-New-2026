@@ -164,8 +164,10 @@ struct OMenuBar: ToolbarContent {
     @Environment(\.oEnglish) private var en
     var screen: OScreen
     var refresh: () -> Void
+    @ObservedObject private var shell = ShellModel.shared
     var body: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
+        // iPhone Duo open: the app's own rail carries «…», search and alerts, so the bar draws none of them again.
+        if !shell.customRail { ToolbarItemGroup(placement: .primaryAction) {
             Menu {
                 Button { refresh() } label: { Label(en ? "Refresh" : "تحديث", systemImage: "arrow.clockwise") }
                     .keyboardShortcut("r", modifiers: .command)
@@ -175,7 +177,7 @@ struct OMenuBar: ToolbarContent {
             // One capsule in the reference app's order (الجدول): ⋯, then search and alerts.
             ShellRailButtons()
 #endif
-        }
+        } }
     }
 }
 
