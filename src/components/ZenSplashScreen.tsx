@@ -29,7 +29,7 @@ export const ZenSplashScreen: React.FC<ZenSplashScreenProps> = ({ logo }) => {
 
   return (
     <motion.div
-      role="region" aria-label="مطبخ التراث الكويتي" className="duo-page-dialog fixed inset-0 z-[9999] flex items-center justify-center overflow-hidden bg-cream px-5"
+      role="region" aria-label="مطبخ التراث الكويتي" className="fixed inset-0 z-[9999] flex items-center justify-center overflow-hidden bg-cream px-5"
       initial={{ opacity: 1 }}
       exit={{ opacity: 0, scale: 1.015, transition: { duration: 0.42, ease: "easeInOut" } }}
       dir="rtl"
@@ -38,7 +38,7 @@ export const ZenSplashScreen: React.FC<ZenSplashScreenProps> = ({ logo }) => {
       <motion.div
         className="absolute -top-20 h-64 w-64 rounded-full bg-[#ffd36d]/35 blur-3xl"
         animate={reduce ? { opacity: 0.7 } : { x: [0, 18, 0], y: [0, 12, 0], opacity: [0.55, 0.85, 0.55] }}
-        transition={reduce ? { duration: 0 } : { duration: 3.4, repeat: Infinity, ease: "easeInOut" }}
+        transition={reduce ? { duration: 0 } : { duration: 3.4, repeat: 0, ease: "easeInOut" }}
       />
 
       <motion.div
@@ -57,17 +57,17 @@ export const ZenSplashScreen: React.FC<ZenSplashScreenProps> = ({ logo }) => {
                 style={{ marginLeft: `${(item - 1) * 18}px` }}
                 initial={{ opacity: 0, y: 14, scaleY: 0.6 }}
                 animate={reduce ? { opacity: 0 } : { opacity: [0, 0.75, 0], y: [-2, -24, -42], scaleY: [0.65, 1.2, 0.7] }}
-                transition={reduce ? { duration: 0 } : { duration: 2.4, repeat: Infinity, delay: item * 0.28, ease: "easeOut" }}
+                transition={reduce ? { duration: 0 } : { duration: 2.4, repeat: 0, delay: item * 0.28, ease: "easeOut" }}
               />
             ))}
             <motion.div
               className="absolute inset-0 rounded-[2.4rem] bg-gradient-to-br from-brand via-[#17543d] to-[#d69a23] p-[3px] shadow-[0_24px_70px_rgba(15,61,46,0.22)]"
               // Ambient breathing only. The entrance fade belongs to the parent
-              // card: mixing a scalar `opacity: 1` into a `repeat: Infinity`
+              // card: mixing a scalar `opacity: 1` into a `repeat: 0`
               // transition would restart the fade from 0 on every 2.6s cycle
               // and make the logo flash.
               animate={reduce ? { rotate: 0, scale: 1 } : { rotate: [0, 0.4, 0], scale: [1, 1.025, 1] }}
-              transition={reduce ? { duration: 0 } : { duration: 2.6, repeat: Infinity, ease: "easeInOut" }}
+              transition={reduce ? { duration: 0 } : { duration: 2.6, repeat: 0, ease: "easeInOut" }}
             >
               <div className="flex h-full w-full items-center justify-center rounded-[2.25rem] bg-[#fff8ea] p-3">
                 <img
@@ -112,7 +112,7 @@ export const ZenSplashScreen: React.FC<ZenSplashScreenProps> = ({ logo }) => {
               className="h-full rounded-full bg-gradient-to-l from-brand via-[#d7a642] to-[#ba3f31]"
               initial={reduce ? { x: "0%" } : { x: "110%" }}
               animate={reduce ? { x: "0%" } : { x: "-110%" }}
-              transition={reduce ? { duration: 0 } : { duration: 1.25, repeat: Infinity, ease: "easeInOut" }}
+              transition={reduce ? { duration: 0 } : { duration: 1.25, repeat: 0, ease: "easeInOut" }}
             />
           </motion.div>
 
