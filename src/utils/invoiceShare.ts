@@ -239,6 +239,7 @@ const buildInvoiceHTML = (order: any, products: any[] = []) => {
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8" />
+  <meta name="color-scheme" content="only light" />
   <title>فاتورة ${esc((order as any).invoiceId || (order as any).id || '')}</title>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
   <style>

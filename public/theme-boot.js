@@ -15,6 +15,8 @@
     var dark = p === 'dark' || (p === 'auto' && !!(mq && mq.matches));
     root.setAttribute('data-theme', dark ? 'dark' : 'light');
     root.setAttribute('data-theme-pref', p);
+    // «only»: بلا هذه الكلمة يعيد Safari (Adaptive Dark Mode) تلوين النهاري على جهاز ليلي.
+    root.style.colorScheme = dark ? 'dark' : 'only light';
     // Both tags (light and dark media) carry the chosen colour, so a «نهاري» or «ليلي» choice wins over the device.
     var metas = document.querySelectorAll('meta[name="theme-color"]');
     for (var i = 0; i < metas.length; i++) metas[i].setAttribute('content', dark ? '#0f1813' : '#183326');
