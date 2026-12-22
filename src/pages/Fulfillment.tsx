@@ -4,7 +4,7 @@ import { auth } from '../lib/firebase';
 import { windowsGoogleSignIn } from '../lib/windowsGoogleSignIn';
 import { fulfillmentLabels, nextFulfillmentStage, type FulfillmentStage } from '../lib/orderFulfillment';
 
-type Entry = { id: string; stage: FulfillmentStage };
+type Entry = { id: string; stage: FulfillmentStage; deliverAt?: string };
 export default function Fulfillment() {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
@@ -48,7 +48,7 @@ export default function Fulfillment() {
   return <main dir="rtl" className="min-h-screen bg-stone-50 px-4 py-10 text-stone-900">
     <div className="mx-auto max-w-3xl space-y-5">
       <header className="rounded-3xl bg-emerald-950 p-6 text-white">
-        <a href="/" className="text-sm underline">العودة للمتجر</a>
+        <a href="/" className="inline-flex min-h-11 items-center text-sm underline">العودة للمتجر</a>
         <h1 className="mt-3 text-3xl font-black">متابعة تجهيز الطلبات</h1>
         <p className="mt-2 text-sm text-emerald-100">تحديث مراحل التجهيز والتوصيل للمدير والمطبخ المفعّل.</p>
       </header>
@@ -75,7 +75,7 @@ export default function Fulfillment() {
           const next = nextFulfillmentStage(entry.stage);
           return <article key={entry.id} className="rounded-2xl border bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div><h2 className="font-black">طلب <bdi>{entry.id}</bdi></h2><p className="mt-1 text-sm">{fulfillmentLabels[entry.stage]}</p></div>
+              <div><h2 className="font-black">طلب <bdi>{entry.id}</bdi></h2><p className="mt-1 text-sm">{fulfillmentLabels[entry.stage]}</p>{entry.deliverAt && <p className="mt-1 text-sm font-black">التوصيل: {entry.deliverAt}</p>}</div>
               {next && <button disabled={busy} className="rounded-xl bg-emerald-800 px-4 py-3 font-bold text-white"
                 onClick={() => void run(async () => { await api('advance', { id: entry.id, expected: entry.stage }); await refresh(); })}>
                 تسجيل {fulfillmentLabels[next]}</button>}

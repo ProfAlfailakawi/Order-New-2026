@@ -1,3 +1,5 @@
+import { deliveryTimeText } from './deliverySlots';
+
 export type FulfillmentStage = 'paid' | 'preparing' | 'onTheWay' | 'delivered';
 export const fulfillmentLabels: Record<FulfillmentStage, string> = {
   paid: 'تم الدفع بنجاح', preparing: 'قيد التجهيز', onTheWay: 'جاري التوصيل', delivered: 'تم التوصيل',
@@ -28,8 +30,11 @@ export function canManageFulfillment(claims: Record<string, unknown>): boolean {
     || (claims.email_verified === true && ['volcanokw@gmail.com'].includes(String(claims.email || '').toLowerCase()));
 }
 
-export function fulfillmentQueue(orders: any[], invoices: any[]): { id: string; stage: FulfillmentStage }[] {
-  const result = new Map<string, { id: string; stage: FulfillmentStage }>();
+/** `deliverAt` only when the order has a set delivery time. */
+export type FulfillmentEntry = { id: string; stage: FulfillmentStage; deliverAt?: string };
+
+export function fulfillmentQueue(orders: any[], invoices: any[]): FulfillmentEntry[] {
+  const result = new Map<string, FulfillmentEntry>();
   for (const o of [...invoices, ...orders]) {
     const id = String(o?.id || '');
     const stage = fulfillmentStage(o);
@@ -37,7 +42,7 @@ export function fulfillmentQueue(orders: any[], invoices: any[]): { id: string; 
     const created = typeof date?.seconds === 'number' ? date.seconds * 1000 : Date.parse(String(date || ''));
     const recent = Number.isFinite(created) && created <= Date.now() + 300000 && Date.now() - created < 48 * 3600000;
     if (id && stage && stage !== 'delivered' && (recent || stage === 'preparing' || stage === 'onTheWay'))
-      result.set(id, { id, stage });
+      result.set(id, { id, stage, ...(deliveryTimeText(o) ? { deliverAt: deliveryTimeText(o) } : {}) });
   }
   return [...result.values()];
 }

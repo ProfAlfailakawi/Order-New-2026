@@ -106,6 +106,7 @@ import { Product, OrderItem, Order, Address, Region } from "../types";
 import { MessageWithIcons } from "../components/MessageWithIcons";
 import { enableDiwaniyaImportantPush, isDiwaniyaPushReady, watchDiwaniyaForegroundPush, type DiwaniyaPushState } from "../lib/diwaniyaPush";
 import { restoreCustomerMenuProducts } from "../lib/customerMenuTransport";
+import { deliverySlots } from "../lib/deliverySlots";
 import { robustGetCurrentPosition } from "../utils/geolocation";
 import { useOnlineStatus } from "../hooks/useOnlineStatus";
 import { OfflineModal } from "../components/OfflineModal";
@@ -1847,6 +1848,8 @@ export default function CustomerSite() {
 
   const [customerName, setCustomerName] = useState("");
   const [generalNotes, setGeneralNotes] = useState("");
+  /** "" = as soon as possible. */
+  const [deliverySlot, setDeliverySlot] = useState("");
   const [customerPhone, setCustomerPhone] = useState(() => {
     try { return localStorage.getItem("customer_phone_track") || ""; } catch(e) { return ""; }
   });
@@ -3930,7 +3933,8 @@ export default function CustomerSite() {
       const processReorder = async () => {
         try {
           const orderRes = await fetch(
-            `/api/track-orders?order_id=${reorderId}`,
+            `/api/track-orders?order_id=${encodeURIComponent(reorderId)}`,
+            { headers: customerPhone ? { "X-Viewer-Phone": normalizeDigits(customerPhone) } : {} },
           );
           if (orderRes.ok) {
             const data = await orderRes.json();
@@ -4588,6 +4592,7 @@ export default function CustomerSite() {
     const orderData: any = {
       customerName,
       customerPhone,
+      ...(deliverySlot ? { deliverySlot } : {}),
       // Structured fields stay as-is; `full` is the same address as one line
       // for anything that only understands a free-text address.
       address: { ...address, full: buildKuwaitAddressText(address) },
@@ -4696,6 +4701,7 @@ export default function CustomerSite() {
         setFormError(
           errData?.error || "ما قدرنا ندز الطلب. جرّب مرة ثانية.",
         );
+        if (errData?.code === "DELIVERY_TIME") setDeliverySlot("");
         setIsSubmitting(false);
         return;
       }
@@ -4807,6 +4813,7 @@ export default function CustomerSite() {
       setCart([]);
       setIsCheckout(false);
       setAddress(INITIAL_ADDRESS);
+      setDeliverySlot("");
 
       const p = customerPhone || (orderData as any).customerPhone;
 
@@ -5356,7 +5363,7 @@ export default function CustomerSite() {
                        <p className="text-sm font-black text-brand leading-tight flex items-center gap-1.5">
                          {squadInfo.name}
                        </p>
-                       <p className="mt-1 text-xs font-extrabold text-amber-700/85 leading-tight">
+                       <p className="mt-1 text-xs font-extrabold text-amber-800 leading-tight">
                          {getSquadTier(getAnyPoints(squadInfo))?.name ? `${getSquadTier(getAnyPoints(squadInfo))?.name} + ` : ""}رصيدك {getAnyPoints(squadInfo)} نقطة
                        </p>
                     </div>
@@ -6870,6 +6877,8 @@ export default function CustomerSite() {
               setIsLocked={setIsLocked}
               generalNotes={generalNotes}
               setGeneralNotes={setGeneralNotes}
+              deliverySlot={deliverySlot}
+              setDeliverySlot={setDeliverySlot}
               formError={formError}
               setFormError={setFormError}
               promoCodeInput={promoCodeInput}
@@ -8539,6 +8548,8 @@ function CheckoutOverlay({
   customerPoints,
   generalNotes,
   setGeneralNotes,
+  deliverySlot,
+  setDeliverySlot,
   address,
   regions,
   onRegionChange,
@@ -8592,6 +8603,10 @@ function CheckoutOverlay({
   const storeAvailability = useMemo(
     () => checkStoreStatus(settings?.storeStatus, new Date(storeClock)),
     [settings?.storeStatus, storeClock],
+  );
+  const slots = useMemo(
+    () => (step === "delivery" ? deliverySlots(settings?.storeStatus, storeClock) : []),
+    [step, settings?.storeStatus, storeClock],
   );
   const lastOrderItemsCount = Array.isArray(lastOrderInfo?.items) ? lastOrderInfo.items.length : 0;
   const lastOrderTotal = Number(lastOrderInfo?.total || lastOrderInfo?.amount || 0);
@@ -9374,6 +9389,34 @@ function CheckoutOverlay({
                           نقطة
                         </span>
                       )}
+                    </div>
+                  )}
+
+                  {slots.length > 0 && (
+                    <div className="space-y-1.5">
+                      <label htmlFor="delivery-slot" className="text-xs sm:text-sm font-bold text-stone-500 px-1 mb-1 block">
+                        وقت التوصيل
+                      </label>
+                      <select
+                        id="delivery-slot"
+                        value={deliverySlot}
+                        onChange={(e) => setDeliverySlot(e.target.value)}
+                        className="w-full px-3 py-3 sm:px-4 sm:py-4 bg-white border border-stone-100 rounded-xl focus:border-accent outline-none transition-all text-brand font-bold text-sm sm:text-base"
+                      >
+                        <option value="">بأسرع وقت</option>
+                        {(["today", "tomorrow"] as const).map((day) => {
+                          const ofDay = slots.filter((slot) => slot.day === day);
+                          return ofDay.length > 0 ? (
+                            <optgroup key={day} label={day === "today" ? "اليوم" : "باچر"}>
+                              {ofDay.map((slot) => (
+                                <option key={slot.value} value={slot.value}>
+                                  {day === "today" ? "اليوم" : "باچر"} {slot.label}
+                                </option>
+                              ))}
+                            </optgroup>
+                          ) : null;
+                        })}
+                      </select>
                     </div>
                   )}
 

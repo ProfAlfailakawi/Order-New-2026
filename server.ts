@@ -66,6 +66,8 @@ import { createOrderLiveFcmSender, orderFcmRegistrationIsRevoked, orderFcmTokenM
 import { OAuth2Client } from "google-auth-library";
 import { orderLiveState, orderReference } from "./src/native/orderStatus";
 import { shouldRejectPaymentAmount, PAYMENT_AMOUNT_MISMATCH_MESSAGE } from "./src/lib/paymentAmountCheck";
+import { TrackLookupBudget, limitTrackedOrder } from "./src/lib/trackPrivacy";
+import { readDeliverySlot } from "./src/lib/deliverySlots";
 import { packCustomerMenuProducts } from "./src/lib/customerMenuTransport.ts";
 import { calculateItemTotalWithAddons, normalizeAddons } from "./src/utils/priceCalculation";
 import {
@@ -2486,6 +2488,7 @@ const orderLiveTriggerOnly = orderLiveTriggerAuth({
   refused: (req, res, status) => orderLiveEventsLimiter(req, res, () => res.status(status).end()),
 });
 const orderLiveStateLimiter = orderLiveLimiter();
+const trackLookups = new TrackLookupBudget();
 const orderWidgetLimiter = orderLiveLimiter();
 /** Reads per key: far above what the system lets a widget ask for. */
 const orderWidgetReads = new WindowBudget(60);
@@ -2875,6 +2878,15 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
         .status(400)
         .json({ error: "Phone number or Order ID required" });
     }
+    // The page asks about the same order every few seconds; only a new number or order counts.
+    if (!trackLookups.allows(orderLiveCaller(req), `${phone ? cleanPhone(phone) : ""}|${String(order_id || "").trim().toUpperCase()}`)) {
+      res.set("Retry-After", String(LIVE_ACTIVITY_WINDOW_MS / 1000));
+      return res.status(429).json({ error: "محاولات كثيرة، جرّب بعد شوي" });
+    }
+    // Whose order it is: the searched phone, or the phone the split page sends along.
+    const viewerPhones = [phone, req.headers["x-viewer-phone"]]
+      .map((value) => cleanPhone(String(value || "")))
+      .filter((value) => value.length === 8);
 
     try {
       const cleanQueryPhone = phone ? cleanPhone(phone) : null;
@@ -2955,6 +2967,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
       );
 
       // Filter function
+      const openedByOwner = new Set<any>();
       const filterFn = (item: any) => {
         if (!item || item?.isDeleted === true || item?.deleted === true) return false;
 
@@ -2984,6 +2997,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
             match = item.splitParticipants.some((p: any) => cleanPhone(p.phone) === cleanQueryPhone);
           }
         }
+        if (match) openedByOwner.add(item);
         if (!match && order_id) {
           let qid = String(order_id).trim().toUpperCase();
           
@@ -3016,6 +3030,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
             const base = qid.split("-S-")[0];
             match = !!base && !!itemId && itemId === base;
           }
+          if (match && orderOwnerPhones(item, cleanPhone).some((owner) => viewerPhones.includes(owner))) openedByOwner.add(item);
         }
         return match;
       };
@@ -3213,7 +3228,10 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
         await updateAppData({ orders: mergedOrders, customers: customers });
       }
 
-      return await sendCompressedReadOnlyJson(req, res, populatedOrders);
+      // Same order as finalOrders, one for one.
+      const visibleOrders = populatedOrders.map((order: any, index: number) =>
+        openedByOwner.has(finalOrders[index]) ? order : limitTrackedOrder(order, order_id));
+      return await sendCompressedReadOnlyJson(req, res, visibleOrders);
     } catch (error) {
       console.error("Error tracking orders:", error);
       res.status(500).json({ error: "Failed to fetch orders" });
@@ -5233,6 +5251,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
       squadTier,
       qatiaType,
       splitOrigin,
+      deliverySlot,
     } = req.body;
 
     console.log(
@@ -5259,6 +5278,11 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
     const settingsRef = await getAppData();
     const dbSettings = settingsRef.settings || {};
     const dbZones = settingsRef.zones || [];
+
+    const askedFor = readDeliverySlot(deliverySlot, getConfiguredStoreStatus(settingsRef));
+    if (askedFor === "unavailable") {
+      return res.status(400).json({ code: "DELIVERY_TIME", error: "وقت التوصيل اللي اخترته ما عاد متاح، اختار وقت ثاني." });
+    }
 
     // Resolve delivery fee from server side zones or settings
     let trustedDeliveryFee = 0;
@@ -5383,6 +5407,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
       createdAt: new Date().toISOString(),
       source: "customer_website",
       generalNotes: generalNotes || "",
+      ...(askedFor || {}),
     };
 
     if (isReviewOrder) {

@@ -13,7 +13,9 @@ import './dock-motion.css';
 import './refresh-2026.css';
 import './apple-pass.css';
 import './design/signature.css';
+import './design/night.css'; // ليل مكتمل: آخر طبقة
 import {installAppUpdate} from './lib/app-update';
+import {installAppNotice} from './lib/appNotice';
 import {installThemePref} from './lib/themePref';
 import {installReveal} from './lib/reveal';
 import {installDuoBook} from './lib/duoBook';
@@ -72,6 +74,7 @@ watchForPlatformUpdating();
 // التحديث الذاتي الصامت: بصمة الإصدار، منارتها، ثم التحديث والتصعيد عند اللزوم.
 installAppUpdate();
 installThemePref();
+installAppNotice();
 installReveal();
 installDuoBook();
 
