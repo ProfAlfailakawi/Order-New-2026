@@ -26,6 +26,7 @@ import {
   answerOrderSupport,
   suggestUpsell,
 } from "./src/lib/aiOrderService.ts";
+import { PAYMENT_RETURN_HEAD, PAYMENT_RETURN_KICKER, PAYMENT_RETURN_SADU, PAYMENT_RETURN_SHELL, PAYMENT_RETURN_WAITING } from "./src/lib/paymentReturnLook";
 import { canManageFulfillment, fulfillmentQueue, fulfillmentStage, nextFulfillmentStage, type FulfillmentStage } from "./src/lib/orderFulfillment";
 import { checkStoreStatus, getConfiguredStoreStatus } from "./src/lib/storeAvailability";
 import { verifyUPaymentsPayment, cleanGatewayId, type PaymentVerdict } from "./src/lib/upaymentsVerify";
@@ -6797,38 +6798,23 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
             <!DOCTYPE html>
             <html dir="rtl" lang="ar">
             <head>
-                <meta charset="utf-8">
-                <meta name="viewport" content="width=device-width, initial-scale=1">
+                ${PAYMENT_RETURN_HEAD}
                 <title>حالة الدفع</title>
-                <style>
-                    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #fafaf9; display:flex; align-items:center; justify-content:center; height:100vh; margin:0; }
-                    .card { background: white; padding: 2rem; border-radius: 1rem; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); text-align: center; max-width: 90%; width: 400px; }
-                    .icon { font-size: 4rem; margin-bottom: 1rem; }
-                    .success { color: #16a34a; }
-                    .error { color: #dc2626; }
-                    h1 { margin: 0 0 0.5rem 0; font-size: 1.5rem; color: #1c1917; }
-                    p { color: #78716c; margin-bottom: 1.5rem; }
-                    .btn { display: inline-block; background: #e0ac69; color: white; text-decoration: none; padding: 0.75rem 1.5rem; border-radius: 0.5rem; font-weight: 500; transition: background 0.2s; border: none; cursor: pointer; width: 100%; box-sizing: border-box; }
-                    .btn:hover { background: #c89552; }
-                    .spinner { border: 3px solid #f3f3f3; border-top: 3px solid #e0ac69; border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; margin: 0 auto; }
-                    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-                </style>
             </head>
             <body>
-                <div class="card">
-                    <div id="loading">
-                        <div class="spinner"></div>
-                        <p style="margin-top: 1rem;">جاري تحديث حالة الدفع...</p>
-                    </div>
+                <div class="room"><main class="card">
+                    ${PAYMENT_RETURN_KICKER}
+                    <div id="loading" role="status">${PAYMENT_RETURN_WAITING}</div>
                     <div id="content" style="display: none;">
                         <div class="icon ${isExplicitFailure ? "error" : "success"}">
                             ${isExplicitFailure ? "✖" : "✔"}
                         </div>
                         <h1>${isExplicitFailure ? "فشلت عملية الدفع" : "تم الدفع بنجاح"}</h1>
-                        <p>${isExplicitFailure ? "نعتذر، لم نتمكن من إتمام عملية الدفع." : "شكراً لك، تم تأكيد طلبك بنجاح."}</p>
+                        <p class="lead">${isExplicitFailure ? "نعتذر، لم نتمكن من إتمام عملية الدفع." : "شكراً لك، تم تأكيد طلبك بنجاح."}</p>
                         <a href="${trackUrl}" class="btn" onclick="closePopupAndRedirect(event)">العودة إلى الموقع</a>
                     </div>
-                </div>
+                </main></div>
+                ${PAYMENT_RETURN_SADU}
                 <script>
                     try {
                         localStorage.setItem("track_order_id", "${baseOrderId}");
@@ -6886,7 +6872,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
             ).replace(/[^A-Za-z0-9_-]/g, "");
           trackFallback += `?order_id=${cleanId}`;
           res.type("html")
-            .send(`<html><head><title>Redirecting...</title></head><body><script>
+            .send(`${PAYMENT_RETURN_SHELL}<script>
                   try {
                       localStorage.setItem("track_order_id", "${cleanId}");
                       localStorage.setItem("track_status", "failed");
@@ -6897,7 +6883,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
           res
             .type("html")
             .send(
-              `<html><head><title>Redirecting...</title></head><body><script>window.location.href="${trackFallback}";</script></body></html>`,
+              `${PAYMENT_RETURN_SHELL}<script>window.location.href="${trackFallback}";</script></body></html>`,
             );
         }
       }
