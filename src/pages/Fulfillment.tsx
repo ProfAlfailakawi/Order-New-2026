@@ -4,7 +4,7 @@ import { auth } from '../lib/firebase';
 import { windowsGoogleSignIn } from '../lib/windowsGoogleSignIn';
 import { fulfillmentLabels, nextFulfillmentStage, type FulfillmentStage } from '../lib/orderFulfillment';
 
-type Entry = { id: string; stage: FulfillmentStage };
+type Entry = { id: string; stage: FulfillmentStage; deliverAt?: string };
 export default function Fulfillment() {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
@@ -75,7 +75,7 @@ export default function Fulfillment() {
           const next = nextFulfillmentStage(entry.stage);
           return <article key={entry.id} className="rounded-2xl border bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div><h2 className="font-black">طلب <bdi>{entry.id}</bdi></h2><p className="mt-1 text-sm">{fulfillmentLabels[entry.stage]}</p></div>
+              <div><h2 className="font-black">طلب <bdi>{entry.id}</bdi></h2><p className="mt-1 text-sm">{fulfillmentLabels[entry.stage]}</p>{entry.deliverAt && <p className="mt-1 text-sm font-black">التوصيل: {entry.deliverAt}</p>}</div>
               {next && <button disabled={busy} className="rounded-xl bg-emerald-800 px-4 py-3 font-bold text-white"
                 onClick={() => void run(async () => { await api('advance', { id: entry.id, expected: entry.stage }); await refresh(); })}>
                 تسجيل {fulfillmentLabels[next]}</button>}

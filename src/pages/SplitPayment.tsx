@@ -56,6 +56,19 @@ const isDiwaniyaQatyaOrder = (order: any): boolean => {
   );
 };
 
+/** The phone this device joined or paid with, sent so the page can show its own share. Others see names and amounts only. */
+const viewerPhoneHeaders = (orderId: string): Record<string, string> => {
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get("phone");
+    const phone = normalizeDigits(
+      fromUrl || localStorage.getItem(`roulette_phone_${orderId}`) || localStorage.getItem("split_phone") || localStorage.getItem("customer_phone_track") || "",
+    ).replace(/[^0-9]/g, "").slice(-8);
+    return phone.length === 8 ? { "X-Viewer-Phone": phone } : {};
+  } catch {
+    return {};
+  }
+};
+
 const formatToDisplayOrderId = (orderId: string | undefined | null) => {
   const clean = String(orderId || "").trim().toUpperCase();
   if (!clean) return "ORD-0000";
@@ -285,7 +298,7 @@ export default function SplitPayment() {
 
     const poll = async (first: boolean) => {
       try {
-        const res = await fetch(`/api/track-orders?order_id=${encodeURIComponent(searchId)}`, { cache: "no-store" });
+        const res = await fetch(`/api/track-orders?order_id=${encodeURIComponent(searchId)}`, { cache: "no-store", headers: viewerPhoneHeaders(searchId) });
         if (!cancelled && res.ok) {
           const data = await res.json();
           if (Array.isArray(data) && data.length > 0) applyOrder(data[0]);
@@ -381,6 +394,7 @@ export default function SplitPayment() {
     try {
       const res = await fetch(
         `/api/track-orders?order_id=${encodeURIComponent(id)}`,
+        { headers: viewerPhoneHeaders(id) },
       );
       if (res.ok) {
         const data = await res.json();
@@ -657,7 +671,7 @@ export default function SplitPayment() {
             {order.address.street}, م {order.address.building}
           </div>
         )}
-        {typeof order.address === "string" && (
+        {typeof order.address === "string" && order.address && (
           <div className="text-xs text-stone-500 bg-stone-100 px-3 py-1 mt-2 rounded-full font-bold">
             <MapPin className="w-3 h-3 inline -mt-0.5 me-1" strokeWidth={1.6} aria-hidden="true" />{order.address}
           </div>

@@ -29,6 +29,7 @@ import { Link, useSearchParams, useNavigate } from "react-router-dom";
 import { cn, normalizePhone, normalizeDigits, formatKuwaitiDate } from "../utils";
 import { redirectToPayment } from "../utils/redirect";
 import { isNativeApp } from "../lib/nativeShell";
+import { deliveryTimeText } from "../lib/deliverySlots";
 import { guardedSitePath, openOrderTab, publishOrderNav, safeOrderId, trackedOrderPath } from "../native/orderNav";
 import { orderStatusView, liveStage } from "../native/orderStatus";
 import { useTrackNativeBridge } from "../native/OrderNativeBridge";
@@ -46,7 +47,12 @@ interface TrackedOrder {
   createdAt: string;
   items?: any[];
   address?: any;
+  /** The server answers with the order's progress only, until its phone number is given. */
+  limitedView?: boolean;
 }
+
+/** A dish list is needed to order again; without the phone some orders come without one. */
+const hasDishes = (order: any) => Array.isArray(order?.items) && order.items.length > 0;
 
 // Membership progress bar: draws in once (scaleX from the inline-start edge) when it first scrolls into view.
 const TrackProgressBar = ({ progress }: { progress: number }) => {
@@ -788,6 +794,7 @@ export default function OrderPage() {
     : null;
   const trackedCustomerName = getFirstName(orders[0]?.customerName);
 
+  const phoneInputRef = useRef<HTMLInputElement>(null);
   const [processingPayment, setProcessingPayment] = useState(false);
   const [newPaymentLink, setNewPaymentLink] = useState("");
   useEffect(() => {
@@ -1207,6 +1214,7 @@ export default function OrderPage() {
                 <Phone className="w-5 h-5" />
               </div>
               <input
+                ref={phoneInputRef}
                 type="tel"
                 inputMode="numeric"
                 aria-label="رقم الهاتف"
@@ -1737,7 +1745,8 @@ export default function OrderPage() {
                             statusInfo.text.includes("مكتمل")) &&
                             !statusInfo.text.includes("فشل") &&
                             !statusInfo.text.includes("بانتظار") &&
-                            !statusInfo.text.includes("قيد تجميع") && (
+                            !statusInfo.text.includes("قيد تجميع") &&
+                            hasDishes(order) && (
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -1769,7 +1778,7 @@ export default function OrderPage() {
 
                     <div className="space-y-3 sm:space-y-4 border-t border-stone-50 pt-4 sm:pt-6">
                       <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
+                        <div className={cn("flex items-center gap-3", order.limitedView && order.total === undefined && "invisible")}>
                           <div
                             className={cn(
                               "w-10 h-10 rounded-xl flex items-center justify-center",
@@ -1851,7 +1860,8 @@ export default function OrderPage() {
                           ) &&
                           !getStatusDisplay(selectedOrder).text.includes(
                             "قيد تجميع",
-                          ) && (
+                          ) &&
+                          hasDishes(selectedOrder) && (
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
@@ -2222,8 +2232,34 @@ export default function OrderPage() {
                       {getStatusDisplay(selectedOrder).icon}
                       <span>{getStatusDisplay(selectedOrder).text}</span>
                     </div>
+                    {deliveryTimeText(selectedOrder) && (
+                      <div className="text-xs font-bold text-stone-500 border-b border-dashed border-stone-100 pb-2 flex items-center gap-2">
+                        <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span>وقت التوصيل: {deliveryTimeText(selectedOrder)}</span>
+                      </div>
+                    )}
+
+                    {selectedOrder.limitedView && (
+                      <div className="space-y-4">
+                        <div className="bg-cream border border-cream-edge p-4 rounded-2xl text-brass-ink text-sm flex gap-3">
+                          <Phone className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+                          <p>هذي حالة الطلب. لباقي التفاصيل اكتب رقم التلفون المسجل على الطلب.</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedOrder(null);
+                            window.setTimeout(() => phoneInputRef.current?.focus(), 350);
+                          }}
+                          className="track-v14-secondary-action block w-full text-center p-4 rounded-2xl bg-stone-100 text-stone-600 font-bold text-[13px] hover:bg-stone-200 transition-all outline-none"
+                        >
+                          اكتب رقم التلفون
+                        </button>
+                      </div>
+                    )}
 
                     {/* Items List */}
+                    {(!selectedOrder.limitedView || hasDishes(selectedOrder)) && (
                     <div className="space-y-4">
                       
                       <h4 className="text-xs font-extrabold text-stone-500 px-2 border-b border-dashed border-stone-100 pb-2">
@@ -2323,6 +2359,7 @@ export default function OrderPage() {
                         </motion.div>
                       )}
                     </div>
+                    )}
 
                     {/* Notes Section */}
                     {(selectedOrder as any).notes ||
@@ -2342,7 +2379,7 @@ export default function OrderPage() {
                     ) : null}
 
                     {/* Address Details */}
-                    {selectedOrder.address && (
+                    {selectedOrder.address && !selectedOrder.limitedView && (
                       <div className="space-y-4">
                         <h4 className="text-xs font-extrabold text-stone-500 px-2">
                           معلومات العميل والتوصيل
@@ -2396,6 +2433,7 @@ export default function OrderPage() {
                     )}
                   </div>
 
+                  {(!selectedOrder.limitedView || selectedOrder.total !== undefined) && (
                   <div className="track-v15-total-panel track-wow-total-panel p-8 bg-stone-50/50 border-t border-stone-100 flex flex-col gap-4">
                     {selectedOrder.deliveryFee !== undefined && (
                       <div className="flex items-center justify-between text-sm">
@@ -2429,6 +2467,7 @@ export default function OrderPage() {
                       </span>
                     </div>
                   </div>
+                  )}
                 </motion.div>
               </div>
                 )}

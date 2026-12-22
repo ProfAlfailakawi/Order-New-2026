@@ -110,6 +110,7 @@ vi.mock('firebase-admin/firestore', () => ({
   }),
 }));
 
+const ids = (body: any) => body.map((o: any) => o.id);
 const names = (body: any) => (Array.isArray(body) ? body.map((o: any) => o.customerName || o.name) : body);
 
 describe('Review 2026-10-28 regressions', () => {
@@ -129,16 +130,43 @@ describe('Review 2026-10-28 regressions', () => {
 
     it('still finds an order by its full id, its last 4 characters and the phone', async () => {
       const byId = await request(app).get('/api/track-orders').query({ order_id: 'ORD-1700000000000-AB12' });
-      expect(names(byId.body)).toEqual(['Alice']);
+      expect(ids(byId.body)).toEqual(['ORD-1700000000000-AB12']);
 
       const byLast4 = await request(app).get('/api/track-orders').query({ order_id: 'cd34' });
-      expect(names(byLast4.body)).toEqual(['Bob']);
+      expect(ids(byLast4.body)).toEqual(['ORD-1700000000001-CD34']);
 
       const byPhone = await request(app).get('/api/track-orders').query({ phone: '99887766' });
       expect(names(byPhone.body)).toEqual(['Alice']);
 
       const invoice = await request(app).get('/api/track-orders').query({ order_id: 'INV-1001' });
-      expect(names(invoice.body)).toEqual(['Carol']);
+      expect(ids(invoice.body)).toEqual(['INV-1001']);
+    });
+
+    it('shows the whole order only to the phone it belongs to', async () => {
+      const get = (query: any, phone?: string) => {
+        const call = request(app).get('/api/track-orders').query(query);
+        return phone ? call.set('X-Viewer-Phone', phone) : call;
+      };
+      const stranger = (await get({ order_id: 'INV-1001' })).body[0];
+      expect(stranger).toMatchObject({ id: 'INV-1001', status: 'تم الدفع', limitedView: true });
+      expect(JSON.stringify(stranger)).not.toMatch(/Carol|الرميثية/);
+
+      const other = (await get({ order_id: 'cd34' }, '99887766')).body[0];
+      expect(other.limitedView).toBe(true);
+      expect(JSON.stringify(other)).not.toMatch(/55667788|حولي|"street"/);
+
+      const owner = (await get({ order_id: 'cd34' }, '55667788')).body[0];
+      expect(owner).toMatchObject({ customerName: 'Bob', customerPhone: '55667788', address: { region: 'حولي', street: '5' } });
+      expect(owner.limitedView).toBeUndefined();
+
+      const byPhone = (await get({ phone: '55667788' })).body[0];
+      expect(byPhone).toMatchObject({ customerName: 'Bob', address: { building: '6' } });
+      expect(byPhone.limitedView).toBeUndefined();
+
+      // No phone on the order: a missing or odd header never counts as its owner.
+      for (const phone of [undefined, 'x', '00000000']) {
+        expect((await get({ order_id: 'ORD-1700000000002-EF56' }, phone)).body[0].limitedView).toBe(true);
+      }
     });
   });
 

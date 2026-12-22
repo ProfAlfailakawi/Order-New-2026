@@ -73,16 +73,18 @@ const parseMinutes = (value: any, fallback: string): number => {
   return Math.max(0, Math.min(23, hours)) * 60 + Math.max(0, Math.min(59, minutes));
 };
 
+const kuwaitClock = new Intl.DateTimeFormat("en-GB-u-ca-gregory-nu-latn", {
+  timeZone: STORE_TIME_ZONE,
+  weekday: "long",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
 const getKuwaitClock = (nowInput: Date | number | string = new Date()) => {
   const date = nowInput instanceof Date ? nowInput : new Date(nowInput);
   const safeDate = Number.isNaN(date.getTime()) ? new Date() : date;
-  const parts = new Intl.DateTimeFormat("en-GB-u-ca-gregory-nu-latn", {
-    timeZone: STORE_TIME_ZONE,
-    weekday: "long",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(safeDate);
+  const parts = kuwaitClock.formatToParts(safeDate);
 
   const weekday = String(parts.find((part) => part.type === "weekday")?.value || "sunday").toLowerCase();
   const hour = Number(parts.find((part) => part.type === "hour")?.value || 0);
