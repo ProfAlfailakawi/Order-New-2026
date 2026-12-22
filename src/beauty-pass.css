@@ -342,3 +342,8 @@ html body .roulette-status-strip.roulette-v14-status-strip > span {
   text-overflow: ellipsis;
   font-size: 13px;
 }
+
+/* اسم المطعم في رأس القائمة كان يُبتر «الكويتـ…» دون عرض 390: يصغر الخط بقدر المساحة فيظهر الاسم كاملًا. */
+@media (max-width: 389px) {
+  html body h1.text-xl.text-brand { font-size: min(16px, calc((100vw - 204px) * .085)) !important; }
+}
