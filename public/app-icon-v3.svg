@@ -1,9 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <rect width="1024" height="1024" rx="200" fill="#fdfcf0" />
-  <!-- Red Star (8 points) -->
-  <path d="M512 120 L 610 350 L 820 350 L 640 480 L 720 720 L 512 580 L 304 720 L 384 480 L 204 350 L 414 350 Z" fill="#dc2626" />
-  <!-- Green Diamond -->
-  <path d="M512 280 L 780 512 L 512 744 L 244 512 Z" fill="#065f46" />
-  <!-- Yellow Diamond -->
-  <path d="M512 380 L 650 512 L 512 644 L 374 512 Z" fill="#fbbf24" />
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="200" fill="#fff5e0"/><g transform="translate(512 512)scale(0.76)translate(-389 -486)"><path d="M189 11.5L389.5 165L389 200L189 345Z" fill="#d60e2a"/><path d="M588 11.5L388.5 165L389 200L588 345Z" fill="#d60e2a"/><path d="M189 958.5L394 806L389 770L189 630Z" fill="#d60e2a"/><path d="M588 958.5L394 806L389 770L588 630Z" fill="#d60e2a"/><path d="M24 213L189 335L189 400L24 480Z" fill="#d60e2a"/><path d="M753 213L588 335L588 400L753 480Z" fill="#d60e2a"/><path d="M24 763L189 642L189 580L24 492Z" fill="#d60e2a"/><path d="M753 763L588 642L588 580L753 492Z" fill="#d60e2a"/><path d="M4 486L389 164.5L774 486L394 807Z" fill="#244f2b"/><path d="M195.500 486L389 319L583 486L391 651Z" fill="#f8ce5b"/></g></svg>
