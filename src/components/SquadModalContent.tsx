@@ -1399,7 +1399,7 @@ export const SquadModalContent: React.FC<SquadModalContentProps> = ({
                     <span className="block mb-1 leading-none" aria-hidden="true">{tab.icon}</span>
                     <span className="whitespace-pre-line block max-w-full leading-[1.15]">{tab.label}</span>
                     {tab.badge > 0 && (
-                      <span className="absolute -top-1 -left-1 min-w-4 h-4 px-0.5 rounded-full bg-amber-500 text-white text-xs flex items-center justify-center">
+                      <span className="absolute -top-1 -left-1 min-w-4 h-4 px-0.5 rounded-full bg-amber-700 text-white text-xs flex items-center justify-center">
                         {formatEnglishNumber(tab.badge)}
                       </span>
                     )}

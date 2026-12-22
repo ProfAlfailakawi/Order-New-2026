@@ -5363,7 +5363,7 @@ export default function CustomerSite() {
                        <p className="text-sm font-black text-brand leading-tight flex items-center gap-1.5">
                          {squadInfo.name}
                        </p>
-                       <p className="mt-1 text-xs font-extrabold text-amber-700/85 leading-tight">
+                       <p className="mt-1 text-xs font-extrabold text-amber-800 leading-tight">
                          {getSquadTier(getAnyPoints(squadInfo))?.name ? `${getSquadTier(getAnyPoints(squadInfo))?.name} + ` : ""}رصيدك {getAnyPoints(squadInfo)} نقطة
                        </p>
                     </div>

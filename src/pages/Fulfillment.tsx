@@ -48,7 +48,7 @@ export default function Fulfillment() {
   return <main dir="rtl" className="min-h-screen bg-stone-50 px-4 py-10 text-stone-900">
     <div className="mx-auto max-w-3xl space-y-5">
       <header className="rounded-3xl bg-emerald-950 p-6 text-white">
-        <a href="/" className="text-sm underline">العودة للمتجر</a>
+        <a href="/" className="inline-flex min-h-11 items-center text-sm underline">العودة للمتجر</a>
         <h1 className="mt-3 text-3xl font-black">متابعة تجهيز الطلبات</h1>
         <p className="mt-2 text-sm text-emerald-100">تحديث مراحل التجهيز والتوصيل للمدير والمطبخ المفعّل.</p>
       </header>

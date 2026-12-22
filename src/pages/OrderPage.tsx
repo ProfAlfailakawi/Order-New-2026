@@ -1208,7 +1208,18 @@ export default function OrderPage() {
             </p>
           </div>
 
-          <form onSubmit={handleSearch} className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              // الزر دايمًا واضح؛ لو الرقم ناقص نودّيه للخانة بدل زر باهت كأنه مقفل.
+              if (phone.length < 8 && searchOrderIdInput.length < 3) {
+                e.preventDefault();
+                phoneInputRef.current?.focus();
+                return;
+              }
+              handleSearch(e);
+            }}
+            className="space-y-4"
+          >
             <div className="relative group">
               <div className="absolute right-6 top-1/2 -translate-y-1/2 text-stone-500 group-focus-within:text-accent transition-colors">
                 <Phone className="w-5 h-5" />
@@ -1244,9 +1255,7 @@ export default function OrderPage() {
 
             <button
               type="submit"
-              disabled={
-                loading || (phone.length < 8 && searchOrderIdInput.length < 3)
-              }
+              disabled={loading}
               className="mt-4 w-full py-5 bg-brand text-white rounded-[24px] font-extrabold shadow-xl shadow-brand/20 hover:scale-[0.98] active:scale-95 transition-all disabled:opacity-60 disabled:hover:scale-100 flex items-center justify-center gap-3"
             >
               {loading ? (
@@ -2206,7 +2215,7 @@ export default function OrderPage() {
                     className="absolute top-0 left-0 right-0 h-3"
                     style={{
                       background:
-                        "linear-gradient(-45deg, transparent 33.33%, #fff 33.33%, #fff 66.66%, transparent 66.66%), linear-gradient(45deg, transparent 33.33%, #fff 33.33%, #fff 66.66%, transparent 66.66%)",
+                        "linear-gradient(-45deg, transparent 33.33%, var(--receipt-edge, #fff) 33.33%, var(--receipt-edge, #fff) 66.66%, transparent 66.66%), linear-gradient(45deg, transparent 33.33%, var(--receipt-edge, #fff) 33.33%, var(--receipt-edge, #fff) 66.66%, transparent 66.66%)",
                       backgroundSize: "12px 24px",
                     }}
                   />

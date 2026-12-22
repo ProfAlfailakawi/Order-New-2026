@@ -1,0 +1,85 @@
+/* ليل مكتمل: سطوح نهارية بقيت فاتحة تحت النص الليلي (تفاصيل الطلب، خطوات الإتمام، بطاقات الديوانية، شارات الحالة).
+   ألوان DESIGN.md الليلية نفسها، بلا لون جديد ولا تغيير في النهار أو القياسات. بطاقة الترحيب الأولى (zen-splash-card) تبقى مضيئة كما هي. للشاشة فقط؛ الطباعة تبقى نهارية. آخر طبقة. */
+@media screen {
+  /* ---- سطوح مرتفعة ---- */
+  html[data-theme="dark"] body :is(.bg-white\/60, .bg-white\/70:not(.zen-splash-card *), .bg-white\/75, .bg-white\/85, .bg-white\/95, .bg-cream\/98,
+    .bg-\[\#fafaf6\], .bg-\[\#fafaf7\], .bg-\[\#fdfbf7\], .bg-\[\#fffaf0\], .bg-\[\#f5f5f7\], .bg-\[\#fbf9f4\]) { background-color: #18241c !important; }
+  html[data-theme="dark"] body :is(.bg-stone-50\/30, .bg-stone-50\/40, .bg-stone-50\/50, .bg-stone-50\/70, .bg-stone-50\/75) { background-color: #0f1813 !important; }
+  html[data-theme="dark"] body :is(.bg-slate-50, .bg-slate-100, .bg-stone-100\/55, .bg-stone-200\/80, .bg-yellow-50, .bg-yellow-100,
+    .bg-amber-50\/20, .bg-amber-50\/25, .bg-amber-50\/45, .bg-amber-50\/70, .bg-amber-50\/75, .bg-\[\#fff1e5\], .bg-\[\#f4eeb8\]) { background-color: #223328 !important; }
+
+  /* ---- شارات الحالة: لون الحالة خفيف تحت نص مضيء ---- */
+  html[data-theme="dark"] body :is(.bg-green-50, .bg-green-100, .bg-emerald-50, .bg-emerald-50\/75) { background-color: rgba(127, 211, 168, .14) !important; }
+  html[data-theme="dark"] body :is(.bg-red-50, .bg-red-50\/70, .bg-red-50\/80, .bg-rose-50) { background-color: rgba(240, 149, 143, .14) !important; }
+  html[data-theme="dark"] body :is(.bg-sky-50, .bg-blue-100\/40) { background-color: rgba(143, 192, 224, .14) !important; }
+  html[data-theme="dark"] body :is(.text-green-500, .text-green-600, .text-green-700, .text-green-800, .text-emerald-600, .text-emerald-700, .text-emerald-800) { color: #7fd3a8 !important; }
+  html[data-theme="dark"] body :is(.text-red-500, .text-red-600, .text-red-700, .text-red-800, .text-red-900, .text-red-900\/70, .text-rose-500, .text-rose-600, .text-rose-700, .text-\[\#ab2b2c\]) { color: #f0958f !important; }
+  html[data-theme="dark"] body :is(.text-sky-500, .text-sky-600, .text-sky-600\/80, .text-sky-700, .text-sky-800, .text-indigo-600) { color: #8fc0e0 !important; }
+  html[data-theme="dark"] body :is(.text-amber-600, .text-amber-700\/85, .text-amber-900\/70, .text-yellow-600, .text-yellow-700, .text-\[\#8a6a2f\], .text-\[\#9a8460\], .text-\[\#a88241\]) { color: #e7c77f !important; }
+  html[data-theme="dark"] body :is(.text-slate-500, .text-slate-600, .text-slate-700, .text-stone-500\/80, .text-\[\#4a3f35\], .text-\[\#4a5a4f\]) { color: #bfb39a !important; }
+  html[data-theme="dark"] body :is(.border-green-50, .border-green-100, .border-green-200, .border-emerald-200, .border-red-50, .border-red-100, .border-red-200, .border-rose-100, .border-sky-100, .border-slate-200) { border-color: rgba(231, 191, 94, .16) !important; }
+
+  /* ---- حواف كانت بيضاء ---- */
+  html[data-theme="dark"] body :is(.border-stone-50, .border-stone-100\/30, .border-stone-100\/50, .border-stone-100\/70, .border-stone-100\/80,
+    .border-stone-200\/50, .border-stone-200\/60, .border-stone-200\/70, .border-stone-200\/80, .border-stone-300, .border-amber-100\/80, .border-amber-200\/60, .border-amber-200\/70, .border-amber-300,
+    .border-emerald-100\/50, .border-emerald-100\/60, .border-emerald-100\/80, .border-emerald-200\/50, .border-green-200\/50, .border-orange-100, .border-orange-200, .border-yellow-200,
+    .border-sky-200, .border-sky-200\/50, .border-rose-200, .border-\[\#efe1c2\], .border-\[\#e8d6ad\], .border-\[\#f1f5f9\], .border-white.bg-white\/85) { border-color: rgba(231, 191, 94, .16) !important; }
+  html[data-theme="dark"] body :is(.ring-cream-edge, .ring-\[\#eadcbb\]) { --tw-ring-color: rgba(231, 191, 94, .16) !important; }
+  html[data-theme="dark"] { --receipt-edge: #18241c; }
+
+  /* ---- تدرّجات الكريم ---- */
+  html[data-theme="dark"] body :is(.from-white, .from-stone-100, .from-amber-50, .from-amber-50\/90, .from-amber-100\/60, .from-yellow-100\/50, .from-emerald-100\/40, .from-\[\#fbf9f4\]) { --tw-gradient-from: #223328 !important; }
+  html[data-theme="dark"] body :is(.to-white, .to-stone-50, .to-amber-50, .to-emerald-50\/20, .to-\[\#faf8f5\], .to-\[\#f4f1ea\]) { --tw-gradient-to: #18241c !important; }
+  html[data-theme="dark"] body :is(.from-cream, .from-white, .from-amber-50\/90):is(.via-white, .via-amber-50\/40) { --tw-gradient-via: #1d2b22 !important; }
+
+  /* ---- تتبّع الطلب ---- */
+  html[data-theme="dark"] body .order-track-tabs { background: #18241c; border-bottom-color: rgba(231, 191, 94, .16); }
+  html[data-theme="dark"] body .order-track-tabs button:not(.is-primary) { background: #223328; color: #f3ead6; border-color: rgba(231, 191, 94, .16); }
+  html[data-theme="dark"] body :is(.track-v15-details-card, .track-v14-social-card, .track-wow-social-card, .track-v15-address-card) { background: #18241c !important; border-color: rgba(231, 191, 94, .16) !important; }
+  html[data-theme="dark"] body :is(.track-v15-details-head, .track-v14-split-summary, .track-v15-total-panel, .track-wow-total-panel) { background: #1d2b22 !important; border-color: rgba(231, 191, 94, .16) !important; }
+  html[data-theme="dark"] body :is(.track-v15-order-item, .track-v14-person-row) { background: #223328 !important; border-color: rgba(231, 191, 94, .16) !important; }
+  html[data-theme="dark"] body .track-v15-details-head h3 { color: #f3ead6; }
+  html[data-theme="dark"] body .track-v15-details-head span { color: #e7bf5e; }
+  html[data-theme="dark"] body .track-v15-invoice-chip { background: #0f1813; color: #7fd3a8; border-color: rgba(231, 191, 94, .16); box-shadow: none; }
+  html[data-theme="dark"] body .track-v14-secondary-action { background: #223328 !important; }
+
+  /* ---- شريط السلة وعنوان السفرة وإضافات الطبق ---- */
+  html[data-theme="dark"] body .al-cart-bar { background: rgba(24, 36, 28, .86) !important; border-color: rgba(231, 191, 94, .22) !important; box-shadow: 0 24px 60px -24px rgba(0, 0, 0, .6) !important; }
+  html[data-theme="dark"] body .al-cart-bar .al-cart-summary span { color: #bfb39a !important; }
+  html[data-theme="dark"] body .al-cart-bar .al-cart-actions button:not(.al-cart-checkout) { background: #223328 !important; color: #f3ead6 !important; }
+  html[data-theme="dark"] body .sadu-sofra-head strong { color: #f3ead6 !important; }
+  html[data-theme="dark"] body .addon-lux-card:not(.addon-lux-card-selected) { background: #1d2b22 !important; border-color: rgba(231, 191, 94, .16) !important; }
+  html[data-theme="dark"] body .addon-lux-card-selected { background: rgba(231, 191, 94, .14) !important; border-color: rgba(231, 191, 94, .55) !important; }
+  html[data-theme="dark"] body .addon-lux-qty { background: #18241c !important; }
+
+  html[data-theme="dark"] body .dna-hub-meta { color: #bfb39a !important; }
+
+  /* ---- حقول الكتابة: ما يكتبه الزبون يُقرأ ---- */
+  html[data-theme="dark"] body .address-phone-complete > .space-y-2:first-child input { background: #18241c !important; }
+  html[data-theme="dark"] body :is(input, textarea, select).bg-stone-50\/80 { color: #f3ead6; }
+
+  /* ---- خطوات الإتمام: الشريط فقط ---- */
+  html[data-theme="dark"] body .checkout-steps { background: #18241c; }
+
+  /* ---- iPhone Duo مفتوح: صفحتا الطبق والحساب ---- */
+  html[data-theme="dark"] body .product-detail-layer > .flex.flex-col.sm\:flex-row,
+  html[data-theme="dark"] body .checkout-wow-panel > .checkout-wow-footer > .space-y-3 { background: #18241c; }
+  html[data-theme="dark"][data-device='duo'][data-shell='app'] body .track-signature > header { background-color: #18241c; }
+}
+
+/* رسالة المتجر (src/lib/appNotice.ts) بدل نافذة المتصفح */
+.app-notice {
+  inline-size: min(88vw, 360px);
+  margin: auto;
+  padding: 22px 20px 18px;
+  border: 1px solid rgba(178, 138, 65, .28);
+  border-radius: 24px;
+  background: #fffdf8;
+  color: #183326;
+  box-shadow: 0 30px 80px -20px rgba(8, 20, 14, .45);
+  text-align: center;
+}
+.app-notice::backdrop { background: rgba(8, 20, 14, .45); }
+.app-notice p { margin: 0 0 18px; font-size: 1rem; font-weight: 700; line-height: 1.75; white-space: pre-line; overflow-wrap: anywhere; }
+.app-notice button { inline-size: 100%; min-block-size: 48px; border: 0; border-radius: 16px; background: #0f5130; color: #fff; font-weight: 800; }
+html[data-theme="dark"] .app-notice { background: #18241c; color: #f3ead6; border-color: rgba(231, 191, 94, .22); }
