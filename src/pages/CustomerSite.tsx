@@ -1463,7 +1463,7 @@ function StoreClosedWorkingHoursNotice({
     <div
       key={item.dayKey}
       className={cn(
-        "flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs",
+        "flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-2xl border px-4 py-3 text-xs",
         item.isToday
           ? "border-amber-300 bg-amber-50/70 shadow-sm"
           : item.enabled
@@ -1478,9 +1478,9 @@ function StoreClosedWorkingHoursNotice({
             item.enabled ? "bg-emerald-500" : "bg-stone-300",
           )}
         />
-        <span className="font-black text-brand">{item.dayName}</span>
+        <span className="whitespace-nowrap font-black text-brand">{item.dayName}</span>
         {item.isToday && (
-          <span className="rounded-full bg-amber-200/70 px-2 py-0.5 text-xs font-black text-amber-900">اليوم</span>
+          <span className="whitespace-nowrap rounded-full bg-amber-200/70 px-2 py-0.5 text-xs font-black text-amber-900">اليوم</span>
         )}
       </div>
       <span className={cn("shrink-0 font-bold", item.enabled ? "text-stone-600" : "text-stone-500")}>
