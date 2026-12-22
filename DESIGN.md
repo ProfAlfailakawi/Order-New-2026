@@ -118,6 +118,7 @@ motion: { m-ease: "cubic-bezier(.2, .7, .2, 1)", m-fast: "120ms", m-med: "180ms"
 - `body`: `leading-relaxed tracking-tight` و`font-variant-numeric: tabular-nums lining-nums`
   (`src/index.css:122-128`) — **أرقام لاتينية دائماً**.
 - الكوفي لا ينزل تحت 18px (`src/identity.css:59`).
+- صفحة العودة من بوابة الدفع (`src/lib/paymentReturnLook.ts`) تأخذ تذكرة `public/updating.html` وألوانها، وعنوانها تجوال 22px/700 لا كوفي: لحظة الدفع تُقرأ قبل أن تُزخرف.
 
 ---
 ## ٤) تنسيق المكوّنات
