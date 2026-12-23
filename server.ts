@@ -29,7 +29,8 @@ import {
 import { PAYMENT_RETURN_HEAD, PAYMENT_RETURN_KICKER, PAYMENT_RETURN_SADU, PAYMENT_RETURN_SHELL, PAYMENT_RETURN_WAITING } from "./src/lib/paymentReturnLook";
 import { canManageFulfillment, fulfillmentQueue, fulfillmentStage, nextFulfillmentStage, type FulfillmentStage } from "./src/lib/orderFulfillment";
 import { checkStoreStatus, getConfiguredStoreStatus } from "./src/lib/storeAvailability";
-import { verifyUPaymentsPayment, cleanGatewayId, type PaymentVerdict } from "./src/lib/upaymentsVerify";
+import { assertNoHistoryLoss, planShardWrite, readShard, type ShardRead } from "./src/lib/appDataShards";
+import { verifyUPaymentsPayment, cleanGatewayId, isPlainFailure, type PaymentVerdict } from "./src/lib/upaymentsVerify";
 import { isUPaymentsRateLimited, UPAYMENTS_BUSY_MESSAGE } from "./src/lib/upaymentsRateLimit";
 import { adminPushText, diwaniyaPushText, pushCategory, type AdminPushDetail, type DiwaniyaPushDetail } from "./src/lib/pushPrivacy";
 import {
@@ -186,6 +187,11 @@ const orderLiveFcm = createOrderLiveFcmSender({
   messaging: () => adminMessaging,
 });
 
+/** Tests run with no database; a test may lend an in-memory one. Does nothing outside tests. */
+export function lendDatabaseToTests(store: any) {
+  if (process.env.VITEST === "true") adminDb = store;
+}
+
 function handleAdminDbError(error: any, contextMsg: string) {
   const errMsg = String(error?.message || error || "");
   const isPermissionDenied = errMsg.includes("PERMISSION_DENIED") || errMsg.includes("insufficient permissions") || String(error?.code) === "7";
@@ -301,44 +307,38 @@ const SHARDED_APPDATA_KEYS = [
 
 type ShardedAppDataKey = (typeof SHARDED_APPDATA_KEYS)[number];
 
-function readArrayFromShardData(key: ShardedAppDataKey, shardData: any) {
-  if (!shardData) return [];
-  if (shardData?.isCompressed && shardData?.compressedData) {
-    const raw = String(shardData.compressedData || "");
-    const decompressed =
-      LZString.decompressFromBase64(raw) ||
-      LZString.decompressFromUTF16(raw) ||
-      "";
-    if (!decompressed) return [];
-    try {
-      const parsed = JSON.parse(decompressed);
-      if (Array.isArray(parsed)) return parsed;
-      if (Array.isArray(parsed?.[key])) return parsed[key];
-    } catch (error) {
-      console.warn(`[APPDATA] Failed to parse compressed shard ${key}:`, error);
-    }
-    return [];
-  }
-  if (Array.isArray(shardData?.[key])) return shardData[key];
-  if (Array.isArray(shardData?.items)) return shardData.items;
-  return [];
-}
+// Document readers for the shared lists, one per SDK. `get` is a transaction's own read when inside one.
+const sharedShardDoc = (id: string) => adminDb.collection("appData").doc("shared_company_data").collection("shards").doc(id);
+const clientShardDoc = (id: string) => doc(db, "appData", "shared_company_data", "shards", id);
+const adminShardReader = (get: (ref: any) => Promise<any> = (ref) => ref.get()) => async (id: string) => {
+  const snap = await get(sharedShardDoc(id));
+  return snap.exists ? snap.data() || {} : null;
+};
+const clientShardReader = (get: (ref: any) => Promise<any> = (ref) => getDoc(ref)) => async (id: string) => {
+  const snap = await get(clientShardDoc(id));
+  return snap.exists() ? snap.data() || {} : null;
+};
 
-function buildShardPayload(key: ShardedAppDataKey, value: any[]) {
-  const safeValue = Array.isArray(value) ? value : [];
-  const serialized = JSON.stringify(safeValue);
-  if (serialized.length > 500000) {
-    return {
-      compressedData: LZString.compressToBase64(serialized),
-      isCompressed: true,
-      updatedAt: new Date().toISOString(),
-    };
+// Saves the changed lists inside a transaction. Each list must have been read in full in the same
+// transaction (`reads`), so nothing is saved over history this server has not seen.
+function writeShardsInTransaction(
+  transaction: any,
+  refOf: (id: string) => any,
+  updates: any,
+  reads: Map<string, ShardRead>,
+) {
+  for (const key of SHARDED_APPDATA_KEYS) {
+    if (!Array.isArray(updates[key])) continue;
+    const stored = reads.get(key);
+    if (!stored) throw new Error(`Refused to save '${key}': it was not read first.`);
+    // Most updates touch one list only; the others stay as they are.
+    if (stored.storedJson === JSON.stringify(updates[key])) continue;
+    assertNoHistoryLoss(key, stored.storedJson ? JSON.parse(stored.storedJson) : [], updates[key]);
+    const plan = planShardWrite(key, updates[key], stored.manifest);
+    for (const part of plan.parts) transaction.set(refOf(part.id), part.content);
+    transaction.set(refOf(key), plan.base);
+    for (const id of plan.staleIds) transaction.delete(refOf(id));
   }
-  return {
-    [key]: JSON.parse(JSON.stringify(safeValue)),
-    isCompressed: false,
-    updatedAt: new Date().toISOString(),
-  };
 }
 
 function rootPayloadWithShardPlaceholders(data: any) {
@@ -356,16 +356,16 @@ function rootPayloadWithShardPlaceholders(data: any) {
 async function loadSharedShard(key: ShardedAppDataKey) {
   if (adminDb) {
     try {
-      const shardSnap = await adminDb.collection("appData").doc("shared_company_data").collection("shards").doc(key).get();
-      if (shardSnap.exists) return readArrayFromShardData(key, shardSnap.data() || {});
+      const read = await readShard(key, adminShardReader());
+      if (read.exists) return read.value;
     } catch (error) {
       handleAdminDbError(error, `loadSharedShard:${key}`);
     }
   }
 
   try {
-    const shardSnap = await getDoc(doc(db, "appData", "shared_company_data", "shards", key));
-    if (shardSnap.exists()) return readArrayFromShardData(key, shardSnap.data() || {});
+    const read = await readShard(key, clientShardReader());
+    if (read.exists) return read.value;
   } catch (error) {
     console.warn(`[CLIENT_DB] Shard read failed for ${key}:`, error);
   }
@@ -514,18 +514,20 @@ const removeUndefinedDeep = (value: any): any => {
   return value;
 };
 
+async function readShardsForWrite(data: any, reader: (id: string) => Promise<any>) {
+  const keys = SHARDED_APPDATA_KEYS.filter((key) => Array.isArray(data[key]));
+  return new Map(await Promise.all(keys.map(async (key) => [key, await readShard(key, reader)] as const)));
+}
+
 async function updateAppData(data: any) {
   const cleanedData = removeUndefinedDeep(data);
   if (adminDb) {
     try {
       const docRef = adminDb.collection("appData").doc("shared_company_data");
       await adminDb.runTransaction(async (transaction) => {
+        const reads = await readShardsForWrite(cleanedData, adminShardReader((ref) => transaction.get(ref)));
         transaction.set(docRef, rootPayloadWithShardPlaceholders(cleanedData), { merge: true });
-        for (const key of SHARDED_APPDATA_KEYS) {
-          if (Array.isArray(cleanedData[key])) {
-            transaction.set(docRef.collection("shards").doc(key), buildShardPayload(key, cleanedData[key]), { merge: false });
-          }
-        }
+        writeShardsInTransaction(transaction, sharedShardDoc, cleanedData, reads);
       });
       _appDataCache = null;
       _appDataCacheTime = 0;
@@ -538,12 +540,11 @@ async function updateAppData(data: any) {
 
   try {
     const docRef = doc(db, "appData", "shared_company_data");
-    await setDoc(docRef, rootPayloadWithShardPlaceholders(cleanedData), { merge: true });
-    await Promise.all(SHARDED_APPDATA_KEYS.map(async (key) => {
-      if (Array.isArray(cleanedData[key])) {
-        await setDoc(doc(db, "appData", "shared_company_data", "shards", key), buildShardPayload(key, cleanedData[key]), { merge: false });
-      }
-    }));
+    await runTransaction(db, async (transaction) => {
+      const reads = await readShardsForWrite(cleanedData, clientShardReader((ref) => transaction.get(ref)));
+      transaction.set(docRef, rootPayloadWithShardPlaceholders(cleanedData), { merge: true });
+      writeShardsInTransaction(transaction, clientShardDoc, cleanedData, reads);
+    });
     _appDataCache = null;
     _appDataCacheTime = 0;
     _appDataKeyedCache.clear();
@@ -575,18 +576,18 @@ async function updateAppDataAtomically(
 
         let currentData: any = {};
         let isNew = false;
+        const reads = new Map<string, ShardRead>();
+        const readList = adminShardReader((ref) => transaction.get(ref));
         if (!sDoc.exists) {
           isNew = true;
           currentData = localFallbackDB;
         } else {
           currentData = sDoc.data() || {};
-          for (const key of keysToLoad) {
-            const shardSnap = await transaction.get(docRef.collection("shards").doc(key));
-            if (shardSnap.exists) {
-              const shardValue = readArrayFromShardData(key, shardSnap.data() || {});
-              if (Array.isArray(shardValue) && shardValue.length > 0) currentData[key] = shardValue;
-            }
-          }
+        }
+        for (const key of keysToLoad) {
+          const read = await readShard(key, readList);
+          reads.set(key, read);
+          if (read.value.length > 0) currentData[key] = read.value;
         }
 
         const updates = removeUndefinedDeep(updater(currentData));
@@ -598,11 +599,7 @@ async function updateAppDataAtomically(
           } else {
             transaction.update(docRef, rootUpdates);
           }
-          for (const key of SHARDED_APPDATA_KEYS) {
-            if (Array.isArray(updates[key])) {
-              transaction.set(docRef.collection("shards").doc(key), buildShardPayload(key, updates[key]), { merge: false });
-            }
-          }
+          writeShardsInTransaction(transaction, sharedShardDoc, updates, reads);
         } else if (isNew) {
           transaction.set(docRef, currentData);
         }
@@ -623,18 +620,18 @@ async function updateAppDataAtomically(
 
       let currentData: any = {};
       let isNew = false;
+      const reads = new Map<string, ShardRead>();
+      const readList = clientShardReader((ref) => transaction.get(ref));
       if (!sDoc.exists()) {
         isNew = true;
         currentData = localFallbackDB;
       } else {
         currentData = sDoc.data();
-        for (const key of keysToLoad) {
-          const shardSnap = await transaction.get(doc(db, "appData", "shared_company_data", "shards", key));
-          if (shardSnap.exists()) {
-            const shardValue = readArrayFromShardData(key, shardSnap.data() || {});
-            if (Array.isArray(shardValue) && shardValue.length > 0) currentData[key] = shardValue;
-          }
-        }
+      }
+      for (const key of keysToLoad) {
+        const read = await readShard(key, readList);
+        reads.set(key, read);
+        if (read.value.length > 0) currentData[key] = read.value;
       }
 
       const updates = removeUndefinedDeep(updater(currentData));
@@ -646,11 +643,7 @@ async function updateAppDataAtomically(
         } else {
           transaction.update(docRef, rootUpdates);
         }
-        for (const key of SHARDED_APPDATA_KEYS) {
-          if (Array.isArray(updates[key])) {
-            transaction.set(doc(db, "appData", "shared_company_data", "shards", key), buildShardPayload(key, updates[key]), { merge: false });
-          }
-        }
+        writeShardsInTransaction(transaction, clientShardDoc, updates, reads);
       } else if (isNew) {
         transaction.set(docRef, currentData);
       }
@@ -955,6 +948,33 @@ function upaymentsApiKeyForVerification(): { apiKey: string; sandbox: boolean } 
   return { apiKey: key, sandbox };
 }
 
+// Every issued invoice also has its own document. A payment must still find its invoice when the
+// shared lists cannot be read.
+async function loadOwnPaymentDocument(baseId: string): Promise<any | null> {
+  if (!adminDb || !/^(INV|ORD)-[A-Z0-9-]{1,80}$/.test(baseId)) return null;
+  for (const name of ["invoices", "orders"]) {
+    const snap = await adminDb.collection(name).doc(baseId).get();
+    if (snap?.exists) return { id: baseId, ...(snap.data() || {}) };
+  }
+  return null;
+}
+
+// A payment UPayments has just announced may not be answerable at once (busy, or a dropped
+// connection). The announcement comes only once, so ask again before letting it go.
+const paymentConfirmRetryMs = () => (process.env.VITEST ? [1, 1] : [2_000, 6_000]);
+async function confirmAnnouncedPayment(orderId: string, splitId: string, claim: any): Promise<PaymentVerdict> {
+  let verdict = await verifyGatewaySuccess(orderId, splitId, claim);
+  for (const wait of paymentConfirmRetryMs()) {
+    if (verdict !== "unknown") return verdict;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    verdict = await verifyGatewaySuccess(orderId, splitId, claim);
+  }
+  if (verdict === "unknown") {
+    console.error(`[PAYMENT_VERIFY] ${orderId}: announced as paid but could not be confirmed; track_id ${cleanGatewayId(claim?.track_id) || "missing"}`);
+  }
+  return verdict;
+}
+
 export async function verifyGatewaySuccess(
   orderId: string,
   splitId: string,
@@ -971,8 +991,12 @@ export async function verifyGatewaySuccess(
     }
     const d = await getAppDataRef();
     const data = d.data() || {};
-    const record = [...(data.orders || []), ...(data.invoices || [])].find((o: any) => paymentRecordMatches(o, baseId));
-    if (!record) return "unknown";
+    const record = [...(data.orders || []), ...(data.invoices || [])].find((o: any) => paymentRecordMatches(o, baseId))
+      || await loadOwnPaymentDocument(baseId);
+    if (!record) {
+      console.error(`[PAYMENT_VERIFY] ${baseId}: no order or invoice found; the payment cannot be matched`);
+      return "unknown";
+    }
 
     const p = gatewayParams || {};
     const candidates: unknown[] = [
@@ -1628,8 +1652,8 @@ let orderLiveOrdersRefreshAt = 0;
 
 async function readLiveShardStrict(key: "orders" | "invoices"): Promise<any[] | null> {
   if (!adminDb) return null;
-  const snapshot = await adminDb.collection("appData").doc("shared_company_data").collection("shards").doc(key).get();
-  return snapshot.exists ? readShardArrayStrict(key, snapshot.data()) : null;
+  const read = await readShard(key, adminShardReader());
+  return read.exists ? read.value : null;
 }
 const readOrdersShardStrict = () => readLiveShardStrict("orders");
 
@@ -2632,11 +2656,11 @@ const adminAuthOnly = async (req, res, next) => {
     try {
       const ref = adminDb!.collection("appData").doc("shared_company_data");
       const [root, orders, invoices] = await Promise.all([
-        ref.get(), ref.collection("shards").doc("orders").get(), ref.collection("shards").doc("invoices").get(),
+        ref.get(), readShard("orders", adminShardReader()), readShard("invoices", adminShardReader()),
       ]);
       if (!root.exists) return res.status(503).json({ error: "Data unavailable" });
-      const read = (key: "orders" | "invoices", snap: any) => snap.exists
-        ? readShardArrayStrict(key, snap.data()) : Array.isArray(root.data()?.[key]) ? root.data()![key] : [];
+      const read = (key: "orders" | "invoices", shard: ShardRead) => shard.exists
+        ? shard.value : Array.isArray(root.data()?.[key]) ? root.data()![key] : [];
       const queue = fulfillmentQueue(read("orders", orders), read("invoices", invoices));
       return res.json({ manager: req.fulfillmentActor.manager, queue });
     } catch { return res.status(503).json({ error: "Queue unavailable" }); }
@@ -2663,12 +2687,12 @@ const adminAuthOnly = async (req, res, next) => {
       const ref = adminDb!.collection("appData").doc("shared_company_data");
       await adminDb!.runTransaction(async tx => {
         const [root, orders, invoices] = await Promise.all([
-          tx.get(ref), tx.get(ref.collection("shards").doc("orders")), tx.get(ref.collection("shards").doc("invoices")),
+          tx.get(ref), readShard("orders", adminShardReader((r) => tx.get(r))), readShard("invoices", adminShardReader((r) => tx.get(r))),
         ]);
         if (!root.exists) throw new Error("UNAVAILABLE");
         const lists = (["orders", "invoices"] as const).map((key, index) => {
-          const snap = index === 0 ? orders : invoices;
-          const values = snap.exists ? readShardArrayStrict(key, snap.data()) : root.data()?.[key];
+          const shard = index === 0 ? orders : invoices;
+          const values = shard.exists ? shard.value : root.data()?.[key];
           if (!Array.isArray(values)) throw new Error("UNAVAILABLE");
           return { key, values };
         });
@@ -2681,7 +2705,7 @@ const adminAuthOnly = async (req, res, next) => {
           if (!values.some((o: any) => String(o?.id || "") === id)) continue;
           const updated = values.map((o: any) => String(o?.id || "") === id
             ? { ...o, fulfillmentStage: next, fulfillmentUpdatedAt: at } : o);
-          tx.set(ref.collection("shards").doc(key), buildShardPayload(key, updated));
+          writeShardsInTransaction(tx, sharedShardDoc, { [key]: updated }, new Map([["orders", orders], ["invoices", invoices]]));
           tx.set(ref, { [key]: [] }, { merge: true });
         }
       });
@@ -6424,14 +6448,16 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
           String(req.body?.Status).toUpperCase() === "SUCCESS";
 
         if (orderId) {
-          if (status) {
-            // A webhook body can be posted by anyone; confirm with UPayments first.
-            const verdict = await verifyGatewaySuccess(orderId, splitId, { ...req.query, ...req.body });
-            if (verdict !== "unknown") {
-              await handlePaymentUpdate(orderId, splitId, verdict === "paid", req.body);
-            }
-          } else {
-            await handlePaymentUpdate(orderId, splitId, status, req.body);
+          // A webhook body can be posted by anyone, and not every "not success" is a failure
+          // (KNET's Duplicate_Merchant_Track_ID only means the same page was opened twice).
+          // UPayments' own answer decides; without one, only a plain failure is recorded.
+          const claim = { ...req.query, ...req.body };
+          const verdict = status
+            ? await confirmAnnouncedPayment(orderId, splitId, claim)
+            : await verifyGatewaySuccess(orderId, splitId, claim);
+          const outcome = verdict !== "unknown" ? verdict : !status && isPlainFailure([statusStr]) ? "failed" : "unknown";
+          if (outcome !== "unknown") {
+            await handlePaymentUpdate(orderId, splitId, outcome === "paid", req.body);
           }
         }
         res.json({ success: true });
@@ -6500,25 +6526,8 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
 
         const pathStatus = (req.params?.pathStatus || "").toLowerCase();
 
-        let isExplicitFailure = statusFields.some((x) => {
-          if (!x) return false;
-          let s = String(x).toUpperCase().trim();
-          if (s.includes("?")) s = s.split("?")[0];
-
-          // لا نعتبر Apple Pay / OTP / redirect intermediate فشل إلا إذا كان الفشل صريحًا.
-          return [
-            "FAILED",
-            "FAILURE",
-            "CANCELED",
-            "CANCELLED",
-            "ERROR",
-            "DECLINED",
-            "REJECTED",
-            "EXPIRED",
-            "NOT CAPTURED",
-            "NOT_CAPTURED",
-          ].includes(s);
-        });
+        // لا نعتبر Apple Pay / OTP / redirect intermediate فشل إلا إذا كان الفشل صريحًا.
+        let isExplicitFailure = isPlainFailure(statusFields);
         let isExplicitSuccess = statusFields.some((x) => {
           if (!x) return false;
           let s = String(x).toUpperCase().trim();
@@ -6540,9 +6549,12 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
 
         // The URL alone is not proof of payment: anyone could open .../success by hand.
         // Only UPayments' own answer marks the order paid; an unclear answer stays "pending".
+        // Any other result (KNET's Duplicate_Merchant_Track_ID, for one) is asked about too: it says
+        // nothing about the invoice, so it must never be written down as a failed payment.
         let verificationPending = false;
-        if (orderId && isExplicitSuccess) {
-          const verdict = await verifyGatewaySuccess(String(orderId), splitId, { ...req.query, ...req.body });
+        if (orderId && !isExplicitFailure) {
+          const claim = { ...req.query, ...req.body };
+          const verdict = await verifyGatewaySuccess(String(orderId), splitId, claim);
           isExplicitSuccess = verdict === "paid";
           isExplicitFailure = verdict === "failed";
           verificationPending = verdict === "unknown";
