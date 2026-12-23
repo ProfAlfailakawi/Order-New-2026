@@ -41,6 +41,15 @@ export function cleanGatewayId(value: unknown): string {
   return ID_PATTERN.test(text) ? text : "";
 }
 
+const PLAIN_FAILURES = [
+  "FAILED", "FAILURE", "CANCELED", "CANCELLED", "ERROR", "DECLINED", "REJECTED", "EXPIRED", "NOT CAPTURED",
+];
+
+/** True only for a result that plainly says the payment failed. Anything unfamiliar is not a failure. */
+export function isPlainFailure(values: unknown[]): boolean {
+  return values.some((value) => PLAIN_FAILURES.includes(normalizeStatus(String(value ?? "").split("?")[0])));
+}
+
 function normalizeStatus(value: unknown): string {
   return String(value ?? "").replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim().toUpperCase();
 }
@@ -91,7 +100,8 @@ export function judgeStatusResponse(data: any, expectedRefs: string[], expectedA
   const expected = typeof expectedAmount === "number" && Number.isFinite(expectedAmount) ? expectedAmount : null;
 
   if (refs.length > 0) {
-    if (!refs.some((r) => wanted.includes(r))) return "unknown";
+    // The admin app's links carry "<invoice>_<time>" as their reference.
+    if (!refs.some((r) => wanted.includes(r) || wanted.includes(r.replace(/_\d{10,}$/, "")))) return "unknown";
   } else if (amount === null || expected === null) {
     // Nothing ties this transaction to the order.
     return "unknown";
