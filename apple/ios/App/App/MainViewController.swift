@@ -17,6 +17,7 @@ final class MainViewController: CAPBridgeViewController {
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
+        bridge?.registerPluginInstance(PaymentPagesPlugin())
         guard let webView = webView else { return }
         NativePrint.install(on: webView, host: self)
         NativeBridge.install(on: webView, host: self)

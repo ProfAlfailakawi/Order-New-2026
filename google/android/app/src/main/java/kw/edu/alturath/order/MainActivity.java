@@ -25,6 +25,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(NavShortcutsPlugin.class);
+        registerPlugin(PaymentPagesPlugin.class);
         super.onCreate(savedInstanceState);
         if (savedInstanceState == null) openAppLink(getIntent());
     }

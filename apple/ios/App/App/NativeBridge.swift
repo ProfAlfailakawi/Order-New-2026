@@ -53,6 +53,9 @@ enum NativeBridge {
            let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
            let server = obj["server"] as? [String: Any] {
             if let list = server["allowNavigation"] as? [String] { out += list }
+            // Payment pages open in the web view too, only without the Capacitor bridge (PaymentPagesPlugin).
+            if let plugins = obj["plugins"] as? [String: Any], let pay = plugins["PaymentPages"] as? [String: Any],
+               let list = pay["hosts"] as? [String] { out += list }
             if let u = server["url"] as? String, let h = URL(string: u)?.host { out.append(h) }
         }
         if let extra { out.append(extra) }

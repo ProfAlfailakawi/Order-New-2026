@@ -60,6 +60,7 @@
 		5AE2094B30A1453B59CB210D /* OrderLiveController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64CEE7DB86004A2B6D72AE9E /* OrderLiveController.swift */; };
 		65262ABECE1B11DF38863FE4 /* KitSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = F64D7F2E861EA1615F34101E /* KitSession.swift */; };
 		66970D0902F466AF04B45B56 /* NetworkWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02EF54D2459FC995898D20A8 /* NetworkWatcher.swift */; };
+		7A11C0DE000000000000B001 /* PaymentPagesPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11C0DE000000000000B002 /* PaymentPagesPlugin.swift */; };
 		6CA183D59E46AD669B8E7186 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2047B674A9A0E164288AD79D /* MainViewController.swift */; };
 		6DF0CA2A518CB46872673DF9 /* ShellContinuity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58F50349795AC5C6275744DB /* ShellContinuity.swift */; };
 		6F8FC8CCDCD2DC251058076F /* OrderNative.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1DFE88D6A8690435901F956 /* OrderNative.swift */; };
@@ -224,6 +225,7 @@
 		9FCB48E541E854CD3B11D881 /* OrderLiveFaces.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderLiveFaces.swift; sourceTree = "<group>"; };
 		0DC136F8C6BBF2DD3361DE6D /* OrderLiveMoments.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderLiveMoments.swift; sourceTree = "<group>"; };
 		02EF54D2459FC995898D20A8 /* NetworkWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetworkWatcher.swift; sourceTree = "<group>"; };
+		7A11C0DE000000000000B002 /* PaymentPagesPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaymentPagesPlugin.swift; sourceTree = "<group>"; };
 		05A5E36784BDADE02B9CED97 /* OrderLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = OrderLiveActivity.swift; sourceTree = "<group>"; };
 		0770B97D5EA72C99B0C6D7D4 /* LiveKitOutbox.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveKitOutbox.swift; sourceTree = "<group>"; };
 		0CEE3A01CC0DC2267B3D9593 /* OfflineBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineBanner.swift; sourceTree = "<group>"; };
@@ -407,6 +409,7 @@
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				2047B674A9A0E164288AD79D /* MainViewController.swift */,
 				02EF54D2459FC995898D20A8 /* NetworkWatcher.swift */,
+				7A11C0DE000000000000B002 /* PaymentPagesPlugin.swift */,
 				37610725C4D840479C23D0CE /* NativeShell.swift */,
 				D00D00000000000000000003 /* DuoStand.swift */,
 				D00D00000000000000000001 /* DuoLayoutRules.swift */,
@@ -798,6 +801,7 @@
 			files = (
 				BED86A6F05E4EA98FF599AC8 /* OfflineBanner.swift in Sources */,
 				66970D0902F466AF04B45B56 /* NetworkWatcher.swift in Sources */,
+				7A11C0DE000000000000B001 /* PaymentPagesPlugin.swift in Sources */,
 				A98D585311CF4FBBB4F87007 /* NativeShell.swift in Sources */,
 				D00D00000000000000000004 /* DuoStand.swift in Sources */,
 				D00D00000000000000000002 /* DuoLayoutRules.swift in Sources */,
