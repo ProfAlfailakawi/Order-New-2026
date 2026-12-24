@@ -29,6 +29,7 @@ import {
 import { PAYMENT_RETURN_HEAD, PAYMENT_RETURN_KICKER, PAYMENT_RETURN_SADU, PAYMENT_RETURN_SHELL, PAYMENT_RETURN_WAITING } from "./src/lib/paymentReturnLook";
 import { canManageFulfillment, fulfillmentQueue, fulfillmentStage, nextFulfillmentStage, type FulfillmentStage } from "./src/lib/orderFulfillment";
 import { checkStoreStatus, getConfiguredStoreStatus } from "./src/lib/storeAvailability";
+import { DisplayCache } from "./src/lib/displayCache";
 import { assertNoHistoryLoss, planShardWrite, readShard, type ShardRead } from "./src/lib/appDataShards";
 import { verifyUPaymentsPayment, cleanGatewayId, isPlainFailure, type PaymentVerdict } from "./src/lib/upaymentsVerify";
 import { isUPaymentsRateLimited, UPAYMENTS_BUSY_MESSAGE } from "./src/lib/upaymentsRateLimit";
@@ -207,6 +208,17 @@ let _appDataCache: any = null;
 let _appDataCacheTime = 0;
 const _appDataKeyedCache = new Map<string, { time: number; data: any }>();
 const CACHE_TTL = 250; // Keep app reads quick without hiding fresh payment/order writes
+// What the shop shows may be up to a minute behind the admin app; checkout always reads the stored data.
+const DISPLAY_TTL_MS = 60_000;
+// The diwaniya page polls while a join request waits for approval.
+const SQUAD_DISPLAY_TTL_MS = 10_000;
+const CONTACT_TTL_MS = 10 * 60_000;
+const displayCache = new DisplayCache();
+
+function clearSharedDataCaches() {
+  _appDataKeyedCache.clear();
+  displayCache.clear();
+}
 
 const brotliCompressAsync = promisify(brotliCompress);
 const gzipAsync = promisify(gzip);
@@ -423,6 +435,29 @@ async function getAppDataForKeys(keysToLoad: readonly ShardedAppDataKey[] = []) 
   return data;
 }
 
+/** The same data as getAppDataForKeys, for pages that only show it: each document is read at most once per `maxAgeMs`. */
+async function getDisplayData(keys: readonly ShardedAppDataKey[] = [], maxAgeMs = DISPLAY_TTL_MS) {
+  if (adminDb) {
+    try {
+      const [root, ...lists] = await Promise.all([
+        displayCache.get("root", maxAgeMs, async () => {
+          const snap = await adminDb!.collection("appData").doc("shared_company_data").get();
+          if (!snap.exists) throw new Error("shared_company_data is missing");
+          return snap.data() || {};
+        }),
+        ...keys.map((key) => displayCache.get(`shard:${key}`, maxAgeMs, async () => (await readShard(key, adminShardReader())).value)),
+      ]);
+      // Handlers fill in defaults on `settings`, so each request gets its own copy of it.
+      const data: any = { ...root, ...(root.settings ? { settings: structuredClone(root.settings) } : {}) };
+      keys.forEach((key, index) => { if (lists[index].length > 0) data[key] = lists[index]; });
+      return data;
+    } catch (error) {
+      console.warn("[DISPLAY_CACHE] Shared read failed; reading directly:", error instanceof Error ? error.message : error);
+    }
+  }
+  return getAppDataForKeys(keys);
+}
+
 async function rejectCheckoutWhenStoreClosed(res: express.Response) {
   try {
     const data = await getAppDataForKeys([]);
@@ -531,7 +566,7 @@ async function updateAppData(data: any) {
       });
       _appDataCache = null;
       _appDataCacheTime = 0;
-      _appDataKeyedCache.clear();
+      clearSharedDataCaches();
       return;
     } catch (error) {
       handleAdminDbError(error, "updateAppData");
@@ -547,7 +582,7 @@ async function updateAppData(data: any) {
     });
     _appDataCache = null;
     _appDataCacheTime = 0;
-    _appDataKeyedCache.clear();
+    clearSharedDataCaches();
   } catch (error) {
     console.warn("[CLIENT_DB] Write failed, updating local in-memory fallback", error);
     localFallbackDB = { ...localFallbackDB, ...data };
@@ -606,7 +641,7 @@ async function updateAppDataAtomically(
       });
       _appDataCache = null;
       _appDataCacheTime = 0;
-      _appDataKeyedCache.clear();
+      clearSharedDataCaches();
       return true;
     } catch (error) {
       handleAdminDbError(error, "updateAppDataAtomically");
@@ -650,7 +685,7 @@ async function updateAppDataAtomically(
     });
     _appDataCache = null;
     _appDataCacheTime = 0;
-    _appDataKeyedCache.clear();
+    clearSharedDataCaches();
     return true;
   } catch (err) {
     console.error("[CLIENT_DB] Atomic update failed", err);
@@ -1233,7 +1268,7 @@ async function handlePaymentUpdate(orderId: string, splitId: string, isSuccess: 
   if (ok) {
     _appDataCache = null;
     _appDataCacheTime = 0;
-    _appDataKeyedCache.clear();
+    clearSharedDataCaches();
     if (directPushes.length > 0) {
       void Promise.allSettled(
         directPushes.map(async (push) => {
@@ -1852,7 +1887,7 @@ async function unregisterOrderLiveActivity(activityId: unknown, token: unknown) 
 /** The restaurant's number, only when the store settings really hold one. */
 async function orderLiveContact(): Promise<string> {
   try {
-    const data: any = await getAppDataForKeys([]);
+    const data: any = await getDisplayData([], CONTACT_TTL_MS)
     const settings = { ...(data?.settings || {}), ...(data?.info || {}) };
     const raw = settings.companyPhone || settings.whatsapp || settings.phone || settings.restaurantNumbers?.[0] || "";
     const number = String(raw).replace(/[^\d+]/g, "");
@@ -2709,7 +2744,7 @@ const adminAuthOnly = async (req, res, next) => {
           tx.set(ref, { [key]: [] }, { merge: true });
         }
       });
-      _appDataCache = null; _appDataCacheTime = 0; _appDataKeyedCache.clear();
+      _appDataCache = null; _appDataCacheTime = 0; clearSharedDataCaches();
       orderLiveInvoices = null;
       // Dispatch through the existing live activity pipeline after the committed write.
       void readOrdersShardStrict().then(orders => dispatchOrderLiveActivities(orders)).catch(() => undefined);
@@ -3265,7 +3300,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
   // 2. Regions
   app.get("/api/regions", async (req, res) => {
     try {
-      const data = await getAppDataForKeys([]);
+      const data = await getDisplayData();
       return await sendCompressedReadOnlyJson(req, res, data.zones || []);
     } catch (error) {
       console.error("Error fetching regions:", error);
@@ -3484,7 +3519,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
   app.get("/api/settings", async (req, res) => {
     try {
       let settings: any = {};
-      const data = await getAppDataForKeys([]);
+      const data = await getDisplayData();
       if (data) {
         settings = data.settings || {};
         const rootGeofenceDistance =
@@ -3595,7 +3630,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
   app.get("/api/squad-gamification", async (req, res) => {
     let { phone, squadId } = req.query;
     try {
-      const data = await getAppDataForKeys(["squads", "customers", "orders"]);
+      const data = await getDisplayData(["squads", "customers", "orders"], SQUAD_DISPLAY_TTL_MS);
       const squads = data.squads || [];
       // membersList / squadIds may be stored corrupted (JSON string / index map) —
       // module-level toArray/toMembersArray recover them before iterating.
@@ -4797,7 +4832,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
   // in the menu array. Inline images are de-duplicated only for network transport.
   app.get("/api/customer-menu", async (req, res) => {
     try {
-      const data = await getAppDataForKeys([
+      const data = await getDisplayData([
         "products",
         "supplierCopies",
         "invoices",
@@ -4836,7 +4871,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
   // 5. Top Products
   app.get("/api/top-products", async (req, res) => {
     try {
-      const data = await getAppDataForKeys(["products", "supplierCopies", "invoices"]);
+      const data = await getDisplayData(["products", "supplierCopies", "invoices"]);
       const allProducts = [...(data.products || []), ...(data.supplierCopies || [])];
       const products = getCustomerVisibleProducts(processProducts(allProducts));
       return await sendCompressedReadOnlyJson(req, res, buildCustomerTopProducts(products, data.invoices || []));
@@ -4849,7 +4884,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
   app.get("/api/recent-fomo", async (req, res) => {
     try {
       // First, get all active products from the shared database
-      const fomoData = await getAppDataForKeys(["products", "orders", "invoices"]);
+      const fomoData = await getDisplayData(["products", "orders", "invoices"]);
       const activeProducts =
         fomoData.products?.filter((p: any) => !p.isHidden) ||
         [];
@@ -4948,7 +4983,7 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
 
   app.get("/api/products", async (req, res) => {
     try {
-      const data = await getAppDataForKeys(["products", "supplierCopies"]);
+      const data = await getDisplayData(["products", "supplierCopies"]);
       const allProducts = [...(data.products || []), ...(data.supplierCopies || [])];
       let products = getCustomerVisibleProducts(processProducts(allProducts));
 
