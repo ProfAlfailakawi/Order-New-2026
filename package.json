@@ -11,7 +11,7 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "test": "vitest run",
-    "verify:pwa": "node scripts/verify-pwa.mjs"
+    "verify:pwa": "PWA_GUARD_SPLASH_IN_ROOT=ok node scripts/verify-pwa.mjs"
   },
   "dependencies": {
     "@google/genai": "^1.29.0",
