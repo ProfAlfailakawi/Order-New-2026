@@ -1,8 +1,8 @@
 /* ليل مكتمل: سطوح نهارية بقيت فاتحة تحت النص الليلي (تفاصيل الطلب، خطوات الإتمام، بطاقات الديوانية، شارات الحالة).
-   ألوان DESIGN.md الليلية نفسها، بلا لون جديد ولا تغيير في النهار أو القياسات. بطاقة الترحيب الأولى (zen-splash-card) تبقى مضيئة كما هي. للشاشة فقط؛ الطباعة تبقى نهارية. آخر طبقة. */
+   ألوان DESIGN.md الليلية نفسها، بلا لون جديد ولا تغيير في النهار أو القياسات. للشاشة فقط؛ الطباعة تبقى نهارية. آخر طبقة. */
 @media screen {
   /* ---- سطوح مرتفعة ---- */
-  html[data-theme="dark"] body :is(.bg-white\/60, .bg-white\/70:not(.zen-splash-card *), .bg-white\/75, .bg-white\/85, .bg-white\/95, .bg-cream\/98,
+  html[data-theme="dark"] body :is(.bg-white\/60, .bg-white\/70, .bg-white\/75, .bg-white\/85, .bg-white\/95, .bg-cream\/98,
     .bg-\[\#fafaf6\], .bg-\[\#fafaf7\], .bg-\[\#fdfbf7\], .bg-\[\#fffaf0\], .bg-\[\#f5f5f7\], .bg-\[\#fbf9f4\]) { background-color: #18241c !important; }
   html[data-theme="dark"] body :is(.bg-stone-50\/30, .bg-stone-50\/40, .bg-stone-50\/50, .bg-stone-50\/70, .bg-stone-50\/75) { background-color: #0f1813 !important; }
   html[data-theme="dark"] body :is(.bg-slate-50, .bg-slate-100, .bg-stone-100\/55, .bg-stone-200\/80, .bg-yellow-50, .bg-yellow-100,
