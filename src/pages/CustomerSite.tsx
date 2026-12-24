@@ -906,25 +906,6 @@ const scoreProductForSmartSearch = (product: any, query: string) => {
   return score;
 };
 
-const getSmartValidatedAiMatches = (products: any[] = [], aiMatchingIds: string[] = [], query: string, limit = 60) => {
-  if (!Array.isArray(aiMatchingIds) || aiMatchingIds.length === 0) return [];
-  const uniqueIds = Array.from(new Set(aiMatchingIds.map((id) => String(id))));
-  const byId = new Map<string, any>();
-  products.forEach((product: any) => {
-    [product?.id, product?.productId].filter(Boolean).forEach((id) => byId.set(String(id), product));
-  });
-
-  return uniqueIds
-    .map((id, index) => {
-      const product = byId.get(id);
-      return product ? { product, index, score: scoreProductForSmartSearch(product, query) } : null;
-    })
-    .filter((item): item is { product: any; index: number; score: number } => Boolean(item && item.score > 0))
-    .sort((a, b) => b.score - a.score || a.index - b.index)
-    .slice(0, limit)
-    .map((item) => item.product);
-};
-
 const getSmartProductMatches = (products: any[] = [], query: string, limit = 60) => {
   const activeProducts = (Array.isArray(products) ? products : []).filter((product: any) => product?.isActive !== false && !product?.isOutOfStock);
   const localLearning = readSmartSearchLocalMemory();
@@ -973,6 +954,14 @@ const getSmartProductMatches = (products: any[] = [], query: string, limit = 60)
       return bFeatured - aFeatured;
     })
     .slice(0, Math.min(limit, 12));
+};
+
+// إذا فهمت القواعد الطلب فاختيارها هو الجواب كاملاً («بدون عيش» لا يُخلط بأطباق العيش)، وإلا فالبحث النصي.
+const pickSmartProducts = (products: any[], query: string, matchingIds: string[]) => {
+  const picked = matchingIds
+    .map((id) => products.find((product: any) => String(product?.id || product?.productId) === id))
+    .filter(Boolean);
+  return picked.length > 0 ? picked : getSmartProductMatches(products, query, 60);
 };
 
 const normalizeCustomerProductKey = (product: any) => {
@@ -1135,6 +1124,7 @@ import { DnaCount, DnaTimeline, DnaIconTile, DnaStepper, type DnaStep } from "..
 import { DynamicEnvironment } from "../components/DynamicEnvironment";
 import { KuwaitSkyScene } from "../components/KuwaitSkyScene";
 import { redirectToPayment } from "../utils/redirect";
+import { smartMenuSearch } from "../lib/smartMenuSearch";
 import { buildWhatsAppInvoiceText, buildWhatsAppPaymentLinkText } from "../utils/invoiceShare";
 import {
   buildKuwaitAddressText,
@@ -1866,8 +1856,7 @@ export default function CustomerSite() {
   const [moodQuery, setMoodQuery] = useState("");
   const [moodMessage, setMoodMessage] = useState<string | null>(null);
   const [moodFilter, setMoodFilter] = useState("الكل");
-  const [aiSearchLoading, setAiSearchLoading] = useState(false);
-  const [aiMatchingIds, setAiMatchingIds] = useState<string[] | null>(null);
+  const [smartMatchIds, setSmartMatchIds] = useState<string[]>([]);
 
   const [deleteAccountStep, setDeleteAccountStep] = useState<"idle" | "confirm" | "sending" | "done" | "error">("idle");
   const [deleteAccountMsg, setDeleteAccountMsg] = useState("");
@@ -2989,7 +2978,7 @@ export default function CustomerSite() {
   const [chosenProductCategory, setActiveProductCategory] = useState<string | null | undefined>(undefined);
   const [quickProductSearch, setQuickProductSearch] = useState("");
   // تطبيق Apple (المنيو من الويب): بحثٌ من Siri أو Spotlight أو رابط يُكتب في حقل تصفية المنيو المحلي مرةً واحدة،
-  // لا في البحث الذكي الذي يطلب /api/smart-search.
+  // لا في البحث الذكي.
   useEffect(() => {
     const take = () => {
       const w = window as any;
@@ -3358,8 +3347,7 @@ export default function CustomerSite() {
     if (!moodQuery.trim()) {
       setMoodMessage(null);
       setMoodFilter("الكل");
-      setAiMatchingIds(null);
-      setAiSearchLoading(false);
+      setSmartMatchIds([]);
       return;
     }
 
@@ -3375,38 +3363,11 @@ export default function CustomerSite() {
       "بحث": moodResponses.general,
     };
 
-    // Set immediate local fallback values
-    setMoodMessage(getDeterministicMsg(responseMap[filter] || moodResponses.general));
+    const smart = smartMenuSearch(products, moodQuery);
+    setSmartMatchIds(smart.matchingIds);
+    setMoodMessage(smart.message || getDeterministicMsg(responseMap[filter] || moodResponses.general));
     setMoodFilter(filter);
-    setAiSearchLoading(true);
-
-    const timer = setTimeout(async () => {
-      try {
-        const res = await fetch("/api/smart-search", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ query: moodQuery }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (Array.isArray(data.matchingIds)) {
-            setAiMatchingIds(data.matchingIds);
-          }
-          if (data.message) {
-            setMoodMessage(data.message);
-          }
-        }
-      } catch (err) {
-        console.warn("Gemini smart search failed, keeping local-state search", err);
-      } finally {
-        setAiSearchLoading(false);
-      }
-    }, 700);
-
-    return () => {
-      clearTimeout(timer);
-    };
-  }, [moodQuery, moodResponses]);
+  }, [moodQuery, moodResponses, products]);
 
   const validatePromo = async () => {
     if (!promoCodeInput.trim()) return;
@@ -5664,11 +5625,7 @@ export default function CustomerSite() {
           <div role="search" aria-label="بحث المنيو" className="px-4 sm:px-6 lg:px-8 lg:max-w-[1180px] lg:mx-auto mb-2">
             <div className="bg-white rounded-3xl shadow-sm border border-stone-100 p-2 flex flex-col gap-2 relative z-20">
               <div className="flex items-center bg-stone-50/80 backdrop-blur-sm rounded-2xl px-4 py-3">
-                {aiSearchLoading ? (
-                  <Sparkles className="w-5 h-5 text-amber-500 me-2 shrink-0" />
-                ) : (
-                  <Search className="w-5 h-5 text-accent me-2 shrink-0" />
-                )}
+                <Search className="w-5 h-5 text-accent me-2 shrink-0" />
                 <motion.input
                   initial={{ opacity: 0, y: 5 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -5682,13 +5639,6 @@ export default function CustomerSite() {
                 />
               </div>
 
-              {aiSearchLoading && (
-                <div className="flex items-center justify-center gap-1.5 text-[#a88241] text-xs font-extrabold py-0.5 animate-pulse select-none">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span><MessageWithIcons text={"المستشار الذكي يحلل طريقتك ويختار أنسب الوجبات... 🧠✨"} /></span>
-                </div>
-              )}
-              
               <AnimatePresence>
                 {moodQuery.trim() && moodMessage && (
                   <motion.div
@@ -5700,7 +5650,7 @@ export default function CustomerSite() {
                     <div className="bg-gradient-to-r from-brand/5 via-brand/10 to-brand/5 rounded-xl p-3 inline-block">
                       <p className="text-sm font-bold text-brand leading-relaxed flex items-center justify-center gap-2">
                         <span><MessageWithIcons text={moodMessage} /></span>
-                        {!aiSearchLoading && <Sparkles className="w-3.5 h-3.5 text-accent shrink-0" />}
+                        <Sparkles className="w-3.5 h-3.5 text-accent shrink-0" />
                       </p>
                     </div>
                   </motion.div>
@@ -5815,26 +5765,13 @@ export default function CustomerSite() {
                     });
               
               if (moodQuery.trim()) {
-                const localSmartMatches = getSmartProductMatches(displayProducts, moodQuery, 60);
-                if (aiMatchingIds && aiMatchingIds.length > 0) {
-                  const validatedAiMatches = getSmartValidatedAiMatches(displayProducts, aiMatchingIds, moodQuery, 60);
-                  const mergedMatches: any[] = [];
-                  [...validatedAiMatches, ...localSmartMatches].forEach((product: any) => {
-                    const key = product?.id || product?.productId || normalizeCustomerProductKey(product);
-                    if (!mergedMatches.some((existing: any) => (existing?.id || existing?.productId || normalizeCustomerProductKey(existing)) === key)) {
-                      mergedMatches.push(product);
-                    }
-                  });
-                  displayProducts = mergedMatches.length > 0 ? mergedMatches.slice(0, 60) : localSmartMatches;
-                } else {
-                  displayProducts = localSmartMatches;
-                }
+                displayProducts = pickSmartProducts(displayProducts, moodQuery, smartMatchIds);
               }
 
               const allCategories = getSharedProductCategories(settings, displayProducts);
               const query = quickProductSearch.trim();
               const searchedProducts = query
-                ? getSmartProductMatches(displayProducts, query, 60)
+                ? pickSmartProducts(displayProducts, query, smartMenuSearch(displayProducts, query).matchingIds)
                 : displayProducts;
               const groupedProducts = allCategories
                 .map((category) => ({
