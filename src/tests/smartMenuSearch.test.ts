@@ -47,8 +47,17 @@ describe("smartMenuSearch", () => {
     expect(ask("ابي حلو")).toMatchObject({ understood: true, matchingIds: [] });
     expect(ask("ابي حلو").message).toContain("ما عندنا حلويات");
   });
-  it("اسم الصنف وحده والكلام غير المفهوم يتركان للبحث النصي", () => {
-    for (const q of ["", "   ", "مجبوس دجاج", "زبيدي", "asdf"]) expect(smartMenuSearch(menu, q).understood).toBe(false);
+  it("اسم الصنف يرجع الصنف نفسه لا المنيو كله", () => {
+    expect(names("زبيدي")).toBe("مطبق زبيدي (وسط)");
+    expect(names("مچبوس دجاج")).toBe("مجبوس دجاج");
+    expect(names("ابي مكبوس").split(" | ")).toHaveLength(4);
+    expect(names("ورق عنب")).not.toMatch(/سلطة|محاشي/);
+    expect(names("ولدي مريض يبي هريس")).toBe("هريس");
+    expect(names("لحم بس ما ابي مجبوس")).not.toMatch(/مجبوس/);
+    expect(ask("سمك").items.every((p) => p.category === "البحري")).toBe(true);
+  });
+  it("الكلام غير المفهوم يترك للبحث النصي", () => {
+    for (const q of ["", "   ", "asdf", "شلونكم"]) expect(smartMenuSearch(menu, q).understood).toBe(false);
   });
   it("لا يرجع الموقوف ولا النافد، ولا ينكسر بمدخلات ناقصة", () => {
     const some = [{ ...menu[1], isOutOfStock: true }, { ...menu[2], isActive: false }, null, {}];

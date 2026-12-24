@@ -956,6 +956,14 @@ const getSmartProductMatches = (products: any[] = [], query: string, limit = 60)
     .slice(0, Math.min(limit, 12));
 };
 
+// إذا فهمت القواعد الطلب فاختيارها هو الجواب كاملاً («بدون عيش» لا يُخلط بأطباق العيش)، وإلا فالبحث النصي.
+const pickSmartProducts = (products: any[], query: string, matchingIds: string[]) => {
+  const picked = matchingIds
+    .map((id) => products.find((product: any) => String(product?.id || product?.productId) === id))
+    .filter(Boolean);
+  return picked.length > 0 ? picked : getSmartProductMatches(products, query, 60);
+};
+
 const normalizeCustomerProductKey = (product: any) => {
   const normalizedName = normalizeProductSearchText(product?.name || product?.productName || product?.nameAr || "");
   const normalizedCategory = normalizeProductSearchText(product?.category || "");
@@ -5757,17 +5765,13 @@ export default function CustomerSite() {
                     });
               
               if (moodQuery.trim()) {
-                // إذا فهمت القواعد الطلب فاختيارها هو الجواب كاملاً («بدون عيش» لا يُخلط بأطباق العيش).
-                const smartMatches = smartMatchIds
-                  .map((id) => displayProducts.find((product: any) => String(product?.id || product?.productId) === id))
-                  .filter(Boolean);
-                displayProducts = smartMatches.length > 0 ? smartMatches : getSmartProductMatches(displayProducts, moodQuery, 60);
+                displayProducts = pickSmartProducts(displayProducts, moodQuery, smartMatchIds);
               }
 
               const allCategories = getSharedProductCategories(settings, displayProducts);
               const query = quickProductSearch.trim();
               const searchedProducts = query
-                ? getSmartProductMatches(displayProducts, query, 60)
+                ? pickSmartProducts(displayProducts, query, smartMenuSearch(displayProducts, query).matchingIds)
                 : displayProducts;
               const groupedProducts = allCategories
                 .map((category) => ({

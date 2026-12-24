@@ -18,7 +18,10 @@ export const normalizeMenuText = (value: unknown): string =>
     .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
     .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
     .replace(/[أإآٱ]/g, "ا")
-    .replace(/ى/g, "ي")
+    .replace(/[ىی]/g, "ي")
+    .replace(/چ/g, "ج")
+    .replace(/گ/g, "ق")
+    .replace(/ک/g, "ك")
     .replace(/ة/g, "ه")
     .replace(/٫/g, ".")
     .replace(/[^\u0621-\u064Aa-z0-9.]+/g, " ")
@@ -129,6 +132,9 @@ const MOODS: Mood[] = [
 
 const NEGATIONS = ["بدون", "بلا", "ما ابي", "مابي", "ماابي", "من غير", "ما احب", "ما اكل", "مو"];
 const SOON = ["اليوم", "الحين", "هالحزه", "بسرعه", "مستعجل", "مستعجله"];
+/** كلمات ترد في أسماء الأصناف لكنها لا تسمّي طبقاً. */
+const NOT_A_DISH = new Set(["طلب", "خاص", "حجم", "حبه", "حبات", "علبه", "كبير", "وسط", "صغير", "متوسط"]);
+const DISH_ALIASES: Record<string, string> = { مكبوس: "مجبوس", محشي: "محاشي", بيرياني: "برياني" };
 const NUMBER_WORDS: Record<string, number> = {
   دينارين: 2, ثلاث: 3, ثلاثه: 3, اربع: 4, اربعه: 4, خمس: 5, خمسه: 5, ست: 6, سته: 6, سبع: 7, سبعه: 7,
   ثمان: 8, ثمانيه: 8, تسع: 9, تسعه: 9, عشر: 10, عشره: 10, عشرين: 20,
@@ -206,21 +212,39 @@ export function smartMenuSearch(products: any[] = [], query: unknown): SmartMenu
   const maxPrice = readMaxPrice(words);
   const people = readPeople(words);
   const soonAsked = SOON.some((term) => mentions(words, term));
-  // اسم صنف وحده («مجبوس دجاج») شغل البحث النصي؛ القواعد تتدخل حين يكون في الطلب معنى فوق الاسم.
-  if (!mood && !avoided.size && !maxPrice && !soonAsked && people < 4) return NOT_UNDERSTOOD;
+
+  // أطباق سمّاها الزبون نفسه («زبيدي»، «مجبوس») تسبق أي تخمين.
+  const items = (Array.isArray(products) ? products : [])
+    .filter((product) => product && product.isActive !== false && !product.isOutOfStock && idOf(product))
+    .map((product, index) => ({
+      product, index, tags: productTags(product),
+      nameWords: new Set(normalizeMenuText(product.name || product.productName).split(" ").flatMap(wordForms)),
+    }));
+  const dishes = new Set<string>();
+  const avoidedDishes = new Set<string>();
+  words.forEach((word, i) => {
+    const forms = wordForms(word).map((form) => DISH_ALIASES[form] || form);
+    if (FOODS.some((food) => food.terms.some((term) => forms.includes(term)))) return;
+    const dish = forms.find((form) => form.length >= 3 && !NOT_A_DISH.has(form) && items.some((item) => item.nameWords.has(form)));
+    if (dish) (negatedAt(words, i) ? avoidedDishes : dishes).add(dish);
+  });
+  const dishList = Array.from(dishes);
+  const hasAllDishes = items.some((item) => dishList.every((dish) => item.nameWords.has(dish)));
+
+  if (!mood && !avoided.size && !avoidedDishes.size && !dishes.size && !foodTags.size && !maxPrice && !soonAsked && people < 4) return NOT_UNDERSTOOD;
 
   const forCrowd = people >= 8;
-  const wanted = new Set<Tag>(foodTags.size ? foodTags : mood ? mood.want : forCrowd ? (["feast", "big"] as Tag[]) : []);
-  (mood?.avoid || []).forEach((tag) => { if (!foodTags.has(tag)) avoided.add(tag); });
+  const wanted = new Set<Tag>(foodTags.size ? foodTags : dishes.size ? [] : mood ? mood.want : forCrowd ? (["feast", "big"] as Tag[]) : []);
+  if (!dishes.size) (mood?.avoid || []).forEach((tag) => { if (!foodTags.has(tag)) avoided.add(tag); });
   // «بدون عيش» لا يكفيه اسم الصنف: ذبائح الولائم ووجبات التوفير تنزل على عيش.
   if (avoided.has("rice")) { avoided.add("saver"); avoided.add("feast"); }
-  const soon = soonAsked || Boolean(mood?.soon);
+  const soon = soonAsked || Boolean(mood?.soon && !dishes.size);
 
   const order = Array.from(wanted);
-  const matches = (Array.isArray(products) ? products : [])
-    .filter((product) => product && product.isActive !== false && !product.isOutOfStock && idOf(product))
-    .map((product, index) => ({ product, index, tags: productTags(product) }))
-    .filter(({ product, tags }) => {
+  const matches = items
+    .filter(({ product, tags, nameWords }) => {
+      if (dishList.length && !(hasAllDishes ? dishList.every((d) => nameWords.has(d)) : dishList.some((d) => nameWords.has(d)))) return false;
+      if (Array.from(avoidedDishes).some((dish) => nameWords.has(dish))) return false;
       if (wanted.size && !order.some((tag) => tags.has(tag))) return false;
       if (Array.from(avoided).some((tag) => tags.has(tag))) return false;
       if (maxPrice && !(priceOf(product) > 0 && priceOf(product) <= maxPrice)) return false;
@@ -241,7 +265,8 @@ export function smartMenuSearch(products: any[] = [], query: unknown): SmartMenu
     );
     return { understood: true, matchingIds: [], message: parts[0] };
   }
-  if (mood) parts.push(mood.message);
+  if (dishes.size) parts.push("أبشر، هذا اللي طلبته من منيونا.");
+  else if (mood) parts.push(mood.message);
   else if (forCrowd) parts.push("هذي الأصناف الكبيرة اللي تناسب عددكم.");
   else parts.push(foodLabels.length ? `أبشر، هذي أصناف ال${foodLabels.join(" وال")} اللي تناسب طلبك.` : "أبشر، هذي الأصناف اللي تناسب طلبك.");
   if (avoidedLabels.length) parts.push(`شلت اللي فيه ${avoidedLabels.join(" أو ")} حسب اسم الصنف، وإذا عندك حساسية تأكد من المطبخ قبل الطلب.`);
