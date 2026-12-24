@@ -3633,8 +3633,8 @@ export default function CustomerSite() {
   // quick flashes. Dismissal is max(floor, data ready), and the 0.42s exit fade
   // sits on top of the floor, never inside it.
   //
-  // 2400ms lets the card rise, the logo settle and a full steam/shimmer cycle
-  // complete, then leaves a beat to actually read the Arabic line before the
+  // 2400ms lets the line and the kitchen's name rise under the mark, then
+  // leaves a beat to actually read the Arabic line before the
   // dissolve — ~2.8s door to door. Erring long is deliberate: the reference
   // splash the owner likes runs ~3.5s, and a clipped or sub-second splash reads
   // as a glitch, which is worse than showing none at all.
@@ -5169,11 +5169,7 @@ export default function CustomerSite() {
     <>
       <AnimatePresence>
         {showSplash && (
-          <ZenSplashScreen
-            logo={
-              settings?.companyLogo || settings?.logo || DEFAULT_GLOBAL_LOGO
-            }
-          />
+          <ZenSplashScreen />
         )}
       </AnimatePresence>
 
