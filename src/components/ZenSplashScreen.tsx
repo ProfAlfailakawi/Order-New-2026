@@ -42,7 +42,7 @@ export const ZenSplashScreen: React.FC<ZenSplashScreenProps> = ({ logo }) => {
       />
 
       <motion.div
-        className="relative w-[min(90vw,440px)] overflow-hidden rounded-[2.4rem] border border-white/75 bg-white/72 p-4 shadow-[0_30px_110px_rgba(70,42,12,0.16)] backdrop-blur-2xl"
+        className="zen-splash-frame relative w-[min(90vw,440px)] overflow-hidden rounded-[2.4rem] border border-white/75 bg-white/72 p-4 shadow-[0_30px_110px_rgba(70,42,12,0.16)] backdrop-blur-2xl"
         initial={{ y: 20, opacity: 0, scale: 0.96 }}
         animate={{ y: 0, opacity: 1, scale: 1 }}
         transition={{ duration: 0.5, ease: "easeOut" }}

@@ -195,6 +195,8 @@ html[data-theme="dark"] body .qatya-tabs button:not(.active) { color: #cdbfa3; }
 html body .dna-steps.dna-trk[data-journey] .dna-stepi[data-state='pending'] .dna-lbl { opacity: 1; }
 html[data-theme="dark"] body .dna-steps[data-journey] .dna-stepi[data-state='pending'] .dna-lbl { color: #bfb39a; }
 /* بطاقة الإطلاق بخلفية كريمية ثابتة: الألوان الليلية العامة تجعل نصّها الذهبي والداكن غير مقروء عليها. */
+/* إطار البطاقة ليلًا: خيطٌ نحاسي على العتمة، لا إطارٌ رمادي حول بطاقة مضيئة. */
+html[data-theme="dark"] body .zen-splash-frame { background: rgba(215, 166, 66, .10) !important; border-color: rgba(215, 166, 66, .34) !important; }
 html[data-theme="dark"] body .zen-splash-card .text-ink { color: #183326 !important; }
 html[data-theme="dark"] body .zen-splash-card .text-brass-ink { color: #7a5d28 !important; }
 html[data-theme="dark"] body .zen-splash-card .text-\[\#7a684d\] { color: #6b5a40 !important; }
