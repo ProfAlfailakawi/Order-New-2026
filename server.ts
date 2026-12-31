@@ -31,6 +31,7 @@ import { checkStoreStatus, getConfiguredStoreStatus } from "./src/lib/storeAvail
 import { DisplayCache } from "./src/lib/displayCache";
 import { smartMenuSearch } from "./src/lib/smartMenuSearch";
 import { assertNoHistoryLoss, planShardWrite, readShard, type ShardRead } from "./src/lib/appDataShards";
+import { isCrawlerUserAgent } from "./src/lib/crawlers";
 import { verifyUPaymentsPayment, cleanGatewayId, isPlainFailure, type PaymentVerdict } from "./src/lib/upaymentsVerify";
 import { isUPaymentsRateLimited, UPAYMENTS_BUSY_MESSAGE } from "./src/lib/upaymentsRateLimit";
 import { adminPushText, diwaniyaPushText, pushCategory, type AdminPushDetail, type DiwaniyaPushDetail } from "./src/lib/pushPrivacy";
@@ -949,7 +950,15 @@ async function syncRootPaymentDocsFast(orderId: string, isSuccess: boolean, prov
     const snap = await ref.get();
     if (!snap.exists) return;
     const current = snap.data() || {};
-    if (!isSuccess && (current.paymentStatus === "paid" || String(current.status || "").includes("تم الدفع"))) return;
+    const saysPaid = String(current.status || "").includes("تم الدفع");
+    if (!isSuccess && (current.paymentStatus === "paid" || saysPaid)) return;
+    // A payment is recorded once. Opening an old return link again (a person, or a crawler) must not
+    // move its paid date, its status or its payment number: that re-announced 33 old payments on 2026-12-27.
+    if (current.paymentStatus === "paid") return;
+    if (saysPaid) {
+      await ref.set({ paymentStatus: "paid", payment_status: "paid", paid: true, failed: false, canPay: false }, { merge: true });
+      return;
+    }
     await ref.set(patch, { merge: true });
   };
 
@@ -6443,6 +6452,11 @@ app.get("/api/debug/order/:id", adminRateLimit, adminAuthOnly, async (req, res) 
       "/api/payment-return/:orderId/:pathStatus",
     ],
     async (req, res) => {
+      res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
+      // A crawler is not a payer: it gets an empty page, the gateway is not asked and nothing is written.
+      if (req.method === "GET" && isCrawlerUserAgent(req.get("user-agent"))) {
+        return res.type("html").send('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta name="robots" content="noindex"><title>التراث</title></head><body></body></html>');
+      }
       try {
         const bodyOrder = req.body?.order_id || req.body?.reference?.id;
         const queryOrder = req.query?.order_id as string;

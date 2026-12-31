@@ -163,6 +163,41 @@ describe('a payment never costs the invoice history', { timeout: 30_000 }, () =>
     expect(fire.docs.get('invoices/INV-5156').paymentStatus).toBe('paid');
   });
 
+  // Incident 2026-12-27: a crawler opened 40 old return links; each paid date became "now".
+  const paidDoc = { id: 'INV-5156', totalAmount: 43.5, paymentStatus: 'paid', status: 'تم التوصيل', paidAt: '2026-07-24T20:06:00Z', paymentUpdatedAt: '2026-07-24T20:06:00Z', paymentId: 'old' };
+
+  it('opening the return link of a paid invoice again changes nothing', async () => {
+    seed([...Array.from({ length: 129 }, (_, i) => invoice(5000 + i)), invoice(5156, { ...paidDoc })]);
+    fire.docs.set('invoices/INV-5156', { ...paidDoc });
+    const before = JSON.stringify([...fire.docs]);
+    const page = await request(app).get('/api/payment-return/INV-5156/success').query(capturedPayment);
+    await request(app).post('/api/payment-webhook/INV-5156').type('form').send(capturedPayment);
+    await settle();
+    expect(page.text).toContain('payment=success');
+    expect(fire.docs.get('invoices/INV-5156')).toEqual(paidDoc);
+    expect(JSON.stringify([...fire.docs])).toBe(before);
+  });
+
+  it('a crawler on a return link records nothing and the gateway is not asked', async () => {
+    const before = JSON.stringify([...fire.docs]);
+    const asked = (globalThis.fetch as any).mock.calls.length;
+    const page = await request(app).get('/api/payment-return/INV-5156/success').query(capturedPayment)
+      .set('User-Agent', 'meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)').expect(200);
+    await settle();
+    expect(page.text).not.toContain('INV-5156');
+    expect(page.headers['x-robots-tag']).toContain('noindex');
+    expect((globalThis.fetch as any).mock.calls.length).toBe(asked);
+    expect(JSON.stringify([...fire.docs])).toBe(before);
+  });
+
+  it('a first payment from the Instagram browser is still recorded, with its date', async () => {
+    await request(app).get('/api/payment-return/INV-5156/success').query(capturedPayment)
+      .set('User-Agent', 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0.0.0 (iPhone16,1; iOS 19_0; ar_KW)');
+    await settle();
+    expect(fire.docs.get('invoices/INV-5156')).toMatchObject({ paymentStatus: 'paid', paidAt: 'server-time' });
+    expect((await invoiceNow('INV-5156')).paidAt).toBeTruthy();
+  });
+
   it('leaves no unused parts behind, and the admin app can read what was saved', async () => {
     await request(app).post('/api/payment-webhook/INV-5156').type('form').send(capturedPayment);
     await settle();
